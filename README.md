@@ -10,7 +10,7 @@ A Jabalpur multi-role salon appointment marketplace built with React, Vite, Tail
 
 ```sh
 cd gullygroom_frontend
-npm install --legacy-peer-deps
+npm install
 npm run dev
 ```
 
