@@ -1,0 +1,558 @@
+// Root React Router application with all public, booking, auth, workspace, and status routes.
+
+import { Component, Suspense, useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/sonner";
+import { Shell } from "@/components/shared/shell";
+import { usePageTitle } from "@/config/head";
+import { Home } from "@/features/public/home";
+import { Discovery, ShopDetail } from "@/features/public/catalog";
+import { StatusPage } from "@/features/public/status";
+import { AuthPage, RequireRole } from "@/features/auth/auth";
+import { Wizard, Confirmation } from "@/features/booking/wizard";
+import { Account } from "@/features/workspace/customer";
+import { Appointment } from "@/features/workspace/appointment";
+import { Owner } from "@/features/workspace/owner";
+import { StaffPage } from "@/features/workspace/staff";
+import { Admin } from "@/features/workspace/admin";
+
+function TitledRoute({ title, description, children }) {
+  usePageTitle(title, description);
+  return children;
+}
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return <StatusPage kind="unexpected-error" />;
+    }
+    return this.props.children;
+  }
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      {/* Public pages */}
+      <Route
+        path="/"
+        element={
+          <TitledRoute
+            title="Salon appointments in Jabalpur"
+            description="Discover local salons in Jabalpur, compare services, and book online."
+          >
+            <Home />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/shops"
+        element={
+          <TitledRoute title="Explore salons">
+            <Discovery />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/shops/:shopId"
+        element={
+          <TitledRoute title="Salon details">
+            <ShopDetail />
+          </TitledRoute>
+        }
+      />
+
+      {/* Booking wizard & confirmation */}
+      <Route
+        path="/booking/:shopId/services"
+        element={
+          <TitledRoute title="Choose services">
+            <Wizard step="services" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/booking/:shopId/slot"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="Pick a date & time">
+              <Wizard step="slot" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/booking/:shopId/review"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="Review & confirm">
+              <Wizard step="review" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/booking/confirmation/:bookingId"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="Appointment confirmed">
+              <Confirmation />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+
+      {/* Authentication */}
+      <Route
+        path="/login"
+        element={
+          <TitledRoute title="Sign in">
+            <AuthPage mode="login" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <TitledRoute title="Create account">
+            <AuthPage mode="register" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/register/owner"
+        element={
+          <TitledRoute title="List your salon">
+            <AuthPage mode="register" owner />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/verify-email"
+        element={
+          <TitledRoute title="Verify email">
+            <AuthPage mode="verify" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/forgot-password"
+        element={
+          <TitledRoute title="Forgot password">
+            <AuthPage mode="forgot" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/reset-password"
+        element={
+          <TitledRoute title="Reset password">
+            <AuthPage mode="reset" />
+          </TitledRoute>
+        }
+      />
+
+      {/* Customer workspace */}
+      <Route
+        path="/account/bookings"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="My appointments">
+              <Account view="bookings" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/account/bookings/:bookingId"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="Appointment details">
+              <Appointment />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/account/profile"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="My profile">
+              <Account view="profile" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/account/favorites"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="Saved favorites">
+              <Account view="favorites" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/account/notifications"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="Notifications">
+              <Account view="notifications" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/account/support"
+        element={
+          <RequireRole role="CUSTOMER">
+            <TitledRoute title="Support">
+              <Account view="support" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+
+      {/* Owner workspace */}
+      <Route
+        path="/owner/dashboard"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Owner overview">
+              <Owner view="dashboard" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/calendar"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Appointment book">
+              <Owner view="calendar" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/walk-ins"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Walk-in appointment">
+              <Owner view="walk-ins" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/services"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Service menu">
+              <Owner view="services" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/staff"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Staff">
+              <Owner view="staff" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/staff/:staffId/schedule"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Staff schedule">
+              <Owner view="schedule" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/holidays"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Holidays & leave">
+              <Owner view="holidays" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/reviews"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Salon reviews">
+              <Owner view="reviews" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/settings"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Shop settings">
+              <Owner view="settings" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/approval"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Salon approval">
+              <Owner view="approval" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/onboarding"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Add a salon">
+              <Owner view="onboarding" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/bookings/:bookingId"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Booking details">
+              <Appointment />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/profile"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Owner profile">
+              <Account view="profile" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/owner/support"
+        element={
+          <RequireRole role="OWNER">
+            <TitledRoute title="Owner support">
+              <Account view="support" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+
+      {/* Staff workspace */}
+      <Route
+        path="/staff/dashboard"
+        element={
+          <RequireRole role="STAFF">
+            <TitledRoute title="My agenda">
+              <StaffPage view="dashboard" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/staff/bookings/:bookingId"
+        element={
+          <RequireRole role="STAFF">
+            <TitledRoute title="Appointment details">
+              <Appointment />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/staff/leave"
+        element={
+          <RequireRole role="STAFF">
+            <TitledRoute title="Leave requests">
+              <StaffPage view="leave" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/staff/profile"
+        element={
+          <RequireRole role="STAFF">
+            <TitledRoute title="Staff profile">
+              <StaffPage view="profile" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+
+      {/* Admin workspace */}
+      <Route
+        path="/admin/dashboard"
+        element={
+          <RequireRole role="ADMIN">
+            <TitledRoute title="Admin overview">
+              <Admin view="dashboard" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/admin/approvals"
+        element={
+          <RequireRole role="ADMIN">
+            <TitledRoute title="Salon approvals">
+              <Admin view="approvals" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/admin/approvals/:shopId"
+        element={
+          <RequireRole role="ADMIN">
+            <TitledRoute title="Review application">
+              <Admin view="application" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/admin/shops"
+        element={
+          <RequireRole role="ADMIN">
+            <TitledRoute title="Salons">
+              <Admin view="shops" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/admin/users"
+        element={
+          <RequireRole role="ADMIN">
+            <TitledRoute title="Users">
+              <Admin view="users" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/admin/operations"
+        element={
+          <RequireRole role="ADMIN">
+            <TitledRoute title="Operations">
+              <Admin view="operations" />
+            </TitledRoute>
+          </RequireRole>
+        }
+      />
+
+      {/* Status pages */}
+      <Route
+        path="/403"
+        element={
+          <TitledRoute title="Access denied">
+            <StatusPage kind="403" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/404"
+        element={
+          <TitledRoute title="Page not found">
+            <StatusPage kind="404" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/session-expired"
+        element={
+          <TitledRoute title="Session expired">
+            <StatusPage kind="session-expired" />
+          </TitledRoute>
+        }
+      />
+      <Route
+        path="/unexpected-error"
+        element={
+          <TitledRoute title="Something went wrong">
+            <StatusPage kind="unexpected-error" />
+          </TitledRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/404" replace />} />
+    </Routes>
+  );
+}
+
+export default function App() {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: 1,
+            refetchOnWindowFocus: false,
+          },
+        },
+      }),
+  );
+
+  const routerBase =
+    import.meta.env.BASE_URL && import.meta.env.BASE_URL !== "/"
+      ? import.meta.env.BASE_URL.replace(/\/+$/, "")
+      : "/";
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter basename={routerBase}>
+        <ScrollToTop />
+        <AppErrorBoundary>
+          <Shell>
+            <Suspense
+              fallback={
+                <div className="container-page section">
+                  <div className="skeleton-card" />
+                </div>
+              }
+            >
+              <AppRoutes />
+            </Suspense>
+          </Shell>
+        </AppErrorBoundary>
+        <Toaster position="top-right" />
+      </BrowserRouter>
+    </QueryClientProvider>
+  );
+}

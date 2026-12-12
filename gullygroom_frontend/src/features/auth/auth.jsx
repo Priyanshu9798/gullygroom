@@ -1,0 +1,442 @@
+// Sign in, sign up, forgot password, reset password and email verification screens.
+
+import { useState } from "react";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight, User, Store, Scissors, Shield, Eye, EyeOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/shared/ui";
+import { useCommand, useStore } from "@/lib/api/hooks";
+import { hydrateStore, snapshot } from "@/lib/api/client";
+import { currentUser } from "@/mocks/engine";
+import { dataMode } from "@/config/brand";
+
+// Where each kind of user lands after signing in.
+export const roleHome = {
+  CUSTOMER: "/account/bookings",
+  OWNER: "/owner/dashboard",
+  STAFF: "/staff/dashboard",
+  ADMIN: "/admin/dashboard",
+};
+
+// Only allow returning to a page inside this site after sign-in.
+export function safeNext(next) {
+  return next?.startsWith("/") &&
+    !next.startsWith("//") &&
+    !next.includes("\\") &&
+    !next.startsWith("/login")
+    ? next
+    : undefined;
+}
+
+// React Router role guard: not signed in -> sign-in page; wrong role -> 'not allowed' page.
+export function RequireRole({ role, children }) {
+  const location = useLocation();
+  const state = useStore();
+  hydrateStore();
+  const activeState = state ?? snapshot();
+  const user = activeState ? currentUser(activeState) : null;
+
+  if (!user) {
+    const nextHref = `${location.pathname}${location.search}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(nextHref)}`} replace />;
+  }
+
+  if (user.role !== role) {
+    return <Navigate to="/403" replace />;
+  }
+
+  return children;
+}
+
+// What counts as a valid sign-in / sign-up form.
+const schema = z.object({
+  name: z.string().optional(),
+  email: z.email("Enter a valid email."),
+  password: z.string().min(8, "Use at least 8 characters."),
+  consent: z.boolean().optional(),
+});
+
+// One component for all the sign-in related screens; `mode` picks which one.
+export function AuthPage({ mode = "login", owner = false }) {
+  const nav = useNavigate();
+  const [searchParams] = useSearchParams();
+  const next = searchParams.get("next") || undefined;
+  const cmd = useCommand();
+
+  const [done, setDone] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [resent, setResent] = useState(false);
+  const [showPw, setShowPw] = useState(false);
+  const [email, setEmail] = useState("");
+  const [pw, setPw] = useState("");
+
+  const form = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { email: "", password: "", name: "", consent: false },
+  });
+
+  // One-click demo sign-in, then go to that role's home.
+  const signIn = async (role) => {
+    await cmd.mutateAsync({ kind: "demoLogin", role });
+    const destination = role === "CUSTOMER" ? safeNext(next) : undefined;
+    nav(destination || roleHome[role]);
+  };
+
+  // Screen: email verification (simulated in mock mode).
+  if (mode === "verify") {
+    return (
+      <div className="auth-page">
+        <div className="eyebrow">Email verification</div>
+        <h1>{expired ? "This link has expired" : "One more step"}</h1>
+        <p className="intro">
+          {expired
+            ? "Verification links stop working after a while. Ask for a fresh one below."
+            : dataMode === "http"
+              ? "Check your inbox to verify your email address, then continue to sign in."
+              : "No email was sent. This is a local demo, so your profile is ready to use straight away."}
+        </p>
+        <div className="form-grid">
+          {!expired && (
+            <Button asChild>
+              <Link to="/login">
+                Continue to sign in <ArrowRight />
+              </Link>
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => {
+              setResent(true);
+              setExpired(false);
+            }}
+          >
+            Resend verification
+          </Button>
+          {!expired && (
+            <Button
+              variant="link"
+              onClick={() => {
+                setExpired(true);
+                setResent(false);
+              }}
+            >
+              Preview the expired-link screen
+            </Button>
+          )}
+          {resent && (
+            <p className="notice-box" role="status">
+              Verification prompt refreshed. You can continue to sign in.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Screen: forgot password.
+  if (mode === "forgot") {
+    return (
+      <div className="auth-page">
+        <h1>Forgot your password?</h1>
+        <p className="intro">Enter your email and we’ll point you to the next step.</p>
+        <form
+          className="form-grid"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setDone(true);
+          }}
+        >
+          <Field label="Email address">
+            <input
+              className="form-input"
+              type="email"
+              required
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </Field>
+          <Button>Send reset instructions</Button>
+          {done && (
+            <div className="notice-box" role="status">
+              If an account exists for that address, reset instructions are on their way —{" "}
+              <Link className="text-primary font-semibold" to="/reset-password">
+                open the reset password page
+              </Link>
+              .
+            </div>
+          )}
+          <Button asChild variant="link">
+            <Link to="/login">Back to sign in</Link>
+          </Button>
+        </form>
+      </div>
+    );
+  }
+
+  // Screen: choose a new password.
+  if (mode === "reset") {
+    return (
+      <div className="auth-page">
+        <div className="eyebrow">Password reset</div>
+        <h1>Reset your password</h1>
+        <p className="intro">
+          {dataMode === "http"
+            ? "Enter your account email and choose a new password."
+            : "This local demo uses synthetic accounts only without requiring a reset token."}
+        </p>
+        <form
+          className="form-grid"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await cmd.mutateAsync({ kind: "resetPassword", email, password: pw });
+              setDone(true);
+              setPw("");
+            } catch {
+              /* Mutation presents error. */
+            }
+          }}
+        >
+          <Field label="Email address">
+            <input
+              className="form-input"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </Field>
+          <Field label="New password" hint="At least 8 characters.">
+            <input
+              className="form-input"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+            />
+          </Field>
+          <Button disabled={cmd.isPending}>
+            {cmd.isPending ? "Updating…" : "Set new password"}
+          </Button>
+          {done && (
+            <p className="notice-box" role="status">
+              If an account exists for that address, its password has been updated. You can sign in
+              now.
+            </p>
+          )}
+          <Button asChild variant="link">
+            <Link to="/login">Back to sign in</Link>
+          </Button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="auth-page">
+      <div className="eyebrow">
+        {mode === "register" ? "Make a little time for yourself" : "Welcome back"}
+      </div>
+      <h1>
+        {mode === "register"
+          ? owner
+            ? "Your salon, online"
+            : "Find your next fresh start"
+          : "Good to see you again"}
+      </h1>
+      <p className="intro">
+        {mode === "register"
+          ? owner
+            ? "Create an owner profile and submit your salon."
+            : "Create an account to book your next appointment."
+          : "Sign in to book, manage your appointments, or look after your salon."}
+      </p>
+      {dataMode === "mock" && mode === "login" && (
+        <div className="demo-accounts-top">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="m-0">One-tap quick sign-in</h2>
+            <span className="text-[11px] text-muted-foreground">Instant demo access</span>
+          </div>
+          <div className="role-grid">
+            {[
+              { role: "CUSTOMER", label: "Customer", icon: User },
+              { role: "OWNER", label: "Salon owner", icon: Store },
+              { role: "STAFF", label: "Staff member", icon: Scissors },
+              { role: "ADMIN", label: "Administrator", icon: Shield },
+            ].map((r) => (
+              <Button
+                key={r.role}
+                type="button"
+                variant="outline"
+                className="min-h-[46px] justify-start px-3"
+                disabled={cmd.isPending}
+                onClick={() => void signIn(r.role)}
+              >
+                <r.icon size={16} />
+                {r.label}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <form
+        className="form-grid"
+        onSubmit={form.handleSubmit(async (value) => {
+          try {
+            if (mode === "register") {
+              if (!value.name?.trim() || !value.consent) {
+                form.setError("name", { message: "Enter your name and accept the terms." });
+                return;
+              }
+              await cmd.mutateAsync({
+                kind: "register",
+                name: value.name,
+                email: value.email,
+                password: value.password,
+                role: owner ? "OWNER" : "CUSTOMER",
+              });
+              nav("/verify-email");
+            } else {
+              const state = await cmd.mutateAsync({
+                kind: "login",
+                email: value.email,
+                password: value.password,
+              });
+              const user = state ? currentUser(state) : null;
+              if (user) {
+                const dest = safeNext(next);
+                nav(dest || roleHome[user.role]);
+              }
+            }
+          } catch {
+            /* Mutation presents error. */
+          }
+        })}
+      >
+        {mode === "register" && (
+          <Field label="Full name">
+            <input
+              className="form-input"
+              autoComplete="name"
+              enterKeyHint="next"
+              {...form.register("name")}
+            />
+            {form.formState.errors.name && (
+              <span className="text-xs text-destructive">{form.formState.errors.name.message}</span>
+            )}
+          </Field>
+        )}
+        <Field label="Email address">
+          <input
+            className="form-input"
+            type="email"
+            inputMode="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="email"
+            enterKeyHint="next"
+            placeholder="you@example.com"
+            {...form.register("email")}
+          />
+          {form.formState.errors.email && (
+            <span className="text-xs text-destructive">{form.formState.errors.email.message}</span>
+          )}
+        </Field>
+        <Field label="Password">
+          <div className="password-input-wrap">
+            <input
+              className="form-input"
+              type={showPw ? "text" : "password"}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              enterKeyHint="go"
+              placeholder="At least 8 characters"
+              {...form.register("password")}
+            />
+            <button
+              type="button"
+              className="password-toggle-btn"
+              aria-label={showPw ? "Hide password" : "Show password"}
+              onClick={() => setShowPw((v) => !v)}
+            >
+              {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          {form.formState.errors.password && (
+            <span className="text-xs text-destructive">
+              {form.formState.errors.password.message}
+            </span>
+          )}
+        </Field>
+        {mode === "login" ? (
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">Pay at shop · No card saved</span>
+            <Link to="/forgot-password" className="text-primary font-semibold py-1">
+              Forgot password?
+            </Link>
+          </div>
+        ) : (
+          <label className="filter-option">
+            <input type="checkbox" {...form.register("consent")} />I agree to the terms of service
+            and pay-at-shop policy.
+          </label>
+        )}
+        <Button type="submit" className="min-h-[46px]" disabled={cmd.isPending}>
+          {cmd.isPending ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+          <ArrowRight />
+        </Button>
+        <p className="text-xs text-muted-foreground text-center">
+          {mode === "login" ? (
+            <>
+              New here?{" "}
+              <Link className="text-primary font-semibold" to="/register">
+                Create an account
+              </Link>
+            </>
+          ) : (
+            <>
+              Already have an account?{" "}
+              <Link className="text-primary font-semibold" to="/login">
+                Sign in
+              </Link>
+            </>
+          )}
+        </p>
+      </form>
+      {dataMode === "mock" && mode !== "login" && (
+        <div className="demo-accounts">
+          <h2>Take the demo for a spin</h2>
+          <div className="role-grid">
+            {[
+              { role: "CUSTOMER", label: "Customer", icon: User },
+              { role: "OWNER", label: "Salon owner", icon: Store },
+              { role: "STAFF", label: "Staff member", icon: Scissors },
+              { role: "ADMIN", label: "Administrator", icon: Shield },
+            ].map((r) => (
+              <Button
+                key={r.role}
+                type="button"
+                variant="outline"
+                className="min-h-[46px] justify-start px-3"
+                disabled={cmd.isPending}
+                onClick={() => void signIn(r.role)}
+              >
+                <r.icon size={16} />
+                {r.label}
+              </Button>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground mt-3 leading-5">
+            Simulated login. All changes stay in this browser. No real credentials needed.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

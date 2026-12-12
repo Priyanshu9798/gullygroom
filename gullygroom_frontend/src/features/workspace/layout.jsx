@@ -1,0 +1,129 @@
+// The side menu and frame for signed-in areas (customer, owner, staff, admin).
+
+import { Link, useLocation } from "react-router-dom";
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Users,
+  Scissors,
+  Settings,
+  Star,
+  Coffee,
+  ShieldCheck,
+  Store,
+  Bell,
+  LifeBuoy,
+  User,
+  CalendarOff,
+  ClipboardList,
+  Heart,
+} from "lucide-react";
+import { useStore } from "@/lib/api/hooks";
+import { useFavorites } from "@/lib/utils";
+import { currentUser } from "@/mocks/engine";
+import { Empty } from "@/components/shared/ui";
+
+// The side-menu links for each kind of user.
+const ownerLinks = [
+  { to: "/owner/dashboard", name: "Overview", icon: LayoutDashboard },
+  { to: "/owner/calendar", name: "Calendar", icon: CalendarDays },
+  { to: "/owner/walk-ins", name: "Walk-ins", icon: Coffee },
+  { to: "/owner/services", name: "Services", icon: Scissors },
+  { to: "/owner/staff", name: "Staff", icon: Users },
+  { to: "/owner/holidays", name: "Holidays & leave", icon: CalendarOff },
+  { to: "/owner/reviews", name: "Reviews", icon: Star },
+  { to: "/owner/settings", name: "Shop settings", icon: Settings },
+  { to: "/owner/approval", name: "Approval", icon: ShieldCheck },
+  { to: "/owner/onboarding", name: "Add a salon", icon: Store },
+];
+
+const customerLinks = [
+  { to: "/account/bookings", name: "My appointments", icon: CalendarDays },
+  { to: "/account/favorites", name: "Saved favorites", icon: Heart },
+  { to: "/account/profile", name: "My profile", icon: User },
+  { to: "/account/notifications", name: "Notifications", icon: Bell },
+  { to: "/account/support", name: "Support", icon: LifeBuoy },
+];
+
+const staffLinks = [
+  { to: "/staff/dashboard", name: "My agenda", icon: CalendarDays },
+  { to: "/staff/leave", name: "Leave requests", icon: CalendarOff },
+  { to: "/staff/profile", name: "My profile", icon: User },
+];
+
+const adminLinks = [
+  { to: "/admin/dashboard", name: "Overview", icon: LayoutDashboard },
+  { to: "/admin/approvals", name: "Approvals", icon: ShieldCheck },
+  { to: "/admin/shops", name: "Salons", icon: Store },
+  { to: "/admin/users", name: "Users", icon: Users },
+  { to: "/admin/operations", name: "Operations", icon: ClipboardList },
+];
+
+// Draws the side menu for the signed-in user's role, with live badge counts.
+export function Workspace({ children }) {
+  const s = useStore();
+  const path = useLocation().pathname;
+  const { favorites } = useFavorites();
+  const u = s ? currentUser(s) : null;
+
+  if (!u) {
+    return (
+      <div className="container-page section">
+        <Empty title="Sign in to your workspace" description="Sign in to continue." />
+      </div>
+    );
+  }
+
+  const links =
+    u.role === "OWNER"
+      ? ownerLinks
+      : u.role === "STAFF"
+        ? staffLinks
+        : u.role === "ADMIN"
+          ? adminLinks
+          : customerLinks;
+
+  // Compute live contextual badges for sidebar links.
+  const badgeFor = (to) => {
+    if (!s) return 0;
+    if (to === "/account/favorites") {
+      return favorites.length;
+    }
+    if (to === "/account/notifications") {
+      return s.notices.filter((n) => n.userId === u.id && !n.read).length;
+    }
+    if (to === "/owner/dashboard") {
+      return s.bookings.filter(
+        (b) => u.shopIds.includes(b.shopId) && b.status === "AWAITING_APPROVAL",
+      ).length;
+    }
+    if (to === "/owner/holidays") {
+      return s.blocks.filter((b) => u.shopIds.includes(b.shopId) && b.status === "PENDING").length;
+    }
+    if (to === "/admin/approvals") {
+      return s.shops.filter((x) => ["PENDING", "CHANGES_REQUESTED"].includes(x.approval)).length;
+    }
+    return 0;
+  };
+
+  return (
+    <div className="workspace">
+      <aside className="workspace-sidebar">
+        <p className="workspace-label">{u.role.toLowerCase()} workspace</p>
+        <nav className="workspace-links" aria-label="Workspace navigation">
+          {links.map((x) => {
+            const count = badgeFor(x.to);
+            return (
+              <Link key={x.to} to={x.to} className={path === x.to ? "active" : ""}>
+                <x.icon />
+                <span className="flex-1">{x.name}</span>
+                {count > 0 && <span className="live-count">{count}</span>}
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+      <main className="workspace-main">{children}</main>
+    </div>
+  );
+}
