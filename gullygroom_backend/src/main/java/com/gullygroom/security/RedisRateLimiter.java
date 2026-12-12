@@ -1,0 +1,76 @@
+package com.gullygroom.security;
+
+import com.gullygroom.common.exception.RateLimitExceededException;
+import com.gullygroom.common.exception.ServiceUnavailableException;
+import com.gullygroom.config.RateLimitProperties;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.stereotype.Service;
+
+/**
+ * Atomic Redis fixed-window rate limiter using a Lua script.
+ * Fails closed with HTTP 503 if Redis is unavailable on security-sensitive endpoints.
+ */
+@Service
+public class RedisRateLimiter {
+
+    private static final Logger log = LoggerFactory.getLogger(RedisRateLimiter.class);
+
+    private static final DefaultRedisScript<List> RATE_LIMIT_SCRIPT = new DefaultRedisScript<>(
+            """
+            local current = redis.call('INCR', KEYS[1])
+            if current == 1 then
+                redis.call('PEXPIRE', KEYS[1], ARGV[1])
+            end
+            local ttl = redis.call('PTTL', KEYS[1])
+            return {current, ttl}
+            """,
+            List.class);
+
+    private final StringRedisTemplate redisTemplate;
+    private final RateLimitProperties properties;
+
+    public RedisRateLimiter(StringRedisTemplate redisTemplate, RateLimitProperties properties) {
+        this.redisTemplate = redisTemplate;
+        this.properties = properties;
+    }
+
+    public void checkLimit(String action, String scopeKey) {
+        if (!properties.enabled()) {
+            return;
+        }
+        RateLimitProperties.LimitRule rule = properties.ruleFor(action);
+        String redisKey = "gg:rl:" + action + ":" + scopeKey;
+        long windowMillis = rule.windowSeconds() * 1000L;
+
+        List<?> result;
+        try {
+            result = redisTemplate.execute(
+                    RATE_LIMIT_SCRIPT,
+                    List.of(redisKey),
+                    String.valueOf(windowMillis));
+        } catch (DataAccessException ex) {
+            log.error("Redis unavailable during rate limit check for action={}", action, ex);
+            throw new ServiceUnavailableException(
+                    "Authentication security service is temporarily unavailable. Please retry shortly.");
+        }
+
+        if (result == null || result.size() < 2) {
+            throw new ServiceUnavailableException(
+                    "Authentication security service returned an invalid rate-limit state.");
+        }
+
+        long count = ((Number) result.get(0)).longValue();
+        long pttlMillis = ((Number) result.get(1)).longValue();
+        if (count > rule.maxRequests()) {
+            long retryAfter = Math.max(1L, (pttlMillis + 999L) / 1000L);
+            throw new RateLimitExceededException(
+                    retryAfter,
+                    "Too many requests. Please try again in " + retryAfter + " seconds.");
+        }
+    }
+}

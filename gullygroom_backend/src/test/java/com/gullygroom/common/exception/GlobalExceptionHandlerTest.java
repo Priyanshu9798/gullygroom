@@ -2,6 +2,7 @@ package com.gullygroom.common.exception;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -12,8 +13,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.gullygroom.common.api.ApiStatusController;
 import com.gullygroom.common.api.SystemStatusService;
 import com.gullygroom.common.web.CorrelationIdFilter;
+import com.gullygroom.config.AuthProperties;
 import com.gullygroom.config.ClockConfig;
 import com.gullygroom.config.CorsProperties;
+import com.gullygroom.security.GullyGroomUserDetailsService;
+import com.gullygroom.security.JwtUserStatusConverter;
 import com.gullygroom.security.ProblemDetailAccessDeniedHandler;
 import com.gullygroom.security.ProblemDetailAuthenticationEntryPoint;
 import com.gullygroom.security.SecurityConfig;
@@ -28,6 +32,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -57,8 +62,30 @@ class GlobalExceptionHandlerTest {
     @MockitoBean
     private SystemStatusService systemStatusService;
 
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @MockitoBean
+    private JwtUserStatusConverter jwtUserStatusConverter;
+
+    @MockitoBean
+    private GullyGroomUserDetailsService userDetailsService;
+
     @TestConfiguration
     static class TestBeans {
+        @Bean
+        AuthProperties authProperties() {
+            return new AuthProperties(
+                    new AuthProperties.Jwt("https://api.gullygroom.in", "gullygroom-web", 900, "", ""),
+                    new AuthProperties.Refresh(604800),
+                    new AuthProperties.Otp("test-secret-32-bytes-minimum-length", 300, 60, 5, false),
+                    new AuthProperties.PasswordReset(900),
+                    new AuthProperties.Password(4),
+                    new AuthProperties.Cookie("gg_refresh_token", "/api/v1/auth", false, "Lax"),
+                    new AuthProperties.TrustedProxy(List.of("127.0.0.1")),
+                    new AuthProperties.AdminBootstrap(false, "", "", ""));
+        }
+
         @Bean
         CorsProperties corsProperties() {
             return new CorsProperties(
@@ -110,6 +137,7 @@ class GlobalExceptionHandlerTest {
     @WithMockUser
     void returnsStructuredFieldErrorsForBeanValidation() throws Exception {
         mockMvc.perform(post("/api/v1/test-probes/validate")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"\",\"amountPaise\":-5}"))
                 .andExpect(status().isBadRequest())
@@ -122,6 +150,7 @@ class GlobalExceptionHandlerTest {
     @WithMockUser
     void returnsMalformedRequestForInvalidJson() throws Exception {
         mockMvc.perform(post("/api/v1/test-probes/validate")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{bad-json"))
                 .andExpect(status().isBadRequest())
@@ -131,7 +160,7 @@ class GlobalExceptionHandlerTest {
     @Test
     @WithMockUser
     void returnsMethodNotAllowedForUnsupportedHttpMethod() throws Exception {
-        mockMvc.perform(post("/api/v1/status"))
+        mockMvc.perform(post("/api/v1/status").with(csrf()))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
     }

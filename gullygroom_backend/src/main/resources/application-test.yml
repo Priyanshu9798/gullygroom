@@ -16,6 +16,16 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 
+app:
+  auth:
+    otp:
+      hmac-secret: test-only-otp-hmac-secret-change-in-production-32bytes
+    password:
+      bcrypt-strength: 4
+    cookie:
+      secure: false
+      same-site: Lax
+
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED:true}

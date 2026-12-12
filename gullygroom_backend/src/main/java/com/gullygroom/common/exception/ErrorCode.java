@@ -12,6 +12,7 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND("resource-not-found"),
     CONFLICT("conflict"),
     BUSINESS_RULE_VIOLATION("business-rule-violation"),
+    RATE_LIMIT_EXCEEDED("rate-limit-exceeded"),
     SERVICE_UNAVAILABLE("service-unavailable"),
     INTERNAL_ERROR("internal-error");
 

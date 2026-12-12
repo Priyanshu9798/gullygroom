@@ -1,4 +1,4 @@
-# Production profile: NO insecure defaults for mandatory credentials or origins.
+# Production profile: NO insecure defaults for mandatory credentials, keys, or origins.
 # Startup will fail fast if any required environment variable is absent.
 
 server:
@@ -31,6 +31,18 @@ spring:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
+  auth:
+    jwt:
+      issuer: ${JWT_ISSUER}
+      audience: ${JWT_AUDIENCE}
+      private-key-pem: ${JWT_PRIVATE_KEY_PEM}
+      public-key-pem: ${JWT_PUBLIC_KEY_PEM}
+    otp:
+      hmac-secret: ${OTP_HMAC_SECRET}
+      return-dev-otp-in-response: false
+    cookie:
+      secure: ${AUTH_COOKIE_SECURE:true}
+      same-site: ${AUTH_COOKIE_SAME_SITE:Lax}
 
 springdoc:
   api-docs:

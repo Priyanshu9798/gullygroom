@@ -1,6 +1,7 @@
 package com.gullygroom.config;
 
 import jakarta.annotation.PostConstruct;
+import java.nio.charset.StandardCharsets;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -15,10 +16,16 @@ public class ProductionEnvironmentValidator {
 
     private final Environment environment;
     private final CorsProperties corsProperties;
+    private final AuthProperties authProperties;
 
-    public ProductionEnvironmentValidator(Environment environment, CorsProperties corsProperties) {
+    public ProductionEnvironmentValidator(
+            Environment environment,
+            CorsProperties corsProperties,
+            AuthProperties authProperties
+    ) {
         this.environment = environment;
         this.corsProperties = corsProperties;
+        this.authProperties = authProperties;
     }
 
     @PostConstruct
@@ -48,6 +55,29 @@ public class ProductionEnvironmentValidator {
         if (hasWildcardOrigin) {
             throw new IllegalStateException(
                     "Invalid CORS_ALLOWED_ORIGINS in prod profile: wildcard or blank origins are prohibited.");
+        }
+
+        if (!StringUtils.hasText(authProperties.jwt().privateKeyPem())
+                || !StringUtils.hasText(authProperties.jwt().publicKeyPem())) {
+            throw new IllegalStateException(
+                    "Missing JWT_PRIVATE_KEY_PEM or JWT_PUBLIC_KEY_PEM in prod profile.");
+        }
+
+        String otpSecret = authProperties.otp().hmacSecret();
+        if (!StringUtils.hasText(otpSecret)
+                || otpSecret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException(
+                    "Invalid or missing OTP_HMAC_SECRET in prod profile: must be at least 32 bytes.");
+        }
+
+        if (authProperties.otp().returnDevOtpInResponse()) {
+            throw new IllegalStateException(
+                    "app.auth.otp.return-dev-otp-in-response must be false in prod profile.");
+        }
+
+        if (!authProperties.cookie().secure()) {
+            throw new IllegalStateException(
+                    "AUTH_COOKIE_SECURE must be true in prod profile.");
         }
     }
 }

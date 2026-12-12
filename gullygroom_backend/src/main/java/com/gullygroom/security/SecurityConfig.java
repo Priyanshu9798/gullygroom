@@ -1,32 +1,47 @@
 package com.gullygroom.security;
 
+import com.gullygroom.config.AuthProperties;
 import com.gullygroom.config.CorsProperties;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Deny-by-default Spring Security configuration for Module 01.
- *
- * <p><strong>CSRF note for Module 02:</strong> CSRF is disabled here because Module 01
- * exposes only stateless REST endpoints without cookie-based authentication. If Module 02
- * adopts HTTP-only cookies for JWT access or refresh tokens (as currently expected by the
- * frontend {@code credentials: "include"} adapter), CSRF protection (e.g., double-submit
- * cookie or {@code SameSite=Lax/Strict} + Origin validation) MUST be enabled on state-changing
- * and token-refresh endpoints. If Bearer {@code Authorization} headers are used exclusively,
- * CSRF can remain disabled.
+ * Module 02 Spring Security configuration:
+ * <ul>
+ *   <li>Deny-by-default authorization with explicit public allowlisting.</li>
+ *   <li>Stateless RS256 JWT resource server with live DB account-status enforcement.</li>
+ *   <li>Cookie-based CSRF protection ({@code XSRF-TOKEN} / {@code X-XSRF-TOKEN}) for cookie-backed
+ *       and public auth endpoints, while exempting Bearer-authenticated API requests.</li>
+ *   <li>Strict environment-driven CORS without wildcard credentialed origins.</li>
+ * </ul>
  */
 @Configuration
 @EnableWebSecurity
@@ -39,13 +54,39 @@ public class SecurityConfig {
             CorsConfigurationSource corsConfigurationSource,
             ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
             ProblemDetailAccessDeniedHandler accessDeniedHandler,
+            JwtDecoder jwtDecoder,
+            JwtUserStatusConverter jwtUserStatusConverter,
             @Value("${springdoc.api-docs.enabled:false}") boolean apiDocsEnabled
     ) throws Exception {
+        CookieCsrfTokenRepository csrfRepo = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfRepo.setCookiePath("/");
+
+        RequestMatcher csrfRequiredMatcher = request -> {
+            if (isSafeMethod(request.getMethod())) {
+                return false;
+            }
+            // Bearer-authenticated API calls are immune to CSRF; cookie/public auth calls require CSRF
+            String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {
+                return false;
+            }
+            return true;
+        };
+
         http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfRepo)
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                        .requireCsrfProtectionMatcher(csrfRequiredMatcher))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt
+                                .decoder(jwtDecoder)
+                                .jwtAuthenticationConverter(jwtUserStatusConverter))
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .headers(headers -> headers
@@ -56,9 +97,22 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(HttpMethod.GET,
                             "/api/v1/status",
+                            "/api/v1/auth/csrf",
                             "/actuator/health",
                             "/actuator/health/liveness",
                             "/actuator/health/readiness"
+                    ).permitAll();
+
+                    auth.requestMatchers(HttpMethod.POST,
+                            "/api/v1/auth/register",
+                            "/api/v1/auth/verify-email",
+                            "/api/v1/auth/resend-email-otp",
+                            "/api/v1/auth/login",
+                            "/api/v1/auth/refresh",
+                            "/api/v1/auth/logout",
+                            "/api/v1/auth/forgot-password",
+                            "/api/v1/auth/reset-password",
+                            "/api/v1/auth/staff-invitations/accept"
                     ).permitAll();
 
                     if (apiDocsEnabled) {
@@ -76,6 +130,28 @@ public class SecurityConfig {
         return http.build();
     }
 
+    private static boolean isSafeMethod(String method) {
+        return HttpMethod.GET.matches(method)
+                || HttpMethod.HEAD.matches(method)
+                || HttpMethod.OPTIONS.matches(method)
+                || HttpMethod.TRACE.matches(method);
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder(AuthProperties authProperties) {
+        return new BCryptPasswordEncoder(authProperties.password().bcryptStrength());
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(
+            GullyGroomUserDetailsService userDetailsService,
+            PasswordEncoder passwordEncoder
+    ) {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder);
+        return new ProviderManager(provider);
+    }
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource(CorsProperties corsProperties) {
         CorsConfiguration config = new CorsConfiguration();
@@ -91,5 +167,30 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
+    }
+
+    /**
+     * Spring Security SPA CSRF handler supporting BREACH-encoded header tokens and plain cookie tokens.
+     */
+    static final class SpaCsrfTokenRequestHandler implements CsrfTokenRequestHandler {
+        private final CsrfTokenRequestHandler plain = new CsrfTokenRequestAttributeHandler();
+        private final CsrfTokenRequestHandler xor = new XorCsrfTokenRequestAttributeHandler();
+
+        @Override
+        public void handle(
+                HttpServletRequest request,
+                jakarta.servlet.http.HttpServletResponse response,
+                Supplier<CsrfToken> csrfToken
+        ) {
+            this.xor.handle(request, response, csrfToken);
+            csrfToken.get();
+        }
+
+        @Override
+        public String resolveCsrfTokenValue(HttpServletRequest request, CsrfToken csrfToken) {
+            String headerValue = request.getHeader(csrfToken.getHeaderName());
+            return (StringUtils.hasText(headerValue) ? this.plain : this.xor)
+                    .resolveCsrfTokenValue(request, csrfToken);
+        }
     }
 }

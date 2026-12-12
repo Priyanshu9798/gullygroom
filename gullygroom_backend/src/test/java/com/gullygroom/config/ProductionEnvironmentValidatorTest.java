@@ -9,6 +9,20 @@ import org.springframework.mock.env.MockEnvironment;
 
 class ProductionEnvironmentValidatorTest {
 
+    private static AuthProperties validAuthProps() {
+        return new AuthProperties(
+                new AuthProperties.Jwt("https://api.gullygroom.in", "gullygroom-web", 900,
+                        "-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----",
+                        "-----BEGIN PUBLIC KEY-----\nMIIB...\n-----END PUBLIC KEY-----"),
+                new AuthProperties.Refresh(604800),
+                new AuthProperties.Otp("0123456789abcdef0123456789abcdef", 300, 60, 5, false),
+                new AuthProperties.PasswordReset(900),
+                new AuthProperties.Password(12),
+                new AuthProperties.Cookie("gg_refresh_token", "/api/v1/auth", true, "Lax"),
+                new AuthProperties.TrustedProxy(List.of("127.0.0.1")),
+                new AuthProperties.AdminBootstrap(false, "", "", ""));
+    }
+
     @Test
     void passesWhenAllProductionInvariantsAreSatisfied() {
         MockEnvironment env = new MockEnvironment()
@@ -26,7 +40,8 @@ class ProductionEnvironmentValidatorTest {
                 true,
                 3600);
 
-        ProductionEnvironmentValidator validator = new ProductionEnvironmentValidator(env, cors);
+        ProductionEnvironmentValidator validator =
+                new ProductionEnvironmentValidator(env, cors, validAuthProps());
         assertThatCode(validator::validate).doesNotThrowAnyException();
     }
 
@@ -47,7 +62,7 @@ class ProductionEnvironmentValidatorTest {
                 true,
                 3600);
 
-        assertThatThrownBy(() -> new ProductionEnvironmentValidator(env, validCors).validate())
+        assertThatThrownBy(() -> new ProductionEnvironmentValidator(env, validCors, validAuthProps()).validate())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("REDIS_PASSWORD");
 
@@ -60,7 +75,7 @@ class ProductionEnvironmentValidatorTest {
                 true,
                 3600);
 
-        assertThatThrownBy(() -> new ProductionEnvironmentValidator(env, wildcardCors).validate())
+        assertThatThrownBy(() -> new ProductionEnvironmentValidator(env, wildcardCors, validAuthProps()).validate())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("CORS_ALLOWED_ORIGINS");
     }

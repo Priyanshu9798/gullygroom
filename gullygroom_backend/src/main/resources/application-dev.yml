@@ -20,6 +20,11 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 
+app:
+  auth:
+    otp:
+      hmac-secret: ${OTP_HMAC_SECRET:dev-only-otp-hmac-secret-replace-in-production}
+
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED:true}

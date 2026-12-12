@@ -2,7 +2,7 @@
 
 Production-oriented Java 21 / Spring Boot modular monolith backend for **GullyGroom**, a multi-vendor salon and barber appointment booking platform.
 
-> **Scope:** This directory currently implements **Module 01: Backend Foundation** (core configuration, PostgreSQL + Flyway baseline, Redis connectivity, RFC 9457 error handling, correlation IDs, deny-by-default security, notification SPIs, Docker Compose, production Dockerfile, and automated tests). Business modules (auth, shops, booking engine, payments, etc.) will be implemented in subsequent modules.
+> **Scope:** Implements **Module 01 (Backend Foundation)** and **Module 02 (Authentication, Authorization & User Management)**: PostgreSQL + Flyway (`V1`, `V2`), Redis rate limiting, RS256 JWT + `HttpOnly` refresh token rotation, mandatory email OTP, optional SMS OTP, CSRF/CORS, and user session management.
 
 ---
 
@@ -151,11 +151,10 @@ A multi-stage, non-root `Dockerfile` is included in `gullygroom_backend/`. Befor
 
 ---
 
-## Known Limitations (Module 01)
+## Known Limitations
 
-- No authentication filter or user accounts yet (implemented in Module 02).
-- `LoggingEmailSender` and `LoggingSmsSender` are non-sending development adapters.
-- Business domain tables, booking engine, and payment processing are intentionally deferred to future modules.
+- `LoggingEmailSender` and `LoggingSmsSender` are non-sending development adapters (`@Profile("!prod")`); real email/SMS provider adapters (Brevo/Resend/SES, MSG91/Twilio) must be wired before production launch.
+- Salon management, booking engine, and payment processing are deferred to Modules 03–06.
 
 ---
 

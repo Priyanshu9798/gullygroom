@@ -26,6 +26,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @AutoConfigureMockMvc
 @Testcontainers
 @ActiveProfiles("test")
+@org.springframework.test.context.TestPropertySource(properties = "management.health.redis.enabled=false")
 class PostgresIntegrationTest {
 
     @Container
