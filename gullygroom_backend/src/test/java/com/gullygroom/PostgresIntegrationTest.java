@@ -1,0 +1,108 @@
+package com.gullygroom;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.gullygroom.common.persistence.AppMetadata;
+import com.gullygroom.common.persistence.AppMetadataRepository;
+import com.gullygroom.common.web.CorrelationIdFilter;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers
+@ActiveProfiles("test")
+class PostgresIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.12-alpine");
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private AppMetadataRepository metadataRepository;
+
+    @Test
+    void flywayMigrationExecutedAndMetadataPersisted() {
+        AppMetadata metadata = metadataRepository.findByMetaKey("schema.foundation.version")
+                .orElseThrow();
+
+        assertThat(metadata.getMetaValue()).isEqualTo("module-01");
+        assertThat(metadata.getCreatedAt()).isNotNull();
+        assertThat(metadata.getUpdatedAt()).isNotNull();
+    }
+
+    @Test
+    void publicStatusEndpointReturnsMetadataAndCorrelationId() throws Exception {
+        mockMvc.perform(get("/api/v1/status")
+                        .header(CorrelationIdFilter.HEADER_NAME, "cid-test-123"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(CorrelationIdFilter.HEADER_NAME, "cid-test-123"))
+                .andExpect(jsonPath("$.service").value("GullyGroom API"))
+                .andExpect(jsonPath("$.apiVersion").value("v1"))
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.schemaVersion").value("module-01"))
+                .andExpect(jsonPath("$.correlationId").value("cid-test-123"))
+                .andExpect(jsonPath("$.timestamp").isNotEmpty());
+    }
+
+    @Test
+    void actuatorHealthAndProbesArePublicWithoutSensitiveDetails() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components").doesNotExist());
+
+        mockMvc.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+
+        mockMvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    void unauthenticatedRequestsToRestrictedEndpointsReturnProblemDetail401() throws Exception {
+        mockMvc.perform(get("/api/v1/bookings/123"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().exists(CorrelationIdFilter.HEADER_NAME))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty());
+
+        mockMvc.perform(get("/actuator/env"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void corsAllowsConfiguredOriginAndRejectsUnknownOrigin() throws Exception {
+        mockMvc.perform(options("/api/v1/status")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:3000")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000"));
+
+        mockMvc.perform(options("/api/v1/status")
+                        .header(HttpHeaders.ORIGIN, "https://untrusted.example.com")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden());
+    }
+}

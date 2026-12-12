@@ -1,0 +1,171 @@
+package com.gullygroom.common.exception;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.gullygroom.common.api.ApiStatusController;
+import com.gullygroom.common.api.SystemStatusService;
+import com.gullygroom.common.web.CorrelationIdFilter;
+import com.gullygroom.config.ClockConfig;
+import com.gullygroom.config.CorsProperties;
+import com.gullygroom.security.ProblemDetailAccessDeniedHandler;
+import com.gullygroom.security.ProblemDetailAuthenticationEntryPoint;
+import com.gullygroom.security.SecurityConfig;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@WebMvcTest(controllers = {ApiStatusController.class, GlobalExceptionHandlerTest.ProbeController.class})
+@Import({
+        GlobalExceptionHandler.class,
+        CorrelationIdFilter.class,
+        ClockConfig.class,
+        SecurityConfig.class,
+        ProblemDetailAuthenticationEntryPoint.class,
+        ProblemDetailAccessDeniedHandler.class,
+        GlobalExceptionHandlerTest.TestBeans.class
+})
+@ActiveProfiles("test")
+class GlobalExceptionHandlerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private SystemStatusService systemStatusService;
+
+    @TestConfiguration
+    static class TestBeans {
+        @Bean
+        CorsProperties corsProperties() {
+            return new CorsProperties(
+                    List.of("http://localhost:3000"),
+                    List.of("GET", "POST", "OPTIONS"),
+                    List.of("Content-Type", "X-Correlation-Id"),
+                    List.of("X-Correlation-Id"),
+                    true,
+                    3600);
+        }
+
+        @Bean
+        ProbeController probeController() {
+            return new ProbeController();
+        }
+    }
+
+    @RestController
+    @RequestMapping("/api/v1/test-probes")
+    static class ProbeController {
+
+        record SamplePayload(
+                @NotBlank(message = "Name is required") String name,
+                @Positive(message = "Amount must be positive") int amountPaise
+        ) {
+        }
+
+        @PostMapping("/validate")
+        public void validate(@Valid @RequestBody SamplePayload payload) {
+        }
+
+        @GetMapping("/not-found")
+        public void notFound() {
+            throw new ResourceNotFoundException("Salon was not found.");
+        }
+
+        @GetMapping("/business-rule")
+        public void businessRule() {
+            throw new BusinessRuleException("Slot is outside salon opening hours.");
+        }
+
+        @GetMapping("/unexpected")
+        public void unexpected() {
+            throw new IllegalStateException("SELECT * FROM users WHERE secret='leaked_password'");
+        }
+    }
+
+    @Test
+    @WithMockUser
+    void returnsStructuredFieldErrorsForBeanValidation() throws Exception {
+        mockMvc.perform(post("/api/v1/test-probes/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"\",\"amountPaise\":-5}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.length()").value(2))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty());
+    }
+
+    @Test
+    @WithMockUser
+    void returnsMalformedRequestForInvalidJson() throws Exception {
+        mockMvc.perform(post("/api/v1/test-probes/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{bad-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
+    @WithMockUser
+    void returnsMethodNotAllowedForUnsupportedHttpMethod() throws Exception {
+        mockMvc.perform(post("/api/v1/status"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    @WithMockUser
+    void returnsControlledDomainErrors() throws Exception {
+        mockMvc.perform(get("/api/v1/test-probes/not-found"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").value("Salon was not found."));
+
+        mockMvc.perform(get("/api/v1/test-probes/business-rule"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("BUSINESS_RULE_VIOLATION"));
+    }
+
+    @Test
+    @WithMockUser
+    void unexpectedErrorNeverLeaksInternalMessageOrSql() throws Exception {
+        mockMvc.perform(get("/api/v1/test-probes/unexpected"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.correlationId").isNotEmpty())
+                .andExpect(content().string(not(containsString("SELECT * FROM users"))))
+                .andExpect(content().string(not(containsString("leaked_password"))));
+    }
+
+    @Test
+    @WithMockUser
+    void replacesUnsafeCorrelationIdHeader() throws Exception {
+        mockMvc.perform(get("/api/v1/test-probes/not-found")
+                        .header(CorrelationIdFilter.HEADER_NAME, "bad\r\ninjection"))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string(CorrelationIdFilter.HEADER_NAME, not(containsString("bad"))));
+    }
+}

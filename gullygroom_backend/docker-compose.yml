@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    container_name: gullygroom-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gullygroom}
+      POSTGRES_USER: ${POSTGRES_USER:-gullygroom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gullygroom_dev_password}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - gullygroom_pg_data:/var/lib/postgresql/data
+    networks:
+      - gullygroom-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gullygroom} -d ${POSTGRES_DB:-gullygroom}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7.4.12-alpine
+    container_name: gullygroom-redis
+    restart: unless-stopped
+    command: >
+      sh -c 'if [ -n "$$REDIS_PASSWORD" ]; then exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes; else exec redis-server --appendonly yes; fi'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - gullygroom_redis_data:/data
+    networks:
+      - gullygroom-net
+    healthcheck:
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping; else redis-cli ping; fi | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  gullygroom_pg_data:
+    driver: local
+  gullygroom_redis_data:
+    driver: local
+
+networks:
+  gullygroom-net:
+    driver: bridge
