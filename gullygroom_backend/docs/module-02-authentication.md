@@ -183,10 +183,10 @@ erDiagram
 ## 5. Frontend Authentication Integration Contract
 
 React (`gullygroom_frontend`) should integrate as follows:
-1. Call `GET /api/v1/auth/csrf` on app boot (or before first state-changing auth call) so the browser receives `XSRF-TOKEN` cookie; send `X-XSRF-TOKEN` header on `POST /api/v1/auth/*`.
+1. Call `GET /api/v1/auth/csrf` on app boot (or before the first state-changing auth call); send the returned `token` using the returned `headerName` on `POST /api/v1/auth/*`, and include credentials so the CSRF cookie or session is retained.
 2. `POST /api/v1/auth/register` -> navigate to `/verify-email` -> `POST /api/v1/auth/verify-email` (`POST /api/v1/auth/resend-email-otp` for resend).
 3. `POST /api/v1/auth/login` with `credentials: "include"` -> store `accessToken` **in memory only** (React state/context, never `localStorage`), then fetch `GET /api/v1/users/me` with `Authorization: Bearer <accessToken>`.
-4. On page reload, call `POST /api/v1/auth/refresh` (`credentials: "include"` + `X-XSRF-TOKEN`) to obtain a fresh in-memory `accessToken`, then `GET /api/v1/users/me`.
+4. On page reload, obtain fresh CSRF metadata before `POST /api/v1/auth/refresh` (`credentials: "include"` + the returned CSRF header name) to obtain a fresh in-memory `accessToken`, then `GET /api/v1/users/me`.
 5. **Single-flight refresh coordination:** Share a single in-flight `refreshPromise` in `client.js` so concurrent `401` responses trigger only **one** `POST /api/v1/auth/refresh` call (avoiding false-positive replay detection), then retry each failed request once with the new `accessToken`.
 6. Parse RFC 9457 `ProblemDetail` (`body.detail ?? body.message`, `body.code`, `body.fieldErrors`).
 

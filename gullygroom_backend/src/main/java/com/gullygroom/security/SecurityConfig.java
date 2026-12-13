@@ -190,7 +190,12 @@ public class SecurityConfig {
                 jakarta.servlet.http.HttpServletResponse response,
                 Supplier<CsrfToken> csrfToken
         ) {
-            this.xor.handle(request, response, csrfToken);
+            if (HttpMethod.GET.matches(request.getMethod())
+                    && "/api/v1/auth/csrf".equals(request.getRequestURI())) {
+                this.plain.handle(request, response, csrfToken);
+            } else {
+                this.xor.handle(request, response, csrfToken);
+            }
             csrfToken.get();
         }
 

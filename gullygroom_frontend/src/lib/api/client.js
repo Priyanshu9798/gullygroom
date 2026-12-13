@@ -10,6 +10,7 @@ let state = dataMode === "mock" ? seed() : null;
 let hydrated = false;
 let accessToken = null;
 let csrfToken = null;
+let csrfHeaderName = null;
 let refreshPromise = null;
 const listeners = new Set();
 
@@ -57,7 +58,14 @@ async function ensureCsrf() {
     });
     if (!response.ok) throw await parseProblem(response);
     const body = await response.json();
+    if (!body.token || !body.headerName) {
+      throw new DomainError(
+        "CSRF_CONFIGURATION_ERROR",
+        "The service did not provide the required CSRF token metadata.",
+      );
+    }
     csrfToken = body.token;
+    csrfHeaderName = body.headerName;
     return csrfToken;
   } finally {
     clearTimeout(timeout);
@@ -74,7 +82,7 @@ async function refreshAccessToken() {
       const response = await fetch(`${apiBaseUrl}/auth/refresh`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": token },
+        headers: { "Content-Type": "application/json", [csrfHeaderName]: token },
         signal: controller.signal,
       });
       if (!response.ok) {
@@ -120,7 +128,7 @@ export async function request(path, options = {}) {
     }
     if (unsafe) {
       const token = await ensureCsrf();
-      headers.set("X-XSRF-TOKEN", token);
+      headers.set(csrfHeaderName, token);
     }
 
     let response = await fetch(`${apiBaseUrl}${path}`, {

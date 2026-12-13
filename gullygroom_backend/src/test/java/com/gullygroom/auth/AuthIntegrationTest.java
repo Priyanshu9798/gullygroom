@@ -35,12 +35,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -97,6 +99,44 @@ class AuthIntegrationTest {
     private TokenCryptoService tokenCryptoService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Test
+    void csrfBootstrapTokenAndHeaderWorkForRegistration() throws Exception {
+        MvcResult csrfResult = mockMvc.perform(get("/api/v1/auth/csrf"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode csrfResponse = objectMapper.readTree(csrfResult.getResponse().getContentAsString());
+        String csrfToken = csrfResponse.get("token").asText();
+        String csrfHeaderName = csrfResponse.get("headerName").asText();
+        Cookie csrfCookie = csrfResult.getResponse().getCookie("XSRF-TOKEN");
+        MockHttpSession csrfSession = (MockHttpSession) csrfResult.getRequest().getSession(false);
+
+        assertThat(csrfToken).isNotBlank();
+        assertThat(csrfHeaderName).isNotBlank();
+
+        MockHttpServletRequestBuilder registration = post("/api/v1/auth/register")
+                        .header(csrfHeaderName, csrfToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "CSRF Registration",
+                                  "email": "csrf.registration@gullygroom.in",
+                                  "password": "StrongPassword123!",
+                                  "role": "CUSTOMER",
+                                  "termsAccepted": true
+                                }
+                                """);
+        if (csrfCookie != null) {
+            registration.cookie(csrfCookie);
+        }
+        if (csrfSession != null) {
+            registration.session(csrfSession);
+        }
+
+        mockMvc.perform(registration)
+                .andExpect(status().isCreated());
+    }
 
     @Test
     void customerRegistrationVerificationLoginRefreshReplayAndLogoutFlow() throws Exception {
