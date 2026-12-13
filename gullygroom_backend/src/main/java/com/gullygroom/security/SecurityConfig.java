@@ -65,7 +65,12 @@ public class SecurityConfig {
             if (isSafeMethod(request.getMethod())) {
                 return false;
             }
-            // Bearer-authenticated API calls are immune to CSRF; cookie/public auth calls require CSRF
+            // Cookie-backed refresh/logout endpoints MUST always require CSRF even if an Authorization header is sent
+            String uri = request.getRequestURI();
+            if ("/api/v1/auth/refresh".equals(uri) || "/api/v1/auth/logout".equals(uri)) {
+                return true;
+            }
+            // Bearer-authenticated API calls are immune to CSRF
             String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
             if (StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {
                 return false;
@@ -98,6 +103,9 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.GET,
                             "/api/v1/status",
                             "/api/v1/auth/csrf",
+                            "/api/v1/shops",
+                            "/api/v1/shops/**",
+                            "/api/v1/amenities",
                             "/actuator/health",
                             "/actuator/health/liveness",
                             "/actuator/health/readiness"

@@ -1,0 +1,467 @@
+package com.gullygroom.shop;
+
+import com.gullygroom.common.exception.BusinessRuleException;
+import com.gullygroom.common.exception.ConflictException;
+import com.gullygroom.common.exception.ResourceNotFoundException;
+import jakarta.persistence.EntityManager;
+import java.time.Clock;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Owner-scoped salon management service enforcing strict resource ownership.
+ */
+@Service
+public class ShopOwnerService {
+
+    private final ShopRepository shopRepository;
+    private final ShopAddressRepository addressRepository;
+    private final ShopBusinessHourRepository businessHourRepository;
+    private final ShopHolidayRepository holidayRepository;
+    private final AmenityRepository amenityRepository;
+    private final ShopAmenityRepository shopAmenityRepository;
+    private final ShopPolicyRepository policyRepository;
+    private final ShopStatusHistoryRepository statusHistoryRepository;
+    private final ShopSlugGenerator slugGenerator;
+    private final BusinessHoursValidator businessHoursValidator;
+    private final EntityManager entityManager;
+    private final Clock clock;
+    private final TransactionTemplate transactionTemplate;
+
+    public ShopOwnerService(
+            ShopRepository shopRepository,
+            ShopAddressRepository addressRepository,
+            ShopBusinessHourRepository businessHourRepository,
+            ShopHolidayRepository holidayRepository,
+            AmenityRepository amenityRepository,
+            ShopAmenityRepository shopAmenityRepository,
+            ShopPolicyRepository policyRepository,
+            ShopStatusHistoryRepository statusHistoryRepository,
+            ShopSlugGenerator slugGenerator,
+            BusinessHoursValidator businessHoursValidator,
+            EntityManager entityManager,
+            Clock clock,
+            PlatformTransactionManager transactionManager
+    ) {
+        this.shopRepository = shopRepository;
+        this.addressRepository = addressRepository;
+        this.businessHourRepository = businessHourRepository;
+        this.holidayRepository = holidayRepository;
+        this.amenityRepository = amenityRepository;
+        this.shopAmenityRepository = shopAmenityRepository;
+        this.policyRepository = policyRepository;
+        this.statusHistoryRepository = statusHistoryRepository;
+        this.slugGenerator = slugGenerator;
+        this.businessHoursValidator = businessHoursValidator;
+        this.entityManager = entityManager;
+        this.clock = clock;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    /**
+     * Each attempt runs in its own transaction so a unique-slug collision can roll back
+     * and be retried. A retry inside one {@code @Transactional} method would be marked rollback-only.
+     */
+    public ShopDtos.OwnerShopResponse createShop(Long ownerUserId, ShopDtos.CreateShopRequest req) {
+        String baseSlug = slugGenerator.baseSlug(req.name());
+        String candidateSlug = shopRepository.existsBySlug(baseSlug)
+                ? slugGenerator.withRandomSuffix(baseSlug)
+                : baseSlug;
+
+        for (int attempt = 0; attempt < 5; attempt++) {
+            final String slug = candidateSlug;
+            try {
+                return transactionTemplate.execute(status -> insertDraftShop(ownerUserId, req, slug));
+            } catch (DataIntegrityViolationException ex) {
+                candidateSlug = slugGenerator.withRandomSuffix(baseSlug);
+            }
+        }
+        throw new ConflictException("Could not allocate a unique salon slug. Please retry.");
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShopDtos.OwnerShopResponse> listMyShops(Long ownerUserId) {
+        return shopRepository.findByOwnerUserIdOrderByCreatedAtDesc(ownerUserId).stream()
+                .map(this::assembleOwnerResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ShopDtos.OwnerShopResponse getMyShop(Long ownerUserId, Long shopId) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        return assembleOwnerResponse(shop);
+    }
+
+    @Transactional
+    public ShopDtos.OwnerShopResponse updateShop(
+            Long ownerUserId,
+            Long shopId,
+            ShopDtos.UpdateShopRequest req
+    ) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        if (req.version() != null && !req.version().equals(shop.getVersion())) {
+            throw new ConflictException(
+                    "Salon was modified by another request. Refresh and retry.");
+        }
+        if (shop.getStatus() == ShopStatus.SUSPENDED || shop.getStatus() == ShopStatus.ARCHIVED) {
+            throw new BusinessRuleException(
+                    "Cannot edit salon profile while status is " + shop.getStatus() + ".");
+        }
+
+        shop.updateProfile(
+                req.name(),
+                req.description(),
+                req.shopType(),
+                req.contactEmail(),
+                req.contactMobile(),
+                req.websiteUrl(),
+                req.businessRegNumber());
+
+        if (shop.getStatus() == ShopStatus.REJECTED) {
+            ShopStatus prev = shop.getStatus();
+            shop.transitionTo(ShopStatus.DRAFT);
+            statusHistoryRepository.save(new ShopStatusHistory(
+                    shop.getId(), ownerUserId, prev, ShopStatus.DRAFT,
+                    "Owner updated rejected application", clock.instant()));
+        }
+
+        shop = shopRepository.saveAndFlush(shop);
+        return assembleOwnerResponse(shop);
+    }
+
+    @Transactional
+    public ShopDtos.AddressResponse putAddress(
+            Long ownerUserId,
+            Long shopId,
+            ShopDtos.AddressRequest req
+    ) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        if (req.timezone() != null && !req.timezone().isBlank()) {
+            try {
+                ZoneId.of(req.timezone().trim());
+            } catch (DateTimeException ex) {
+                throw new BusinessRuleException("Invalid IANA timezone: " + req.timezone());
+            }
+        }
+        boolean hasLat = req.latitude() != null;
+        boolean hasLng = req.longitude() != null;
+        if (hasLat != hasLng) {
+            throw new BusinessRuleException("Latitude and longitude must both be provided, or both omitted.");
+        }
+        ShopAddress address = addressRepository.findById(shop.getId())
+                .orElseGet(() -> new ShopAddress(shop.getId()));
+        address.update(
+                req.addressLine1(), req.addressLine2(), req.landmark(),
+                req.locality(), req.city(), req.district(), req.state(),
+                req.postalCode(), req.countryCode(), req.latitude(),
+                req.longitude(), req.timezone());
+        return ShopDtos.AddressResponse.from(addressRepository.save(address));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShopDtos.DayBusinessHoursDto> getBusinessHours(Long ownerUserId, Long shopId) {
+        requireOwnedShop(shopId, ownerUserId);
+        return businessHourRepository.findByShopIdOrderByDayOfWeekAsc(shopId).stream()
+                .map(h -> new ShopDtos.DayBusinessHoursDto(
+                        h.getDayOfWeek(),
+                        h.isClosed(),
+                        h.getIntervals().stream()
+                                .map(i -> new ShopDtos.BusinessIntervalDto(i.getStartTime(), i.getEndTime()))
+                                .toList()))
+                .toList();
+    }
+
+    @Transactional
+    public List<ShopDtos.DayBusinessHoursDto> putBusinessHours(
+            Long ownerUserId,
+            Long shopId,
+            ShopDtos.PutBusinessHoursRequest req
+    ) {
+        requireOwnedShop(shopId, ownerUserId);
+        businessHoursValidator.validate(req.days());
+
+        businessHourRepository.deleteByShopId(shopId);
+        entityManager.flush();
+
+        List<ShopBusinessHour> toSave = req.days().stream()
+                .map(day -> {
+                    ShopBusinessHour hour = new ShopBusinessHour(
+                            shopId, (short) day.dayOfWeek(), day.closed());
+                    if (!day.closed() && day.intervals() != null) {
+                        for (ShopDtos.BusinessIntervalDto iv : day.intervals()) {
+                            hour.addInterval(new ShopBusinessInterval(iv.startTime(), iv.endTime()));
+                        }
+                    }
+                    return hour;
+                })
+                .toList();
+
+        businessHourRepository.saveAll(toSave);
+        return getBusinessHours(ownerUserId, shopId);
+    }
+
+    @Transactional
+    public ShopDtos.HolidayResponse createHoliday(
+            Long ownerUserId,
+            Long shopId,
+            ShopDtos.HolidayRequest req
+    ) {
+        requireOwnedShop(shopId, ownerUserId);
+        validateHolidayRequest(req, shopId, null);
+
+        ShopHoliday holiday = new ShopHoliday(
+                UUID.randomUUID(),
+                shopId,
+                req.startDate(),
+                req.endDate(),
+                req.closed(),
+                req.specialOpenTime(),
+                req.specialCloseTime(),
+                req.reason());
+        return ShopDtos.HolidayResponse.from(holidayRepository.save(holiday));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ShopDtos.HolidayResponse> listHolidays(Long ownerUserId, Long shopId) {
+        requireOwnedShop(shopId, ownerUserId);
+        return holidayRepository.findByShopIdOrderByStartDateAsc(shopId).stream()
+                .map(ShopDtos.HolidayResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public ShopDtos.HolidayResponse updateHoliday(
+            Long ownerUserId,
+            Long shopId,
+            UUID holidayId,
+            ShopDtos.HolidayRequest req
+    ) {
+        requireOwnedShop(shopId, ownerUserId);
+        ShopHoliday holiday = holidayRepository.findByIdAndShopId(holidayId, shopId)
+                .orElseThrow(() -> new ResourceNotFoundException("Holiday override not found."));
+        validateHolidayRequest(req, shopId, holidayId);
+
+        holiday.update(
+                req.startDate(), req.endDate(), req.closed(),
+                req.specialOpenTime(), req.specialCloseTime(), req.reason());
+        return ShopDtos.HolidayResponse.from(holidayRepository.save(holiday));
+    }
+
+    @Transactional
+    public void deleteHoliday(Long ownerUserId, Long shopId, UUID holidayId) {
+        requireOwnedShop(shopId, ownerUserId);
+        ShopHoliday holiday = holidayRepository.findByIdAndShopId(holidayId, shopId)
+                .orElseThrow(() -> new ResourceNotFoundException("Holiday override not found."));
+        holidayRepository.delete(holiday);
+    }
+
+    @Transactional
+    public List<ShopDtos.AmenityResponse> putAmenities(
+            Long ownerUserId,
+            Long shopId,
+            ShopDtos.PutAmenitiesRequest req
+    ) {
+        requireOwnedShop(shopId, ownerUserId);
+        Set<Long> uniqueIds = new HashSet<>(req.amenityIds());
+        List<Amenity> activeAmenities = uniqueIds.isEmpty()
+                ? List.of()
+                : amenityRepository.findByIdInAndActiveTrue(uniqueIds);
+
+        if (activeAmenities.size() != uniqueIds.size()) {
+            throw new BusinessRuleException("One or more amenity IDs are invalid or inactive.");
+        }
+
+        shopAmenityRepository.deleteByIdShopId(shopId);
+        entityManager.flush();
+
+        List<ShopAmenity> mappings = activeAmenities.stream()
+                .map(a -> new ShopAmenity(shopId, a.getId()))
+                .toList();
+        shopAmenityRepository.saveAll(mappings);
+
+        return activeAmenities.stream().map(ShopDtos.AmenityResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ShopDtos.PolicyResponse getPolicy(Long ownerUserId, Long shopId) {
+        requireOwnedShop(shopId, ownerUserId);
+        ShopPolicy policy = policyRepository.findById(shopId)
+                .orElseThrow(() -> new ResourceNotFoundException("Shop policy not found."));
+        return ShopDtos.PolicyResponse.from(policy);
+    }
+
+    @Transactional
+    public ShopDtos.PolicyResponse putPolicy(
+            Long ownerUserId,
+            Long shopId,
+            ShopDtos.PolicyRequest req
+    ) {
+        requireOwnedShop(shopId, ownerUserId);
+        if (!req.onlinePaymentAccepted() && !req.payAtSalonAccepted()) {
+            throw new BusinessRuleException(
+                    "At least one payment method (online or pay-at-salon) must be enabled.");
+        }
+        ShopPolicy policy = policyRepository.findById(shopId)
+                .orElseGet(() -> new ShopPolicy(shopId));
+        policy.update(
+                req.minAdvanceMinutes(),
+                req.maxAdvanceDays(),
+                req.freeCancellationHours(),
+                req.cleanupBufferMinutes(),
+                req.lateGraceMinutes(),
+                req.walkInsAccepted(),
+                req.onlinePaymentAccepted(),
+                req.payAtSalonAccepted(),
+                req.groupBookingAccepted());
+        return ShopDtos.PolicyResponse.from(policyRepository.save(policy));
+    }
+
+    @Transactional
+    public ShopDtos.OwnerShopResponse submitForApproval(Long ownerUserId, Long shopId) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        ShopLifecyclePolicy.assertOwnerTransition(shop.getStatus(), ShopStatus.PENDING);
+
+        if (addressRepository.findById(shopId).isEmpty()) {
+            throw new BusinessRuleException("Complete salon address before submitting for approval.");
+        }
+        List<ShopBusinessHour> hours = businessHourRepository.findByShopIdOrderByDayOfWeekAsc(shopId);
+        boolean hasOpenDay = hours.stream().anyMatch(h -> !h.isClosed() && !h.getIntervals().isEmpty());
+        if (!hasOpenDay) {
+            throw new BusinessRuleException(
+                    "Configure at least one open business day before submitting for approval.");
+        }
+
+        ShopStatus prev = shop.getStatus();
+        shop.transitionTo(ShopStatus.PENDING);
+        shop = shopRepository.saveAndFlush(shop);
+
+        statusHistoryRepository.save(new ShopStatusHistory(
+                shopId, ownerUserId, prev, ShopStatus.PENDING, "Submitted for admin review", clock.instant()));
+        return assembleOwnerResponse(shop);
+    }
+
+    @Transactional
+    public ShopDtos.OwnerShopResponse pauseShop(Long ownerUserId, Long shopId) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        ShopLifecyclePolicy.assertOwnerTransition(shop.getStatus(), ShopStatus.PAUSED);
+
+        ShopStatus prev = shop.getStatus();
+        shop.transitionTo(ShopStatus.PAUSED);
+        shop = shopRepository.saveAndFlush(shop);
+
+        statusHistoryRepository.save(new ShopStatusHistory(
+                shopId, ownerUserId, prev, ShopStatus.PAUSED, "Paused by owner", clock.instant()));
+        return assembleOwnerResponse(shop);
+    }
+
+    @Transactional
+    public ShopDtos.OwnerShopResponse resumeShop(Long ownerUserId, Long shopId) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        ShopLifecyclePolicy.assertOwnerTransition(shop.getStatus(), ShopStatus.ACTIVE);
+
+        ShopStatus prev = shop.getStatus();
+        shop.transitionTo(ShopStatus.ACTIVE);
+        shop = shopRepository.saveAndFlush(shop);
+
+        statusHistoryRepository.save(new ShopStatusHistory(
+                shopId, ownerUserId, prev, ShopStatus.ACTIVE, "Resumed by owner", clock.instant()));
+        return assembleOwnerResponse(shop);
+    }
+
+    @Transactional
+    public ShopDtos.OwnerShopResponse archiveShop(Long ownerUserId, Long shopId, String reason) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        ShopLifecyclePolicy.assertOwnerTransition(shop.getStatus(), ShopStatus.ARCHIVED);
+
+        ShopStatus prev = shop.getStatus();
+        shop.transitionTo(ShopStatus.ARCHIVED);
+        shop = shopRepository.saveAndFlush(shop);
+
+        statusHistoryRepository.save(new ShopStatusHistory(
+                shopId, ownerUserId, prev, ShopStatus.ARCHIVED,
+                reason == null || reason.isBlank() ? "Archived by owner" : reason.trim(),
+                clock.instant()));
+        return assembleOwnerResponse(shop);
+    }
+
+    private ShopDtos.OwnerShopResponse insertDraftShop(
+            Long ownerUserId,
+            ShopDtos.CreateShopRequest req,
+            String slug
+    ) {
+        Shop shop = new Shop(
+                UUID.randomUUID(),
+                ownerUserId,
+                req.name().trim(),
+                slug,
+                req.description(),
+                req.shopType(),
+                req.contactEmail(),
+                req.contactMobile(),
+                req.websiteUrl(),
+                req.businessRegNumber());
+        Shop saved = shopRepository.saveAndFlush(shop);
+        ShopPolicy policy = policyRepository.save(new ShopPolicy(saved.getId()));
+        statusHistoryRepository.save(new ShopStatusHistory(
+                saved.getId(), ownerUserId, null, ShopStatus.DRAFT, "Salon draft created", clock.instant()));
+        return toOwnerResponse(saved, null, policy, List.of());
+    }
+
+    private Shop requireOwnedShop(Long shopId, Long ownerUserId) {
+        return shopRepository.findByIdAndOwnerUserId(shopId, ownerUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("Salon not found."));
+    }
+
+    private void validateHolidayRequest(ShopDtos.HolidayRequest req, Long shopId, UUID excludeId) {
+        if (req.startDate().isAfter(req.endDate())) {
+            throw new BusinessRuleException("Holiday startDate must be on or before endDate.");
+        }
+        if (!req.closed()) {
+            if (req.specialOpenTime() == null || req.specialCloseTime() == null
+                    || !req.specialOpenTime().isBefore(req.specialCloseTime())) {
+                throw new BusinessRuleException(
+                        "Special opening hours require specialOpenTime strictly before specialCloseTime.");
+            }
+        }
+        if (holidayRepository.existsOverlappingHoliday(shopId, excludeId, req.startDate(), req.endDate())) {
+            throw new ConflictException("Holiday override overlaps with an existing override.");
+        }
+    }
+
+    private ShopDtos.OwnerShopResponse assembleOwnerResponse(Shop shop) {
+        ShopAddress address = addressRepository.findById(shop.getId()).orElse(null);
+        ShopPolicy policy = policyRepository.findById(shop.getId()).orElse(null);
+        List<ShopDtos.AmenityResponse> amenities = shopAmenityRepository
+                .findActiveAmenitiesForShop(shop.getId()).stream()
+                .map(ShopDtos.AmenityResponse::from)
+                .toList();
+        return toOwnerResponse(shop, address, policy, amenities);
+    }
+
+    private static ShopDtos.OwnerShopResponse toOwnerResponse(
+            Shop s,
+            ShopAddress a,
+            ShopPolicy p,
+            List<ShopDtos.AmenityResponse> amenities
+    ) {
+        return new ShopDtos.OwnerShopResponse(
+                s.getId(), s.getPublicId(), s.getName(), s.getSlug(), s.getDescription(),
+                s.getShopType(), s.getContactEmail(), s.getContactMobile(),
+                s.getWebsiteUrl(), s.getBusinessRegNumber(), s.getStatus(),
+                s.getLatestRejectionReason(), s.getVerifiedAt(), s.getVersion(),
+                s.getCreatedAt(), s.getUpdatedAt(),
+                ShopDtos.AddressResponse.from(a),
+                ShopDtos.PolicyResponse.from(p),
+                amenities);
+    }
+}

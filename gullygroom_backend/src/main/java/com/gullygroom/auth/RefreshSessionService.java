@@ -129,6 +129,7 @@ public class RefreshSessionService {
         String newRawRefresh = tokenCryptoService.generateOpaqueToken();
         String newTokenHash = tokenCryptoService.sha256Hex(newRawRefresh);
 
+        // Enforce absolute session family lifetime by capping at the original session's expiresAt
         RefreshSession replacement = new RefreshSession(
                 replacementId,
                 user.getId(),
@@ -136,7 +137,7 @@ public class RefreshSessionService {
                 newTokenHash,
                 extractDeviceLabel(request),
                 ipResolver.resolveClientIp(request),
-                now.plusSeconds(authProperties.refresh().ttlSeconds()),
+                existing.getExpiresAt(),
                 now);
 
         existing.markRotated(replacementId, now);

@@ -39,6 +39,29 @@ public class AuthAuditService {
             HttpServletRequest request,
             String detail
     ) {
+        saveEvent(userId, eventType, outcome, rawIdentifier, request, detail);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordDetached(
+            Long userId,
+            String eventType,
+            AuditOutcome outcome,
+            String rawIdentifier,
+            HttpServletRequest request,
+            String detail
+    ) {
+        saveEvent(userId, eventType, outcome, rawIdentifier, request, detail);
+    }
+
+    private void saveEvent(
+            Long userId,
+            String eventType,
+            AuditOutcome outcome,
+            String rawIdentifier,
+            HttpServletRequest request,
+            String detail
+    ) {
         String ua = request != null ? request.getHeader("User-Agent") : null;
         if (ua != null && ua.length() > 255) {
             ua = ua.substring(0, 255);

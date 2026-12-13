@@ -106,10 +106,10 @@ public class AuthService {
     ) {
         String ip = ipResolver.resolveClientIp(request);
         String email = IdentifierNormalizer.normalizeEmail(rawEmail);
-        rateLimiter.checkLimit("register", ip + ":" + email);
+        rateLimiter.checkDualLimit("register", ip, email);
 
         if (requestedRole == null || !requestedRole.isPubliclyRegistrable()) {
-            auditService.record(null, "REGISTER_ROLE_REJECTED", AuditOutcome.BLOCKED,
+            auditService.recordDetached(null, "REGISTER_ROLE_REJECTED", AuditOutcome.BLOCKED,
                     email, request, "Role=" + requestedRole);
             throw new AccessDeniedException(
                     "Public registration is permitted only for CUSTOMER and OWNER roles.");
@@ -196,11 +196,11 @@ public class AuthService {
     ) {
         String ip = ipResolver.resolveClientIp(request);
         String normalizedRateKey = normalizeRateKey(rawIdentifier);
-        rateLimiter.checkLimit("login", ip + ":" + normalizedRateKey);
+        rateLimiter.checkDualLimit("login", ip, normalizedRateKey);
 
         if (rawPassword == null || rawPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length
                 > PasswordPolicyService.MAX_BCRYPT_BYTES) {
-            auditService.record(null, "LOGIN", AuditOutcome.FAILURE, rawIdentifier, request, "Oversized password");
+            auditService.recordDetached(null, "LOGIN", AuditOutcome.FAILURE, rawIdentifier, request, "Oversized password");
             throw new BadCredentialsException("Invalid credentials or account not eligible for sign-in.");
         }
 
@@ -209,7 +209,7 @@ public class AuthService {
             auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(rawIdentifier, rawPassword));
         } catch (AuthenticationException ex) {
-            auditService.record(null, "LOGIN", AuditOutcome.FAILURE,
+            auditService.recordDetached(null, "LOGIN", AuditOutcome.FAILURE,
                     rawIdentifier, request, ex.getClass().getSimpleName());
             throw new BadCredentialsException("Invalid credentials or account not eligible for sign-in.");
         }
@@ -313,23 +313,22 @@ public class AuthService {
     @Transactional
     public void sendMobileOtp(
             Long userId,
-            Jwt jwt,
             String rawMobile,
+            String currentPassword,
             HttpServletRequest request
     ) {
         String ip = ipResolver.resolveClientIp(request);
         String mobileE164 = IdentifierNormalizer.normalizeRequiredMobileToE164(rawMobile);
-        rateLimiter.checkLimit("sms-otp-send", ip + ":" + userId);
+        rateLimiter.checkDualLimit("sms-otp-send", ip, String.valueOf(userId));
 
         UserAccount account = userAccountRepository.findById(userId)
                 .orElseThrow(() -> new BusinessRuleException("Account not found."));
 
-        // Sensitive mobile number change requires a recently issued access token (<= 10 minutes)
+        // Sensitive mobile number change requires actual password reauthentication
         if (account.isMobileVerified() && !mobileE164.equals(account.getMobileE164())) {
-            Instant issuedAt = jwt.getIssuedAt();
-            if (issuedAt == null || clock.instant().isAfter(issuedAt.plusSeconds(600))) {
+            if (!passwordPolicyService.matches(currentPassword, account.getPasswordHash())) {
                 throw new BusinessRuleException(
-                        "Recent authentication is required to change a verified mobile number.");
+                        "Current password reauthentication is required to change a verified mobile number.");
             }
         }
 

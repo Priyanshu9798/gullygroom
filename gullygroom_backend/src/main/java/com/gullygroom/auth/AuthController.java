@@ -162,7 +162,7 @@ public class AuthController {
             HttpServletRequest request
     ) {
         Long userId = Long.parseLong(jwt.getSubject());
-        authService.sendMobileOtp(userId, jwt, body.mobile(), request);
+        authService.sendMobileOtp(userId, body.mobile(), body.currentPassword(), request);
         return new AuthDtos.MessageResponse("Verification code sent to your mobile number.");
     }
 

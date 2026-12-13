@@ -101,7 +101,9 @@ public final class AuthDtos {
 
     public record SendMobileOtpRequest(
             @NotBlank(message = "Mobile number is required")
-            String mobile
+            String mobile,
+
+            String currentPassword
     ) {
     }
 

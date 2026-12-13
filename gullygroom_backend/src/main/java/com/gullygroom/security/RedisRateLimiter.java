@@ -39,12 +39,23 @@ public class RedisRateLimiter {
         this.properties = properties;
     }
 
+    public void checkDualLimit(String action, String ipKey, String identityKey) {
+        checkLimit(action + ":ip", action, ipKey);
+        if (identityKey != null && !identityKey.isBlank()) {
+            checkLimit(action + ":id", action, identityKey);
+        }
+    }
+
     public void checkLimit(String action, String scopeKey) {
+        checkLimit(action, action, scopeKey);
+    }
+
+    private void checkLimit(String bucketPrefix, String ruleName, String scopeKey) {
         if (!properties.enabled()) {
             return;
         }
-        RateLimitProperties.LimitRule rule = properties.ruleFor(action);
-        String redisKey = "gg:rl:" + action + ":" + scopeKey;
+        RateLimitProperties.LimitRule rule = properties.ruleFor(ruleName);
+        String redisKey = "gg:rl:" + bucketPrefix + ":" + scopeKey;
         long windowMillis = rule.windowSeconds() * 1000L;
 
         List<?> result;
