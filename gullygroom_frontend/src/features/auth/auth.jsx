@@ -55,7 +55,7 @@ export function RequireRole({ role, children }) {
 const schema = z.object({
   name: z.string().optional(),
   email: z.email("Enter a valid email."),
-  password: z.string().min(8, "Use at least 8 characters."),
+  password: z.string().min(12, "Use at least 12 characters."),
   consent: z.boolean().optional(),
 });
 
@@ -67,11 +67,13 @@ export function AuthPage({ mode = "login", owner = false }) {
   const cmd = useCommand();
 
   const [done, setDone] = useState(false);
-  const [expired, setExpired] = useState(false);
+  const [expired] = useState(false);
   const [resent, setResent] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState("");
+  const [otp, setOtp] = useState("");
+  const [resetToken, setResetToken] = useState("");
 
   const form = useForm({
     resolver: zodResolver(schema),
@@ -95,43 +97,73 @@ export function AuthPage({ mode = "login", owner = false }) {
           {expired
             ? "Verification links stop working after a while. Ask for a fresh one below."
             : dataMode === "http"
-              ? "Check your inbox to verify your email address, then continue to sign in."
+              ? "Enter the 6-digit code sent to your email."
               : "No email was sent. This is a local demo, so your profile is ready to use straight away."}
         </p>
-        <div className="form-grid">
-          {!expired && (
+        {dataMode === "http" ? (
+          <form
+            className="form-grid"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              try {
+                await cmd.mutateAsync({ kind: "verifyEmail", email, otp });
+                nav("/login");
+              } catch {
+                /* Mutation presents error. */
+              }
+            }}
+          >
+            <Field label="Email address">
+              <input
+                className="form-input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </Field>
+            <Field label="6-digit verification code">
+              <input
+                className="form-input"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+                required
+              />
+            </Field>
+            <Button disabled={cmd.isPending}>Verify email</Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={cmd.isPending}
+              onClick={async () => {
+                try {
+                  await cmd.mutateAsync({ kind: "resendEmail", email });
+                  setResent(true);
+                } catch {
+                  /* Mutation presents error. */
+                }
+              }}
+            >
+              Resend verification
+            </Button>
+          </form>
+        ) : (
+          <div className="form-grid">
             <Button asChild>
               <Link to="/login">
                 Continue to sign in <ArrowRight />
               </Link>
             </Button>
-          )}
-          <Button
-            variant="outline"
-            onClick={() => {
-              setResent(true);
-              setExpired(false);
-            }}
-          >
-            Resend verification
-          </Button>
-          {!expired && (
-            <Button
-              variant="link"
-              onClick={() => {
-                setExpired(true);
-                setResent(false);
-              }}
-            >
-              Preview the expired-link screen
-            </Button>
-          )}
-          {resent && (
-            <p className="notice-box" role="status">
-              Verification prompt refreshed. You can continue to sign in.
-            </p>
-          )}
-        </div>
+          </div>
+        )}
+        {dataMode === "http" && resent && (
+          <p className="notice-box" role="status">
+            If an unverified account exists, a fresh verification code was sent.
+          </p>
+        )}
       </div>
     );
   }
@@ -144,9 +176,18 @@ export function AuthPage({ mode = "login", owner = false }) {
         <p className="intro">Enter your email and we’ll point you to the next step.</p>
         <form
           className="form-grid"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            setDone(true);
+            if (dataMode === "http") {
+              try {
+                await cmd.mutateAsync({ kind: "forgotPassword", email });
+                setDone(true);
+              } catch {
+                /* Mutation presents error. */
+              }
+            } else {
+              setDone(true);
+            }
           }}
         >
           <Field label="Email address">
@@ -185,7 +226,7 @@ export function AuthPage({ mode = "login", owner = false }) {
         <h1>Reset your password</h1>
         <p className="intro">
           {dataMode === "http"
-            ? "Enter your account email and choose a new password."
+            ? "Enter the reset token emailed to you and choose a new password."
             : "This local demo uses synthetic accounts only without requiring a reset token."}
         </p>
         <form
@@ -193,7 +234,11 @@ export function AuthPage({ mode = "login", owner = false }) {
           onSubmit={async (e) => {
             e.preventDefault();
             try {
-              await cmd.mutateAsync({ kind: "resetPassword", email, password: pw });
+              await cmd.mutateAsync({
+                kind: "resetPassword",
+                token: resetToken,
+                password: pw,
+              });
               setDone(true);
               setPw("");
             } catch {
@@ -201,22 +246,33 @@ export function AuthPage({ mode = "login", owner = false }) {
             }
           }}
         >
-          <Field label="Email address">
-            <input
-              className="form-input"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </Field>
-          <Field label="New password" hint="At least 8 characters.">
+          {dataMode === "http" ? (
+            <Field label="Password reset token">
+              <input
+                className="form-input"
+                required
+                value={resetToken}
+                onChange={(e) => setResetToken(e.target.value)}
+              />
+            </Field>
+          ) : (
+            <Field label="Email address">
+              <input
+                className="form-input"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+          )}
+          <Field label="New password" hint="At least 12 characters.">
             <input
               className="form-input"
               type="password"
               required
-              minLength={8}
+              minLength={12}
               autoComplete="new-password"
               value={pw}
               onChange={(e) => setPw(e.target.value)}
@@ -356,7 +412,7 @@ export function AuthPage({ mode = "login", owner = false }) {
               type={showPw ? "text" : "password"}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               enterKeyHint="go"
-              placeholder="At least 8 characters"
+              placeholder="At least 12 characters"
               {...form.register("password")}
             />
             <button

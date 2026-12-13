@@ -25,6 +25,7 @@ Module documentation:
 - [Module 01 foundation](gullygroom_backend/docs/module-01-foundation.md)
 - [Module 02 authentication](gullygroom_backend/docs/module-02-authentication.md)
 - [Module 03 salon management](gullygroom_backend/docs/module-03-salon-management.md)
+- [Module 03.1 frontend-backend integration](gullygroom_backend/docs/module-03.1-frontend-integration.md)
 
 ## Run locally
 

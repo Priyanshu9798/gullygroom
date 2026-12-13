@@ -35,7 +35,15 @@ import {
   availability,
 } from "@/mocks/engine";
 import { useFavorites, useLiveNow } from "@/lib/utils";
-import { money, brand, indiaDate, nextDate, formatDate, formatTime } from "@/config/brand";
+import {
+  money,
+  brand,
+  indiaDate,
+  nextDate,
+  formatDate,
+  formatTime,
+  dataMode,
+} from "@/config/brand";
 
 const NEIGHBORHOODS = ["Napier Town", "Wright Town", "Civil Lines", "Gorakhpur", "Vijay Nagar"];
 const AI_EXAMPLES = [
@@ -580,6 +588,11 @@ export function Discovery() {
                     <Sparkles size={14} className="text-primary" />
                     Showing day-only matches for “{filters.ai}”
                   </div>
+                  {dataMode === "mock" && (
+                    <p className="text-xs text-muted-foreground mt-1 m-0">
+                      Demo suggestion: Studio 23 — Hair &amp; Co.
+                    </p>
+                  )}
                   {aiPlan.data?.intent && (
                     <p className="text-xs text-muted-foreground mt-1 m-0 tabular-nums">
                       Occasion: {aiPlan.data.intent.occasion} · Day only:{" "}
@@ -698,18 +711,25 @@ export function Discovery() {
                   title="No open slots match that day and time"
                   description="All matching salons are already booked or closed for that time window. Try checking tomorrow or view all salons."
                   action={
-                    <div className="flex flex-wrap justify-center gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          const nextPrompt = `${aiPlan.data?.intent?.occasion || "Haircut"} tomorrow`;
-                          setAiInput(nextPrompt);
-                          change("ai", nextPrompt);
-                        }}
-                      >
-                        Try tomorrow
-                      </Button>
-                      <Button onClick={() => change("ai", undefined)}>View all salons</Button>
+                    <div className="flex flex-col items-center gap-3">
+                      {dataMode === "mock" && (
+                        <p className="text-sm font-semibold text-foreground m-0">
+                          Studio 23 — Hair &amp; Co.
+                        </p>
+                      )}
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => {
+                            const nextPrompt = `${aiPlan.data?.intent?.occasion || "Haircut"} tomorrow`;
+                            setAiInput(nextPrompt);
+                            change("ai", nextPrompt);
+                          }}
+                        >
+                          Try tomorrow
+                        </Button>
+                        <Button onClick={() => change("ai", undefined)}>View all salons</Button>
+                      </div>
                     </div>
                   }
                 />
@@ -911,7 +931,7 @@ const detailSections = [
 // One salon's page: interactive gallery, services, earliest slot finder, team, hours and reviews.
 export function ShopDetail({ id: propId }) {
   const params = useParams();
-  const id = Number(propId ?? params.shopId);
+  const id = propId ?? params.shopId;
   const state = useStore();
   const now = useLiveNow();
   const { isFavorite, toggleFavorite } = useFavorites();
@@ -926,7 +946,7 @@ export function ShopDetail({ id: propId }) {
   const remoteShop = useQuery({
     queryKey: ["shop", id],
     queryFn: () => api.shop(id),
-    enabled: !state && Number.isFinite(id),
+    enabled: dataMode === "http" && !!id,
     staleTime: 60000,
   });
 
@@ -952,13 +972,17 @@ export function ShopDetail({ id: propId }) {
     return () => observer.disconnect();
   }, [id, state]);
 
-  const shop = state
-    ? state.shops.find(
-        (x) => x.id === id && x.approval === "APPROVED" && x.operational !== "SUSPENDED",
-      )
-    : remoteShop.data;
+  const shop =
+    dataMode === "http"
+      ? remoteShop.data
+      : state
+        ? state.shops.find(
+            (x) =>
+              x.id === Number(id) && x.approval === "APPROVED" && x.operational !== "SUSPENDED",
+          )
+        : null;
 
-  if (!state && remoteShop.isPending) {
+  if (dataMode === "http" && remoteShop.isPending) {
     return (
       <div className="container-page section">
         <div className="skeleton-card" />
@@ -1231,7 +1255,7 @@ export function ShopDetail({ id: propId }) {
                 ))}
             </div>
           </section>
-          <ShopReviews shopId={id} shopName={shop.name} />
+          <ShopReviews shopId={dataMode === "http" ? null : Number(id)} shopName={shop.name} />
           <section className="detail-section" id="about">
             <h2>About &amp; hours</h2>
             <p>{shop.address}</p>

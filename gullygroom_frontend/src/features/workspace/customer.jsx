@@ -975,7 +975,7 @@ export function Account({ view }) {
                   className="form-input"
                   type="password"
                   required
-                  minLength={8}
+                  minLength={12}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />

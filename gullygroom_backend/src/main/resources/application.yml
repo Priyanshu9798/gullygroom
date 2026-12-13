@@ -63,6 +63,12 @@ management:
 app:
   name: GullyGroom API
   api-version: v1
+  notification:
+    email-provider: ${EMAIL_PROVIDER:none}
+    email-api-key: ${EMAIL_API_KEY:}
+    email-sender-email: ${EMAIL_FROM_ADDRESS:}
+    email-sender-name: ${EMAIL_SENDER_NAME:GullyGroom}
+    sms-provider: ${SMS_PROVIDER:none}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
     allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS

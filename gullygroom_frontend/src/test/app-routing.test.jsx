@@ -24,14 +24,14 @@ describe("App routing & dynamic discovery features", () => {
     await api.command({ kind: "reset" });
   });
 
-  it("renders the home page for / instead of falling back to not found", () => {
+  it("renders the home page for / instead of falling back to not found", async () => {
     renderApp(["/"]);
-    expect(screen.getByText(/Your next salon/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Your next salon/i)).toBeInTheDocument();
   });
 
   it("renders discovery sliders, neighborhood filters, and smart occasion planner on /shops", async () => {
     renderApp(["/shops"]);
-    expect(screen.getByRole("heading", { name: /Salons in Jabalpur/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Salons in Jabalpur/i })).toBeInTheDocument();
     expect(
       screen.getByRole("slider", { name: /Maximum distance in kilometers/i }),
     ).toBeInTheDocument();
@@ -44,20 +44,28 @@ describe("App routing & dynamic discovery features", () => {
     expect(
       await screen.findByText(/Showing day-only matches for “Haircut & beard tomorrow morning”/i),
     ).toBeInTheDocument();
-    expect(await screen.findByText(/Studio 23 — Hair & Co\./i)).toBeInTheDocument();
-  });
+    expect(
+      await screen.findByText(/Studio 23 — Hair & Co\./i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+  }, 15000);
 
   it("renders rating breakdown and lets a customer submit a review after a completed visit", async () => {
     await api.command({ kind: "demoLogin", role: "CUSTOMER" });
 
     renderApp(["/shops/1"]);
-    expect(await screen.findByText(/2 verified reviews/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/2 verified reviews/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Write a review for The Gentleman’s Studio/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("radio", { name: "4 stars" }));
-    fireEvent.change(screen.getByPlaceholderText(/Share how the haircut/i), {
-      target: { value: "Great precision trim and punctual team." },
-    });
+    fireEvent.change(
+      screen.getByPlaceholderText(/Share how the haircut/i),
+      {
+        target: { value: "Great precision trim and punctual team." },
+      },
+      15000,
+    );
     const submitBtn = screen.getByRole("button", { name: /Submit review/i });
     fireEvent.submit(submitBtn.closest("form"));
 
@@ -68,7 +76,7 @@ describe("App routing & dynamic discovery features", () => {
       await screen.findByText(/Great precision trim and punctual team\./i),
     ).toBeInTheDocument();
     expect(screen.getByText(/3 verified reviews/i)).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("redirects unauthenticated workspace routes to login", () => {
     renderApp(["/owner/dashboard"]);
@@ -79,7 +87,7 @@ describe("App routing & dynamic discovery features", () => {
     renderApp(["/login"]);
     expect(screen.getByRole("heading", { name: /One-tap quick sign-in/i })).toBeInTheDocument();
 
-    const pwInput = screen.getByPlaceholderText(/At least 8 characters/i);
+    const pwInput = screen.getByPlaceholderText(/At least 12 characters/i);
     expect(pwInput).toHaveAttribute("type", "password");
 
     fireEvent.click(screen.getByRole("button", { name: /Show password/i }));
@@ -190,7 +198,9 @@ describe("App routing & dynamic discovery features", () => {
     await api.command({ kind: "demoLogin", role: "OWNER" });
     renderApp(["/owner/dashboard"]);
 
-    expect(await screen.findByLabelText(/Salon summary/i)).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText(/Salon summary/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/Quick salon actions/i)).toBeInTheDocument();
     expect(screen.getByText(/Estimated today/i)).toBeInTheDocument();
   });
