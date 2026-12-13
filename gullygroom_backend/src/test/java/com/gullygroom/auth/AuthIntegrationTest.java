@@ -378,6 +378,23 @@ class AuthIntegrationTest {
                                 """.formatted(mobile, password)))
                 .andExpect(status().isOk());
 
+        // Changing an already-verified mobile number requires the real current password.
+        mockMvc.perform(post("/api/v1/auth/mobile/send-otp")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"mobile": "9826011224"}
+                                """.formatted()))
+                .andExpect(status().isUnprocessableContent());
+
+        mockMvc.perform(post("/api/v1/auth/mobile/send-otp")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"mobile": "9826011224", "currentPassword": "%s"}
+                                """.formatted(password)))
+                .andExpect(status().isOk());
+
         // Forgot password & reset password revokes existing sessions
         mockMvc.perform(post("/api/v1/auth/forgot-password")
                         .with(csrf())

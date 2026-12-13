@@ -46,6 +46,18 @@ public class RedisRateLimiter {
         }
     }
 
+    public void checkSmsSendLimits(String ipKey, String userKey, String mobileKey) {
+        checkLimit("sms-otp-send:ip", "sms-otp-send", ipKey);
+        checkLimit("sms-otp-send:user", "sms-otp-send", userKey);
+        checkLimit("sms-otp-send:mobile", "sms-otp-send", mobileKey);
+    }
+
+    public void checkSmsVerifyLimits(String ipKey, String userKey, String mobileKey) {
+        checkLimit("sms-otp-verify:ip", "sms-otp-verify", ipKey);
+        checkLimit("sms-otp-verify:user", "sms-otp-verify", userKey);
+        checkLimit("sms-otp-verify:mobile", "sms-otp-verify", mobileKey);
+    }
+
     public void checkLimit(String action, String scopeKey) {
         checkLimit(action, action, scopeKey);
     }

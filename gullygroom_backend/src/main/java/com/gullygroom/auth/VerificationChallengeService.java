@@ -102,7 +102,13 @@ public class VerificationChallengeService {
                 now);
         challengeRepository.save(challenge);
 
-        dispatchSmsOtp(mobileE164, otp);
+        try {
+            dispatchSmsOtp(mobileE164, otp);
+        } catch (RuntimeException ex) {
+            challengeRepository.invalidateActiveChallenges(
+                    user.getId(), ChallengePurpose.MOBILE_VERIFICATION, now);
+            throw ex;
+        }
     }
 
     /**

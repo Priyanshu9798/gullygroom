@@ -170,6 +170,7 @@ function mapUser(me) {
     role: me.role,
     active: me.accountStatus === "ACTIVE",
     accountStatus: me.accountStatus,
+    mobileVerified: me.mobileVerified,
     preferences: me.reminderChannel !== "NONE",
     reminderChannel: me.reminderChannel,
     reminderLeadMinutes: me.reminderLeadMinutes,
@@ -420,6 +421,20 @@ async function dispatchHttpCommand(command) {
       state = null;
       emit();
       return null;
+    case "sendMobileOtp":
+      return request("/auth/mobile/send-otp", {
+        method: "POST",
+        body: JSON.stringify({
+          mobile: command.mobile,
+          currentPassword: command.currentPassword || null,
+        }),
+      });
+    case "verifyMobileOtp":
+      await request("/auth/mobile/verify-otp", {
+        method: "POST",
+        body: JSON.stringify({ mobile: command.mobile, otp: command.otp }),
+      });
+      return refreshHttpWorkspace();
     case "saveShop": {
       const shop = command.shop;
       if (!shop.numericId) {

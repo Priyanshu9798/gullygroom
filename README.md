@@ -26,6 +26,7 @@ Module documentation:
 - [Module 02 authentication](gullygroom_backend/docs/module-02-authentication.md)
 - [Module 03 salon management](gullygroom_backend/docs/module-03-salon-management.md)
 - [Module 03.1 frontend-backend integration](gullygroom_backend/docs/module-03.1-frontend-integration.md)
+- [Module 03.2 2Factor SMS integration](gullygroom_backend/docs/module-03.2-sms-integration.md)
 
 ## Run locally
 

@@ -28,7 +28,7 @@ import {
   shopOpenSummary,
   normalizeReminder,
 } from "@/mocks/engine";
-import { formatDate, formatTime, money, nextDate, brand } from "@/config/brand";
+import { formatDate, formatTime, money, nextDate, brand, dataMode } from "@/config/brand";
 import { Workspace } from "./layout";
 import { visibleBookings, BookingRow } from "./appointment";
 
@@ -565,11 +565,15 @@ export function Account({ view }) {
 
   const [tab, setTab] = useState("Upcoming");
   const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [phone] = useState("");
   const [prefs, setPrefs] = useState(null);
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
+  const [mobile, setMobile] = useState("");
+  const [currentPasswordForMobile, setCurrentPasswordForMobile] = useState("");
+  const [mobileOtp, setMobileOtp] = useState("");
+  const [mobileSent, setMobileSent] = useState(false);
   const [subject, setSubject] = useState("");
   const [category, setCategory] = useState("Appointment");
   const [description, setDescription] = useState("");
@@ -908,15 +912,95 @@ export function Account({ view }) {
               </Field>
               <Field
                 label="Optional phone"
-                hint="Unverified. No SMS or phone verification is provided."
+                hint={
+                  dataMode === "http"
+                    ? u.mobileVerified
+                      ? "Verified mobile number"
+                      : "SMS verification is optional"
+                    : "Local demo phone field"
+                }
               >
                 <input
                   className="form-input"
                   type="tel"
-                  value={phone || u.phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  inputMode="tel"
+                  placeholder="+91 98765 43210"
+                  value={mobile || phone || u.phone}
+                  onChange={(e) => setMobile(e.target.value)}
                 />
               </Field>
+              {dataMode === "http" && (
+                <div className="form-grid">
+                  {u.mobileVerified && (
+                    <p className="notice-box" role="status">
+                      Your mobile number is verified.
+                    </p>
+                  )}
+                  {u.mobileVerified && mobile && mobile !== u.phone && (
+                    <Field label="Current password">
+                      <input
+                        className="form-input"
+                        type="password"
+                        autoComplete="current-password"
+                        value={currentPasswordForMobile}
+                        onChange={(e) => setCurrentPasswordForMobile(e.target.value)}
+                      />
+                    </Field>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={cmd.isPending || !(mobile || u.phone)}
+                    onClick={async () => {
+                      try {
+                        await cmd.mutateAsync({
+                          kind: "sendMobileOtp",
+                          mobile: mobile || u.phone,
+                          currentPassword: currentPasswordForMobile,
+                        });
+                        setMobileSent(true);
+                      } catch {
+                        /* Mutation presents error. */
+                      }
+                    }}
+                  >
+                    {mobileSent ? "Resend SMS OTP" : "Send SMS OTP"}
+                  </Button>
+                  {mobileSent && (
+                    <>
+                      <Field label="6-digit SMS code">
+                        <input
+                          className="form-input"
+                          inputMode="numeric"
+                          pattern="[0-9]{6}"
+                          maxLength={6}
+                          value={mobileOtp}
+                          onChange={(e) => setMobileOtp(e.target.value)}
+                        />
+                      </Field>
+                      <Button
+                        type="button"
+                        disabled={cmd.isPending || mobileOtp.length !== 6}
+                        onClick={async () => {
+                          try {
+                            await cmd.mutateAsync({
+                              kind: "verifyMobileOtp",
+                              mobile: mobile || u.phone,
+                              otp: mobileOtp,
+                            });
+                            setMobileSent(false);
+                            setMobileOtp("");
+                          } catch {
+                            /* Mutation presents error. */
+                          }
+                        }}
+                      >
+                        Verify mobile
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
               <label className="filter-option">
                 <input
                   type="checkbox"

@@ -7,6 +7,7 @@ import com.gullygroom.config.AuthProperties;
 import com.gullygroom.notification.DeliveryResult;
 import com.gullygroom.notification.EmailMessage;
 import com.gullygroom.notification.EmailSender;
+import com.gullygroom.notification.SmsLimitService;
 import com.gullygroom.security.PasswordPolicyService;
 import com.gullygroom.security.RedisRateLimiter;
 import com.gullygroom.security.TokenCryptoService;
@@ -57,6 +58,7 @@ public class AuthService {
     private final TrustedProxyIpResolver ipResolver;
     private final AuthAuditService auditService;
     private final EmailSender emailSender;
+    private final SmsLimitService smsLimitService;
     private final AuthProperties authProperties;
     private final Clock clock;
 
@@ -74,6 +76,7 @@ public class AuthService {
             TrustedProxyIpResolver ipResolver,
             AuthAuditService auditService,
             EmailSender emailSender,
+            SmsLimitService smsLimitService,
             AuthProperties authProperties,
             Clock clock
     ) {
@@ -90,6 +93,7 @@ public class AuthService {
         this.ipResolver = ipResolver;
         this.auditService = auditService;
         this.emailSender = emailSender;
+        this.smsLimitService = smsLimitService;
         this.authProperties = authProperties;
         this.clock = clock;
     }
@@ -319,7 +323,7 @@ public class AuthService {
     ) {
         String ip = ipResolver.resolveClientIp(request);
         String mobileE164 = IdentifierNormalizer.normalizeRequiredMobileToE164(rawMobile);
-        rateLimiter.checkDualLimit("sms-otp-send", ip, String.valueOf(userId));
+        rateLimiter.checkSmsSendLimits(ip, String.valueOf(userId), mobileE164);
 
         UserAccount account = userAccountRepository.findById(userId)
                 .orElseThrow(() -> new BusinessRuleException("Account not found."));
@@ -343,6 +347,7 @@ public class AuthService {
         account.stageUnverifiedMobile(mobileE164);
         userAccountRepository.save(account);
 
+        smsLimitService.reserveSend();
         challengeService.issueMobileOtp(account, mobileE164);
         auditService.record(userId, "MOBILE_OTP_SENT", AuditOutcome.SUCCESS,
                 mobileE164, request, null);
@@ -357,7 +362,7 @@ public class AuthService {
     ) {
         String ip = ipResolver.resolveClientIp(request);
         String mobileE164 = IdentifierNormalizer.normalizeRequiredMobileToE164(rawMobile);
-        rateLimiter.checkLimit("sms-otp-verify", ip + ":" + userId);
+        rateLimiter.checkSmsVerifyLimits(ip, String.valueOf(userId), mobileE164);
 
         UserAccount account = userAccountRepository.findById(userId)
                 .orElseThrow(() -> new BusinessRuleException("Account not found."));
