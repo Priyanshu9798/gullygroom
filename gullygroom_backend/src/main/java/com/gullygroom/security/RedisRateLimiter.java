@@ -65,7 +65,7 @@ public class RedisRateLimiter {
                     List.of(redisKey),
                     String.valueOf(windowMillis));
         } catch (DataAccessException ex) {
-            log.error("Redis unavailable during rate limit check for action={}", action, ex);
+            log.error("Redis unavailable during rate limit check for rule={}", ruleName, ex);
             throw new ServiceUnavailableException(
                     "Authentication security service is temporarily unavailable. Please retry shortly.");
         }

@@ -5,6 +5,26 @@ A Jabalpur multi-role salon appointment marketplace built with React, Vite, Tail
 ## Repository layout
 
 - `gullygroom_frontend/` — Vite + React frontend application (mock mode via `localStorage`, plus HTTP API adapter boundary for Spring Boot)
+- `gullygroom_backend/` — Spring Boot 4.2.0 API, PostgreSQL/Flyway persistence, Redis, RS256 JWT security, and salon-management services
+
+## Backend
+
+The backend requires Java 21.
+
+```sh
+cd gullygroom_backend
+$env:JAVA_HOME="C:\Users\priya\.jdks\azul-21.0.8"
+.\mvnw.cmd clean verify
+.\mvnw.cmd spring-boot:run
+```
+
+Set PostgreSQL and Redis from `src/main/resources/application.yml` and the environment-specific profiles. Docker-based Testcontainers are required for PostgreSQL/Redis integration tests.
+
+Module documentation:
+
+- [Module 01 foundation](gullygroom_backend/docs/module-01-foundation.md)
+- [Module 02 authentication](gullygroom_backend/docs/module-02-authentication.md)
+- [Module 03 salon management](gullygroom_backend/docs/module-03-salon-management.md)
 
 ## Run locally
 
