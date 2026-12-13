@@ -62,6 +62,7 @@ const schema = z.object({
 // One component for all the sign-in related screens; `mode` picks which one.
 export function AuthPage({ mode = "login", owner = false }) {
   const nav = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const next = searchParams.get("next") || undefined;
   const cmd = useCommand();
@@ -70,7 +71,9 @@ export function AuthPage({ mode = "login", owner = false }) {
   const [expired] = useState(false);
   const [resent, setResent] = useState(false);
   const [showPw, setShowPw] = useState(false);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(
+    typeof location.state?.email === "string" ? location.state.email : "",
+  );
   const [pw, setPw] = useState("");
   const [otp, setOtp] = useState("");
   const [resetToken, setResetToken] = useState("");
@@ -106,7 +109,7 @@ export function AuthPage({ mode = "login", owner = false }) {
             onSubmit={async (event) => {
               event.preventDefault();
               try {
-                await cmd.mutateAsync({ kind: "verifyEmail", email, otp });
+                await cmd.mutateAsync({ kind: "verifyEmail", email: email.trim(), otp });
                 nav("/login");
               } catch {
                 /* Mutation presents error. */
@@ -137,10 +140,10 @@ export function AuthPage({ mode = "login", owner = false }) {
             <Button
               type="button"
               variant="outline"
-              disabled={cmd.isPending}
+              disabled={cmd.isPending || !email.trim()}
               onClick={async () => {
                 try {
-                  await cmd.mutateAsync({ kind: "resendEmail", email });
+                  await cmd.mutateAsync({ kind: "resendEmail", email: email.trim() });
                   setResent(true);
                 } catch {
                   /* Mutation presents error. */
@@ -351,14 +354,15 @@ export function AuthPage({ mode = "login", owner = false }) {
                 form.setError("name", { message: "Enter your name and accept the terms." });
                 return;
               }
+              const email = value.email.trim();
               await cmd.mutateAsync({
                 kind: "register",
                 name: value.name,
-                email: value.email,
+                email,
                 password: value.password,
                 role: owner ? "OWNER" : "CUSTOMER",
               });
-              nav("/verify-email");
+              nav("/verify-email", { state: { email } });
             } else {
               const state = await cmd.mutateAsync({
                 kind: "login",
