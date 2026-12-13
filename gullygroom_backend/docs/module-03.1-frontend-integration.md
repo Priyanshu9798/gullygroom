@@ -138,7 +138,7 @@ Backend:
 | 2Factor | API and template configuration | DLT sender/template registration | Route/OTP plan dependent |
 | Twilio | Account SID/auth token | Messaging compliance and approved sender | Pay-per-SMS plus sender charges |
 
-Brevo and Resend HTTP adapters are implemented behind `EMAIL_PROVIDER=brevo|resend`. Amazon SES and the SMS providers require approved paid accounts and verified senders; no credentials or paid resources are included. Production has a hard 503 fallback if no real email adapter is selected. SMS remains optional and unavailable SMS calls return a service-unavailable result rather than simulated success.
+Brevo and Resend HTTP adapters are implemented behind `EMAIL_PROVIDER=brevo|resend`. Configure a valid API key and a sender address/domain verified in that same provider account; check the provider dashboard for account restrictions and recipient limits. Rejected requests return 503 and backend logs include only the provider and upstream HTTP status (never credentials, recipient addresses, OTPs, or response bodies). Amazon SES and the SMS providers require approved paid accounts and verified senders; no credentials or paid resources are included. Production has a hard 503 fallback if no real email adapter is selected. SMS remains optional and unavailable SMS calls return a service-unavailable result rather than simulated success.
 
 ## Unimplemented features
 

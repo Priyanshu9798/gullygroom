@@ -7,6 +7,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Component;
 @Profile("prod")
 @ConditionalOnProperty(name = "app.notification.email-provider", havingValue = "brevo")
 public class BrevoEmailSender implements EmailSender {
+
+    private static final Logger log = LoggerFactory.getLogger(BrevoEmailSender.class);
 
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -57,12 +61,16 @@ public class BrevoEmailSender implements EmailSender {
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 return new DeliveryResult(true, "brevo-" + UUID.randomUUID(), "brevo");
             }
+            log.warn("Brevo rejected an email request [status={}]", response.statusCode());
             throw new ServiceUnavailableException("Email delivery provider temporarily rejected the message.");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            log.warn("Brevo email request was interrupted");
             throw new ServiceUnavailableException("Email delivery provider is unavailable.");
         } catch (Exception ex) {
             if (ex instanceof ServiceUnavailableException serviceUnavailable) throw serviceUnavailable;
+            log.error("Brevo email request failed [exceptionType={}]",
+                    ex.getClass().getSimpleName());
             throw new ServiceUnavailableException("Email delivery provider is unavailable.");
         }
     }

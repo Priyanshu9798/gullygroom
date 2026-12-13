@@ -6,6 +6,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
@@ -15,6 +17,8 @@ import org.springframework.stereotype.Component;
 @Profile("prod")
 @ConditionalOnProperty(name = "app.notification.email-provider", havingValue = "resend")
 public class ResendEmailSender implements EmailSender {
+
+    private static final Logger log = LoggerFactory.getLogger(ResendEmailSender.class);
 
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -55,12 +59,16 @@ public class ResendEmailSender implements EmailSender {
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 return new DeliveryResult(true, "resend-" + System.nanoTime(), "resend");
             }
+            log.warn("Resend rejected an email request [status={}]", response.statusCode());
             throw new ServiceUnavailableException("Email delivery provider temporarily rejected the message.");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            log.warn("Resend email request was interrupted");
             throw new ServiceUnavailableException("Email delivery provider is unavailable.");
         } catch (Exception ex) {
             if (ex instanceof ServiceUnavailableException serviceUnavailable) throw serviceUnavailable;
+            log.error("Resend email request failed [exceptionType={}]",
+                    ex.getClass().getSimpleName());
             throw new ServiceUnavailableException("Email delivery provider is unavailable.");
         }
     }
