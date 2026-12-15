@@ -1,0 +1,7 @@
+# Phase 04.1 audit
+
+Base 8bd168e. Java 21, Spring Boot 4.2, Maven wrapper 3.9.11. V1 metadata, V2 users and V3 shops are already owned by Flyway. Hibernate validates the schema. V2 already contains staff_invitations and a legacy signup flow. Extend that table and isolate verified membership tokens from legacy signup. V2 gives one role to each account, so using STAFF as a mandatory account role would break dual employment and customer invitations. JWT subject is the numeric user ID. Existing owner methods require OWNER. GET under /shops is public. Scope nested resources separately even after role checks.
+
+V3 supplies owner_user_id, slug, status, address timezone, split business intervals and special holiday hours. There is no persisted seat count or staff catalogue. Use four numbered positions per salon. Existing React demo schedules and prices are browser data, not backend contracts. HTTP panels are gated. Extend React Router, useStore, TanStack Query and the credentialed client. No upload adapter exists. Reuse EmailSender, Clock, Problem Details and Spring transactions. Dev email simulates delivery. Redis handles existing auth rate limiting. Keep scheduling uncached. Compose defines PostgreSQL 17 and Redis 7, the application has a Java 21 Dockerfile. Existing Testcontainers tests require a running engine.
+
+Unrelated local bootstrap, packaging, profiling and Catalyst edits predate this branch. Keep them out of commits. Verify application packaging separately from the database migration.
