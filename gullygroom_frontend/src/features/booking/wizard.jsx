@@ -85,7 +85,7 @@ export function Wizard({ step }) {
       <div className="booking-layout">
         <Empty
           title="Online booking is not available yet"
-          description="The connected backend does not provide appointment, service, or availability APIs."
+          description="You can explore salon services and team profiles. Appointment booking is unavailable."
           action={
             <Button asChild>
               <Link to={`/shops/${params.shopId}`}>Return to salon details</Link>

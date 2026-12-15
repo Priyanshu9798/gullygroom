@@ -80,7 +80,7 @@ export function RequireRole({ role, children }) {
     return <Navigate to={`/login?next=${encodeURIComponent(nextHref)}`} replace />;
   }
 
-  if (user.role !== role) {
+  if (role !== "AUTHENTICATED" && user.role !== role) {
     return <Navigate to="/403" replace />;
   }
 

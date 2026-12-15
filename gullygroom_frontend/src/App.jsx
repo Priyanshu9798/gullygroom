@@ -11,8 +11,17 @@ import { Discovery, ShopDetail } from "@/features/public/catalog";
 import { StatusPage } from "@/features/public/status";
 import { AuthPage, RequireRole } from "@/features/auth/auth";
 import { Wizard, Confirmation } from "@/features/booking/wizard";
-import { Appointment } from "@/features/workspace/appointment";
-import { StaffPage } from "@/features/workspace/staff";
+const Appointment = lazy(() =>
+  import("@/features/workspace/appointment").then((m) => ({ default: m.Appointment })),
+);
+import { dataMode } from "@/config/brand";
+
+const StaffPage = lazy(() =>
+  import("@/features/workspace/staff").then((m) => ({ default: m.StaffPage })),
+);
+const MyTeam = lazy(() =>
+  import("@/features/operations/panels").then((m) => ({ default: m.MyTeam })),
+);
 
 const Account = lazy(() =>
   import("@/features/workspace/customer").then((m) => ({ default: m.Account })),
@@ -385,6 +394,29 @@ export function AppRoutes() {
         />
 
         {/* Staff workspace */}
+        {dataMode === "http" && (
+          <>
+            <Route
+              path="/account/team"
+              element={
+                <RequireRole role="AUTHENTICATED">
+                  <MyTeam />
+                </RequireRole>
+              }
+            />
+            {["chairs", "readiness"].map((view) => (
+              <Route
+                key={view}
+                path={"/owner/" + view}
+                element={
+                  <RequireRole role="OWNER">
+                    <Owner view={view} />
+                  </RequireRole>
+                }
+              />
+            ))}
+          </>
+        )}
         <Route
           path="/staff/dashboard"
           element={

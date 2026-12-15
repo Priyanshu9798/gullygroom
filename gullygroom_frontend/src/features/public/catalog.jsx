@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Photo, Empty, ErrorState, StatusBadge, Modal, withGallery } from "@/components/shared/ui";
+import { Directory } from "@/features/operations/directory";
 import { ShopReviews } from "./reviews";
 import { useStore } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
@@ -288,8 +289,10 @@ export function ShopCard({ shop, eager = false }) {
         </div>
         <div className="shop-footer">
           <span className="shop-price">
-            {min ? "From" : "Price"}
-            <strong className="tabular-nums">{min ? money(min) : "unavailable"}</strong>
+            {dataMode === "http" ? "Service menu" : min ? "From" : "Price"}
+            <strong className="tabular-nums">
+              {dataMode === "http" ? "View details" : min ? money(min) : "unavailable"}
+            </strong>
           </span>
           <div className="flex items-center gap-3">
             <Link to={`/shops/${shop.id}`} className="py-2">
@@ -450,7 +453,9 @@ export function Discovery() {
             )}
           </>
         )}
-        <p className="notice-box mt-5">Online booking, prices and reviews are unavailable.</p>
+        <p className="notice-box mt-5">
+          Open a salon to view its service menu. Online booking is unavailable.
+        </p>
       </section>
     );
 
@@ -1116,9 +1121,10 @@ export function ShopDetail({ id: propId }) {
             ) : (
               <p>Hours unavailable</p>
             )}
-            <p className="notice-box mt-5">Online booking, services and reviews are unavailable.</p>
+            <p className="notice-box mt-5">Online booking and reviews are unavailable.</p>
           </div>
         </div>
+        <Directory slug={shop.slug || id} />
       </section>
     );
   const galleryShop = withGallery(shop);

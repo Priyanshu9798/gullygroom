@@ -210,7 +210,11 @@ export async function request(path, options = {}) {
       ? AbortSignal.any([fetchOptions.signal, controller.signal])
       : controller.signal;
     const headers = new Headers(fetchOptions.headers || {});
-    if (fetchOptions.body && !headers.has("Content-Type")) {
+    if (
+      fetchOptions.body &&
+      !(fetchOptions.body instanceof FormData) &&
+      !headers.has("Content-Type")
+    ) {
       headers.set("Content-Type", "application/json");
     }
     if (accessToken && !skipAuth) {

@@ -1,5 +1,7 @@
 // The side menu and frame for signed-in areas (customer, owner, staff, admin).
 
+import { dataMode } from "@/config/brand";
+import { Armchair } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -29,6 +31,12 @@ const ownerLinks = [
   { to: "/owner/calendar", name: "Calendar", icon: CalendarDays },
   { to: "/owner/walk-ins", name: "Walk-ins", icon: Coffee },
   { to: "/owner/services", name: "Services", icon: Scissors },
+  ...(dataMode === "http"
+    ? [
+        { to: "/owner/chairs", name: "Chairs", icon: Armchair },
+        { to: "/owner/readiness", name: "Readiness", icon: ShieldCheck },
+      ]
+    : []),
   { to: "/owner/staff", name: "Staff", icon: Users },
   { to: "/owner/holidays", name: "Holidays & leave", icon: CalendarOff },
   { to: "/owner/reviews", name: "Reviews", icon: Star },
@@ -111,6 +119,12 @@ export function Workspace({ children }) {
       <aside className="workspace-sidebar">
         <p className="workspace-label">{u.role.toLowerCase()} workspace</p>
         <nav className="workspace-links" aria-label="Workspace navigation">
+          {dataMode === "http" && (
+            <Link to="/account/team" className={path === "/account/team" ? "active" : ""}>
+              <Users />
+              My team
+            </Link>
+          )}
           {links.map((x) => {
             const count = badgeFor(x.to);
             return (

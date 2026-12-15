@@ -1,5 +1,6 @@
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
+import { Operations } from "@/features/operations/panels";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -631,8 +632,11 @@ export function Owner({ view, staffId: propStaffId }) {
 
   if (
     dataMode === "http" &&
-    ["calendar", "walk-ins", "services", "staff", "schedule", "holidays", "reviews"].includes(view)
+    ["services", "staff", "schedule", "holidays", "chairs", "readiness"].includes(view)
   ) {
+    return <Operations key={view} view={view} shops={shops} staffId={staffId} />;
+  }
+  if (dataMode === "http" && ["calendar", "walk-ins", "reviews"].includes(view)) {
     return (
       <Workspace>
         <div className="workspace-header">
@@ -641,10 +645,7 @@ export function Owner({ view, staffId: propStaffId }) {
             <h1>{titles[view]}</h1>
           </div>
         </div>
-        <p className="notice-box">
-          This feature is not available from the connected backend API yet. No live appointments,
-          services, staff, leave requests, or reviews are loaded here.
-        </p>
+        <p className="notice-box">Appointments, walk-ins and reviews are unavailable.</p>
       </Workspace>
     );
   }
@@ -705,8 +706,10 @@ export function Owner({ view, staffId: propStaffId }) {
           />
         )}
         <p className="notice-box mt-5">
-          Appointment calendars, service menus, staff management, and booking analytics are not
-          available from the current backend API.
+          <Link className="font-semibold text-primary" to="/owner/readiness">
+            Check operational readiness
+          </Link>{" "}
+          · Manage staff, services and chairs before enabling appointments.
         </p>
       </Workspace>
     );
