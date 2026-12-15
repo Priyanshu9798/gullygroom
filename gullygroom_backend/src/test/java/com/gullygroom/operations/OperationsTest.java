@@ -168,4 +168,71 @@ class OperationsTest {
         catalog.archive(shop,service,0);
         assertThat(assignments.mine(shop,staff)).isEmpty();
     }
+
+
+    @Autowired ScheduleService calendar;
+    @Autowired LeaveService leave;
+    @Autowired OperationalAvailabilityService availability;
+    long sid,cid;
+    final LocalDate monday=LocalDate.of(2038,1,4);
+    Instant at(String time){return monday.atTime(LocalTime.parse(time)).atZone(ZoneId.of("Asia/Kolkata")).toInstant();}
+    ScheduleService.Window w(String kind,int from,int to){
+        return new ScheduleService.Window(1,null,kind,"",LocalTime.of(from,0),LocalTime.of(to,0));
+    }
+    void prepare(){
+        sid=service();
+        cid=(Long)chairs.save(shop,null,chair(1)).get("id");
+        assignments.assign(shop,staff,sid,new AssignmentService.Link(null,null,true,null));
+        long hours=db.queryForObject("insert into shop_business_hours(shop_id,day_of_week) values(?,1) returning id",Long.class,shop);
+        db.update("insert into shop_business_intervals(business_hour_id,start_time,end_time) values(?,'09:00','20:00')",hours);
+        calendar.replace(shop,staff,new ScheduleService.Week(0L,List.of(w("SHIFT",9,18),w("BREAK",13,14))));
+    }
+    List<String> check(String time){
+        return availability.ownerCheck(shop,new OperationalAvailabilityService.Proposal(staff,cid,sid,at(time))).reasons();
+    }
+    @Test void intervals(){
+        assertThatThrownBy(()->ScheduleService.validate(List.of(w("SHIFT",9,12),w("SHIFT",11,15)))).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(()->ScheduleService.validate(List.of(w("SHIFT",9,12),w("BREAK",12,13)))).isInstanceOf(BusinessRuleException.class);
+        prepare();
+        assertThat(check("12:25")).isEmpty();
+        assertThat(check("12:26")).contains("STAFF_ON_BREAK");
+        assertThat(check("14:00")).isEmpty();
+        assertThat(check("08:00")).contains("SHOP_CLOSED");
+        assertThat(check("17:30")).contains("OUTSIDE_WORKING_HOURS");
+        chairs.block(shop,cid,new ChairService.Period(at("11:00"),at("12:00"),"repair"));
+        assertThat(check("10:30")).contains("CHAIR_UNDER_MAINTENANCE");
+        assertThat(check("12:00")).isEmpty();
+        calendar.replace(shop,staff,new ScheduleService.Week(1L,List.of(w("SHIFT",9,18),
+                new ScheduleService.Window(1,monday,"OFF","",LocalTime.MIN,LocalTime.NOON))));
+        assertThat(check("12:00")).contains("OUTSIDE_WORKING_HOURS");
+        team.status(shop,staff,new TeamService.Status("ARCHIVED",2L));
+        assertThat(check("12:00")).contains("STAFF_INACTIVE");
+    }
+    @Test void partialLeave(){
+        prepare();
+        db.update("update shop_staff set user_id=? where id=?",customer,staff);
+        login(customer);
+        var p=new LeaveService.Request(at("10:00"),at("11:00"),"Personal");
+        leave.create(shop,staff,p,false);
+        long id=(Long)leave.list(shop,staff).getFirst().get("id");
+        login(owner);
+        assertThat(check("10:00")).isEmpty();
+        leave.review(shop,id,new LeaveService.Review(0L,"APPROVED","OK"));
+        assertThat(check("10:00")).contains("STAFF_ON_LEAVE");
+        assertThat(check("11:00")).isEmpty();
+        assertThatThrownBy(()->leave.create(shop,staff,p,true)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        login(customer);
+        assertThatThrownBy(()->leave.cancel(shop,staff,id,0)).isInstanceOf(ConflictException.class);
+    }
+    @Test void publicProjection() throws Exception {
+        prepare();
+        clear();
+        mvc.perform(get("/api/v1/shops/"+slug+"/staff")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].display_name").value("Owner"))
+            .andExpect(jsonPath("$[0].user_id").doesNotExist()).andExpect(jsonPath("$[0].email").doesNotExist());
+        login(owner);
+        catalog.archive(shop,sid,0);
+        clear();
+        mvc.perform(get("/api/v1/shops/"+slug+"/services")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
 }
