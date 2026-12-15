@@ -132,4 +132,40 @@ class OperationsTest {
         assertThat(race(owner,()->team.status(shop,staff,new TeamService.Status("INACTIVE",0L)))).isEqualTo(1);
         assertThat(chairs.chairs(shop)).allMatch(c->c.get("preferred_staff_id")==null);
     }
+
+    @Autowired CatalogService catalog;
+    CatalogService.Item item(BigDecimal price,int duration){
+        return new CatalogService.Item("Cut","Description","HAIR",price,duration,5,true,0,"ACTIVE",null);
+    }
+    long service(){return (Long)catalog.save(shop,null,item(BigDecimal.TEN,30)).get("id");}
+    @Test void invalidPricesDurationsAndDuplicateNames(){
+        assertThatThrownBy(()->catalog.save(shop,null,item(BigDecimal.TEN.negate(),30))).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(()->catalog.save(shop,null,item(BigDecimal.TEN,241))).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        service();
+        assertThatThrownBy(this::service).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+    @Test void pricingAndCleanup(){
+        var base=ServiceTerms.resolve(BigDecimal.TEN,30,5,null,null);
+        assertThat(base.price()).isEqualByComparingTo("10");
+        assertThat(base.duration()).isEqualTo(30);
+        var custom=ServiceTerms.resolve(BigDecimal.TEN,30,5,new BigDecimal("123.45"),45);
+        assertThat(custom.price()).isEqualByComparingTo("123.45");
+        assertThat(custom.completion(Instant.EPOCH)).isEqualTo(Instant.EPOCH.plusSeconds(2700));
+        assertThat(custom.release(Instant.EPOCH)).isEqualTo(Instant.EPOCH.plusSeconds(3000));
+    }
+
+    @Autowired AssignmentService assignments;
+    @Test void scopedOverrides(){
+        long service=service();
+        var link=new AssignmentService.Link(null,45,true,null);
+        assignments.assign(shop,staff,service,link);
+        assertThat(assignments.mine(shop,staff).getFirst().terms().duration()).isEqualTo(45);
+        long another=db.queryForObject("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Second',?,'GENTS','ACTIVE') returning id",Long.class,owner,slug+"-b");
+        long foreign=(Long)catalog.save(another,null,item(BigDecimal.ONE,30)).get("id");
+        assertThatThrownBy(()->assignments.assign(shop,staff,foreign,link)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(()->db.update("insert into staff_services(shop_id,staff_id,service_id,active) values(?,?,?,true)",shop,staff,foreign))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        catalog.archive(shop,service,0);
+        assertThat(assignments.mine(shop,staff)).isEmpty();
+    }
 }
