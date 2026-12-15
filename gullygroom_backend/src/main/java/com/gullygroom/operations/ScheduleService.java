@@ -5,87 +5,191 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.*;
 import java.util.*;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.*;
 
 @Service
 @Transactional
 class ScheduleService {
-    record Window(@Min(1) @Max(7) int weekday, LocalDate workDate,
-                  @NotNull @Pattern(regexp="SHIFT|BREAK|OFF") String kind,@Size(max=80) String label,
-                  @NotNull LocalTime starts,@NotNull LocalTime ends){
-        boolean contains(LocalTime from,LocalTime to){return !starts.isAfter(from) && !ends.isBefore(to);}
-        boolean overlaps(LocalTime from,LocalTime to){return starts.isBefore(to) && ends.isAfter(from);}
-    }
-    record Week(@NotNull Long version,@NotNull @Size(max=250) List<@NotNull @Valid Window> windows){}
-    private final SalonAccess access;
-    ScheduleService(SalonAccess access){this.access=access;}
 
-    ZoneId zone(long shop){
-        String timezone=access.db.queryForObject("select coalesce((select timezone from shop_addresses where shop_id=?),'Asia/Kolkata')",String.class,shop);
-        try{return ZoneId.of(timezone);} catch(DateTimeException invalid){throw new BusinessRuleException("Invalid salon timezone.");}
+    record Window(
+        @Min(1) @Max(7) int weekday,
+        LocalDate workDate,
+        @NotNull @Pattern(regexp = "SHIFT|BREAK|OFF") String kind,
+        @Size(max = 80) String label,
+        @NotNull LocalTime starts,
+        @NotNull LocalTime ends
+    ) {
+        boolean contains(LocalTime from, LocalTime to) {
+            return !starts.isAfter(from) && !ends.isBefore(to);
+        }
+
+        boolean overlaps(LocalTime from, LocalTime to) {
+            return starts.isBefore(to) && ends.isAfter(from);
+        }
     }
-    List<Window> hours(long shop,int weekday,LocalDate date){
-        if(date!=null){
-            var specials=access.db.query("""
+
+    record Week(@NotNull Long version, @NotNull @Size(max = 250) List<@NotNull @Valid Window> windows) {}
+
+    private final SalonAccess access;
+
+    ScheduleService(SalonAccess access) {
+        this.access = access;
+    }
+
+    ZoneId zone(long shop) {
+        String timezone = access.db.queryForObject(
+            "select coalesce((select timezone from shop_addresses where shop_id=?),'Asia/Kolkata')",
+            String.class,
+            shop
+        );
+        try {
+            return ZoneId.of(timezone);
+        } catch (DateTimeException invalid) {
+            throw new BusinessRuleException("Invalid salon timezone.");
+        }
+    }
+
+    List<Window> hours(long shop, int weekday, LocalDate date) {
+        if (date != null) {
+            var specials = access.db.query(
+                """
                 select closed,special_open_time,special_close_time from shop_holidays
                 where shop_id=? and ? between start_date and end_date order by closed desc,start_date desc
-                """,(rs,n)->new Window(weekday,date,rs.getBoolean(1)?"OFF":"SHIFT",null,
-                rs.getObject(2,LocalTime.class),rs.getObject(3,LocalTime.class)),shop,date);
-            if(!specials.isEmpty()) return specials.getFirst().kind.equals("OFF")?List.of():List.of(specials.getFirst());
+                """,
+                (rs, n) ->
+                    new Window(
+                        weekday,
+                        date,
+                        rs.getBoolean(1) ? "OFF" : "SHIFT",
+                        null,
+                        rs.getObject(2, LocalTime.class),
+                        rs.getObject(3, LocalTime.class)
+                    ),
+                shop,
+                date
+            );
+            if (!specials.isEmpty()) return specials.getFirst().kind.equals("OFF")
+                ? List.of()
+                : List.of(specials.getFirst());
         }
-        return access.db.query("""
+        return access.db.query(
+            """
             select i.start_time,i.end_time from shop_business_hours h join shop_business_intervals i
             on h.id=i.business_hour_id where h.shop_id=? and h.day_of_week=? and not h.closed
-            """,(rs,n)->new Window(weekday,null,"SHIFT",null,rs.getObject(1,LocalTime.class),rs.getObject(2,LocalTime.class)),shop,weekday);
+            """,
+            (rs, n) ->
+                new Window(
+                    weekday,
+                    null,
+                    "SHIFT",
+                    null,
+                    rs.getObject(1, LocalTime.class),
+                    rs.getObject(2, LocalTime.class)
+                ),
+            shop,
+            weekday
+        );
     }
-    List<Window> windows(long shop,long staff){
-        return access.db.query("""
+
+    List<Window> windows(long shop, long staff) {
+        return access.db.query(
+            """
             select weekday,work_date,kind,label,starts,ends from staff_windows
             where shop_id=? and staff_id=? order by work_date,weekday,starts
-            """,(rs,n)->new Window(rs.getInt(1),rs.getObject(2,LocalDate.class),rs.getString(3),rs.getString(4),
-            rs.getObject(5,LocalTime.class),rs.getObject(6,LocalTime.class)),shop,staff);
+            """,
+            (rs, n) ->
+                new Window(
+                    rs.getInt(1),
+                    rs.getObject(2, LocalDate.class),
+                    rs.getString(3),
+                    rs.getString(4),
+                    rs.getObject(5, LocalTime.class),
+                    rs.getObject(6, LocalTime.class)
+                ),
+            shop,
+            staff
+        );
     }
-    Week get(long shop,long staff,boolean mine){
-        if(mine) access.member(shop,staff); else access.owner(shop);
-        Long version=(Long)access.one("select version from shop_staff where shop_id=? and id=? for share",shop,staff).get("version");
-        return new Week(version,windows(shop,staff));
+
+    Week get(long shop, long staff, boolean mine) {
+        if (mine) access.member(shop, staff);
+        else access.owner(shop);
+        Long version = (Long) access
+            .one("select version from shop_staff where shop_id=? and id=? for share", shop, staff)
+            .get("version");
+        return new Week(version, windows(shop, staff));
     }
-    static void validate(List<Window> windows){
-        for(var w:windows){
-            if(!w.starts.isBefore(w.ends) || w.starts.getNano()!=0 || w.ends.getNano()!=0 ||
-                    (w.workDate!=null && w.workDate.getDayOfWeek().getValue()!=w.weekday))
-                throw new BusinessRuleException("Use ordered times on a single matching day.");
-            boolean inside=false;
-            for(var other:windows){
-                if(w==other || w.weekday!=other.weekday || !Objects.equals(w.workDate,other.workDate)) continue;
-                if(w.kind.equals("OFF") || other.kind.equals("OFF") ||
-                        (w.kind.equals(other.kind) && w.overlaps(other.starts,other.ends)))
-                    throw new BusinessRuleException("Remove conflicting hours or the day off.");
-                if(other.kind.equals("SHIFT") && other.contains(w.starts,w.ends)) inside=true;
+
+    static void validate(List<Window> windows) {
+        for (var w : windows) {
+            if (
+                !w.starts.isBefore(w.ends) ||
+                w.starts.getNano() != 0 ||
+                w.ends.getNano() != 0 ||
+                (w.workDate != null && w.workDate.getDayOfWeek().getValue() != w.weekday)
+            ) throw new BusinessRuleException("Use ordered times on a single matching day.");
+            boolean inside = false;
+            for (var other : windows) {
+                if (
+                    w == other || w.weekday != other.weekday || !Objects.equals(w.workDate, other.workDate)
+                ) continue;
+                if (
+                    w.kind.equals("OFF") ||
+                    other.kind.equals("OFF") ||
+                    (w.kind.equals(other.kind) && w.overlaps(other.starts, other.ends))
+                ) throw new BusinessRuleException("Remove conflicting hours or the day off.");
+                if (other.kind.equals("SHIFT") && other.contains(w.starts, w.ends)) inside = true;
             }
-            if(w.kind.equals("BREAK") && !inside) throw new BusinessRuleException("A break must fit inside one shift.");
+            if (w.kind.equals("BREAK") && !inside) throw new BusinessRuleException(
+                "A break must fit inside one shift."
+            );
         }
     }
-    void replace(long shop,long staff,Week week){
+
+    void replace(long shop, long staff, Week week) {
         access.lock(shop);
         validate(week.windows);
-        Map<String,List<Window>> days=new HashMap<>();
-        for(var w:week.windows){
-            if(w.kind.equals("SHIFT") && days.computeIfAbsent(w.weekday+":"+w.workDate,k->hours(shop,w.weekday,w.workDate))
-                    .stream().noneMatch(span->span.contains(w.starts,w.ends)))
-                throw new BusinessRuleException("Each shift must fit inside salon opening hours.");
+        Map<String, List<Window>> days = new HashMap<>();
+        for (var w : week.windows) {
+            if (
+                w.kind.equals("SHIFT") &&
+                days
+                    .computeIfAbsent(w.weekday + ":" + w.workDate, k -> hours(shop, w.weekday, w.workDate))
+                    .stream()
+                    .noneMatch(span -> span.contains(w.starts, w.ends))
+            ) throw new BusinessRuleException("Each shift must fit inside salon opening hours.");
         }
-        SalonAccess.changed(access.db.update("""
-            update shop_staff set version=version+1,updated_at=now()
-            where shop_id=? and id=? and version=? and status<>'ARCHIVED'
-            """,shop,staff,week.version));
-        access.db.update("delete from staff_windows where shop_id=? and staff_id=?",shop,staff);
-        access.db.batchUpdate("""
+        SalonAccess.changed(
+            access.db.update(
+                """
+                update shop_staff set version=version+1,updated_at=now()
+                where shop_id=? and id=? and version=? and status<>'ARCHIVED'
+                """,
+                shop,
+                staff,
+                week.version
+            )
+        );
+        access.db.update("delete from staff_windows where shop_id=? and staff_id=?", shop, staff);
+        access.db.batchUpdate(
+            """
             insert into staff_windows(shop_id,staff_id,weekday,work_date,kind,label,starts,ends)
             values(?,?,?,?,?,?,?,?)
-            """,week.windows.stream().map(w->new Object[]{shop,staff,w.weekday,w.workDate,w.kind,w.label,w.starts,w.ends}).toList());
+            """,
+            week.windows
+                .stream()
+                .map(w -> new Object[] {
+                    shop,
+                    staff,
+                    w.weekday,
+                    w.workDate,
+                    w.kind,
+                    w.label,
+                    w.starts,
+                    w.ends,
+                })
+                .toList()
+        );
     }
 }
