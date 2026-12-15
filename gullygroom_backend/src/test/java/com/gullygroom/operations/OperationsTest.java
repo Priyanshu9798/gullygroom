@@ -1,0 +1,135 @@
+package com.gullygroom.operations;
+
+import com.gullygroom.GullyGroomApplication;
+import com.gullygroom.common.exception.*;
+import com.gullygroom.notification.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.math.BigDecimal;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.junit.jupiter.*;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@Testcontainers
+@ActiveProfiles("test")
+@SpringBootTest(classes=GullyGroomApplication.class)
+@AutoConfigureMockMvc
+class OperationsTest {
+    @Container @ServiceConnection static PostgreSQLContainer postgres=new PostgreSQLContainer("postgres:17.12-alpine");
+    @Autowired JdbcTemplate db;
+    @Autowired TeamService team;
+    @Autowired InvitationService invites;
+    @Autowired MockMvc mvc;
+    @MockitoBean EmailSender mail;
+    long owner,customer,shop,staff;
+    String address,code,slug;
+
+    long user(String email,String role){
+        return db.queryForObject("insert into users(email,password_hash,role,account_status,email_verified) values(?,'disabled',?,'ACTIVE',true) returning id",Long.class,email,role);
+    }
+    void login(long id){
+        var jwt=Jwt.withTokenValue("fixture").subject(""+id).header("alg","RS256").build();
+        SecurityContextHolder.setContext(SecurityContextHolder.createEmptyContext());
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,List.of()));
+    }
+    @AfterEach void clear(){SecurityContextHolder.clearContext();}
+    TeamService.Profile profile(){return new TeamService.Profile("Owner","Stylist","",3,"SENIOR","",true,true,null);}
+    @BeforeEach void setup(){
+        slug=UUID.randomUUID().toString();
+        owner=user(slug+"@example.org","OWNER");
+        address=slug+"-team@example.org";
+        customer=user(address,"CUSTOMER");
+        login(owner);
+        shop=db.queryForObject("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Studio',?,'GENTS','ACTIVE') returning id",Long.class,owner,slug);
+        staff=(Long)team.save(shop,null,profile()).get("id");
+        when(mail.send(any())).thenAnswer(call->{
+            String text=call.<EmailMessage>getArgument(0).textBody();
+            code=text.substring(text.lastIndexOf(' ')+1);
+            return new DeliveryResult(true,"test","test");
+        });
+    }
+    @Test void ownerMayWorkWithoutRoleChange(){
+        assertThat(team.mine()).hasSize(1);
+        assertThatThrownBy(()->team.save(shop,null,profile())).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        login(user(slug+"other@example.org","OWNER"));
+        assertThatThrownBy(()->team.status(shop,staff,new TeamService.Status("INACTIVE",0L))).isInstanceOf(AccessDeniedException.class);
+    }
+    @Test void anonymousManagementDenied() throws Exception {
+        clear();
+        org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
+        mvc.perform(get("/api/v1/owner/shops/"+shop+"/staff")).andExpect(status().isUnauthorized());
+    }
+    InvitationService.Answer answer(){return new InvitationService.Answer(code,"Stylist");}
+    @Test void revokedAndExpiredCannotJoin(){
+        invites.send(shop,address,null,null);
+        UUID id=(UUID)invites.list(shop).getFirst().get("id");
+        invites.revoke(shop,id,0);
+        login(customer);
+        assertThatThrownBy(()->invites.answer(answer(),true)).isInstanceOf(ResourceNotFoundException.class);
+        login(owner);
+        invites.send(shop,address,null,null);
+        db.update("update staff_invitations set expires_at=now()-interval '1 day' where shop_id=?",shop);
+        login(customer);
+        assertThatThrownBy(()->invites.answer(answer(),true)).isInstanceOf(ResourceNotFoundException.class);
+    }
+    @Test void resendInvalidatesAndDeclineConsumes(){
+        invites.send(shop,address,null,null);
+        var old=answer();
+        invites.send(shop,null,(UUID)invites.list(shop).getFirst().get("id"),0L);
+        login(customer);
+        assertThatThrownBy(()->invites.answer(old,true)).isInstanceOf(ResourceNotFoundException.class);
+        invites.answer(answer(),false);
+        assertThatThrownBy(()->invites.answer(answer(),true)).isInstanceOf(ResourceNotFoundException.class);
+    }
+    int race(long actor,Runnable task) throws Exception {
+        CyclicBarrier barrier=new CyclicBarrier(2);
+        Callable<Integer> op=()->{
+            login(actor);
+            try {barrier.await(5,TimeUnit.SECONDS); task.run(); return 1;}
+            catch(GullyGroomException | org.springframework.dao.DataIntegrityViolationException rejected){return 0;}
+            finally{clear();}
+        };
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var a=pool.submit(op); var b=pool.submit(op);
+            return a.get(15,TimeUnit.SECONDS)+b.get(15,TimeUnit.SECONDS);
+        }
+    }
+    @Test void onlyOneAcceptance() throws Exception {
+        invites.send(shop,address,null,null);
+        assertThat(race(customer,()->invites.answer(answer(),true))).isEqualTo(1);
+        login(customer);
+        assertThat(team.mine()).hasSize(1);
+        assertThatThrownBy(()->invites.answer(answer(),true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForObject("select role from users where id=?",String.class,customer)).isEqualTo("CUSTOMER");
+    }
+
+    @Autowired ChairService chairs;
+    ChairService.Chair chair(int n){return new ChairService.Chair(n,"Chair "+n,"",staff,"ACTIVE",null);}
+    @Test void capacityAndRaces() throws Exception {
+        for(int i=1;i<=3;i++) chairs.save(shop,null,chair(i));
+        assertThat(race(owner,()->chairs.save(shop,null,chair(4)))).isEqualTo(1);
+        assertThat(chairs.chairs(shop)).hasSize(4);
+        assertThatThrownBy(()->chairs.save(shop,null,chair(5))).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(()->chairs.save(shop,null,chair(1))).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(race(owner,()->team.status(shop,staff,new TeamService.Status("INACTIVE",0L)))).isEqualTo(1);
+        assertThat(chairs.chairs(shop)).allMatch(c->c.get("preferred_staff_id")==null);
+    }
+}

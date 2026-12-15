@@ -1,0 +1,52 @@
+package com.gullygroom.operations;
+
+import com.gullygroom.common.exception.*;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.stereotype.Component;
+
+@Component
+class SalonAccess {
+    final JdbcTemplate db;
+    SalonAccess(JdbcTemplate db) { this.db = db; }
+
+    long actor() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof Jwt token))
+            throw new AccessDeniedException("Sign in required.");
+        return Long.parseLong(token.getSubject());
+    }
+
+    long owner(long shop) {
+        long user = actor();
+        if (!exists("select 1 from shops s join users u on u.id=s.owner_user_id where s.id=? and u.id=? and u.role='OWNER' and u.account_status='ACTIVE'", shop,user))
+            throw new AccessDeniedException("Salon owner access required.");
+        return user;
+    }
+
+    void member(long shop,long staff) {
+        if (!exists("select 1 from shop_staff where shop_id=? and id=? and user_id=? and status='ACTIVE'",shop,staff,actor()))
+            throw new AccessDeniedException("Active membership required.");
+    }
+
+    void lock(long shop) {
+        owner(shop);
+        one("select id from shops where id=? and owner_user_id=? and status not in ('ARCHIVED','SUSPENDED') for update",shop,actor());
+    }
+
+    boolean exists(String sql,Object... args) { return !db.queryForList(sql,args).isEmpty(); }
+
+    Map<String,Object> one(String sql,Object... args) {
+        var rows=db.queryForList(sql,args);
+        if (rows.isEmpty()) throw new ResourceNotFoundException("Resource unavailable.");
+        return rows.getFirst();
+    }
+
+    static void changed(int count) {
+        if(count!=1) throw new ConflictException("Record changed or unavailable. Refresh and retry.");
+    }
+}
+
