@@ -533,7 +533,8 @@ export default function App() {
       new QueryClient({
         defaultOptions: {
           queries: {
-            retry: 1,
+            retry: false,
+            staleTime: 30000,
             refetchOnWindowFocus: false,
           },
         },

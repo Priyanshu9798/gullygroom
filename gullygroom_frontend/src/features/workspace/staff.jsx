@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Empty, StatusBadge, Confirm } from "@/components/shared/ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import { currentUser, overlap, terminal } from "@/mocks/engine";
-import { nextDate, formatDate, indiaDate } from "@/config/brand";
+import { dataMode, nextDate, formatDate, indiaDate } from "@/config/brand";
 import { Workspace } from "./layout";
 import { BookingRow, visibleBookings } from "./appointment";
 
@@ -22,6 +22,29 @@ export function StaffPage({ view }) {
 
   const u = s ? currentUser(s) : null;
   if (!s || !u) return null;
+
+  if (dataMode === "http") {
+    return (
+      <Workspace>
+        <div className="workspace-header">
+          <div>
+            <div className="eyebrow">Staff workspace</div>
+            <h1>
+              {view === "dashboard"
+                ? "Your agenda"
+                : view === "leave"
+                  ? "Leave requests"
+                  : "Staff profile"}
+            </h1>
+          </div>
+        </div>
+        <p className="notice-box">
+          Staff assignments, appointments, leave requests, and staff profiles are not available from
+          the connected backend API yet.
+        </p>
+      </Workspace>
+    );
+  }
 
   const person = s.staff.find((x) => x.id === u.staffId);
   const shop = s.shops.find((x) => x.id === person?.shopId);

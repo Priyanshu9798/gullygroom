@@ -9,7 +9,7 @@ export const brand = {
 };
 
 // 'mock' = demo data in this browser, 'http' = real Spring Boot server.
-export const dataMode = import.meta.env.VITE_DATA_MODE === "http" ? "http" : "mock";
+export const dataMode = import.meta.env.VITE_DATA_MODE === "mock" ? "mock" : "http";
 
 // Where the real Spring Boot server lives (only used in http mode).
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || "/api/v1";

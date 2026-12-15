@@ -1,6 +1,6 @@
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import {
   Star,
 } from "lucide-react";
 import { Field, Empty, StatusBadge, Confirm, Modal, Photo } from "@/components/shared/ui";
+import { snapshot } from "@/lib/api/client";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import {
   currentUser,
@@ -29,7 +30,7 @@ import {
   rating,
 } from "@/mocks/engine";
 import { WeekHoursEditor, GalleryEditor, BookingsChart, envelope, dayNames } from "./owner-parts";
-import { nextDate, indiaDate, formatDate, formatTime, money } from "@/config/brand";
+import { dataMode, nextDate, indiaDate, formatDate, formatTime, money } from "@/config/brand";
 import { Workspace } from "./layout";
 import { visibleBookings, BookingRow } from "./appointment";
 
@@ -54,6 +55,16 @@ const blankShop = (id, ownerId) => ({
   buffer: 5,
   reason: "",
   history: ["Draft created"],
+  hours:
+    dataMode === "http"
+      ? Array.from({ length: 7 }, () => ({
+          open: false,
+          start: 9,
+          end: 20,
+          breakStart: null,
+          breakEnd: null,
+        }))
+      : undefined,
 });
 
 // All owner screens; `view` picks which one is showing.
@@ -64,7 +75,9 @@ export function Owner({ view, staffId: propStaffId }) {
   const s = useStore();
   const cmd = useCommand();
 
-  const [shopId, setShopId] = useState(0);
+  const [shopId, setShopId] = useState(() =>
+    Number(new URLSearchParams(window.location.search).get("shop")),
+  );
   const [date, setDate] = useState(nextDate(0));
   const [dayMode, setDayMode] = useState("Day");
   const [filterStaff, setFilterStaff] = useState("");
@@ -83,12 +96,15 @@ export function Owner({ view, staffId: propStaffId }) {
   const [blockReason, setBlockReason] = useState("");
   const [blockEnd, setBlockEnd] = useState(nextDate(1));
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [creationUncertain, setCreationUncertain] = useState(false);
   const [blockMode, setBlockMode] = useState("day");
   const [blockFrom, setBlockFrom] = useState("13:00");
   const [blockTo, setBlockTo] = useState("15:00");
   const [blockId, setBlockId] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [stars, setStars] = useState(0);
+  const saveInFlight = useRef(false);
 
   const u = s ? currentUser(s) : null;
   if (!s || !u) return null;
@@ -131,27 +147,79 @@ export function Owner({ view, staffId: propStaffId }) {
   };
 
   const saveShop = async (submit = false) => {
-    if (!value) return;
-    if (!value.name.trim() || !value.address.trim()) {
+    if (!value || saveInFlight.current || creationUncertain) return;
+    if (!value.name.trim() || !value.address.trim() || !value.area?.trim()) {
+      setSaveError("Enter the salon name, locality and street address before saving.");
       return;
     }
+    if (dataMode === "http" && !/^[0-9]{6}$/.test(value.pincode ?? value.postalCode ?? "")) {
+      setSaveError("Enter a valid 6-digit pincode before saving this salon.");
+      return;
+    }
+    if (submit && !value.hours?.some((day) => day.open)) {
+      setSaveError("Set opening hours for at least one day before submitting.");
+      return;
+    }
+    saveInFlight.current = true;
+    setSaveError("");
+    let createRequestStarted = false;
+    let createdShopId = value.numericId ?? null;
     try {
-      await cmd.mutateAsync({
+      const result = await cmd.mutateAsync({
         kind: "saveShop",
+        submit,
+        persistPolicy: !onboarding && step === 3,
+        persistHours: onboarding || step === 2,
         shop: {
           ...value,
-          ...(submit
+          policy: value.policy
             ? {
-                approval: "PENDING",
-                history: [...value.history, "Application submitted for review"],
+                ...value.policy,
+                maxAdvanceDays: value.window,
+                minAdvanceMinutes: value.notice,
+                cleanupBufferMinutes: value.buffer,
               }
-            : {}),
+            : null,
+        },
+        onCreateStarted: () => {
+          createRequestStarted = true;
+        },
+        onCreated: (created) => {
+          createdShopId = created.numericId;
+          setDraft((current) => ({
+            ...created,
+            ...current,
+            id: created.id,
+            numericId: created.numericId,
+          }));
+          setShopId(created.id);
         },
       });
-      setShopId(value.id);
+      setShopId(result?.shopId ?? value.id);
+      if (result?.shopId) {
+        const persisted = snapshot().shops.find((item) => item.id === result.shopId);
+        setDraft(
+          onboarding
+            ? (persisted ?? { ...value, id: result.shopId, numericId: result.shopId })
+            : null,
+        );
+      }
       setSaved(true);
-    } catch {
-      /* Error toast. */
+    } catch (error) {
+      if (
+        createRequestStarted &&
+        !createdShopId &&
+        (error.status == null || error.status >= 500 || error.status === 408)
+      ) {
+        setCreationUncertain(true);
+        setSaveError(
+          "The server response was interrupted, so the draft may have been created. Reload your workspace before trying again to avoid a duplicate.",
+        );
+      } else {
+        setSaveError(error.message);
+      }
+    } finally {
+      saveInFlight.current = false;
     }
   };
 
@@ -263,7 +331,10 @@ export function Owner({ view, staffId: propStaffId }) {
               value={value.type}
               onChange={(e) => update({ type: e.target.value })}
             >
-              {["GENTS", "LADIES", "UNISEX"].map((x) => (
+              {(dataMode === "http"
+                ? ["BARBER_SHOP", "GENTS", "LADIES", "UNISEX"]
+                : ["GENTS", "LADIES", "UNISEX"]
+              ).map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
@@ -293,9 +364,11 @@ export function Owner({ view, staffId: propStaffId }) {
           <Field label="Area">
             <select
               className="form-input"
+              required
               value={value.area}
               onChange={(e) => update({ area: e.target.value })}
             >
+              {!value.area && <option value="">Select locality</option>}
               {["Wright Town", "Vijay Nagar", "Napier Town", "Civil Lines", "Gorakhpur"].map(
                 (x) => (
                   <option key={x}>{x}</option>
@@ -311,28 +384,44 @@ export function Owner({ view, staffId: propStaffId }) {
               onChange={(e) => update({ address: e.target.value })}
             />
           </Field>
-          <Field label="Pincode (optional)">
+          <Field label={dataMode === "http" ? "Pincode" : "Pincode (optional)"}>
             <input
               className="form-input"
               inputMode="numeric"
               pattern="[0-9]{6}"
               title="Enter a 6-digit pincode"
+              required={dataMode === "http"}
               value={value.pincode ?? ""}
               onChange={(e) => update({ pincode: e.target.value })}
             />
           </Field>
         </>
       )}
-      {sec(2, 1) && <GalleryEditor shop={value} onChange={(gallery) => update({ gallery })} />}
-      {sec(3, 2) && (
-        <WeekHoursEditor
-          label="Opening hours"
-          value={value.hours}
-          base={value}
-          onChange={(hours) => update({ hours, ...envelope(hours, value) })}
-        />
+      {sec(2, 1) &&
+        (dataMode === "http" ? (
+          <p className="notice-box" role="status">
+            Salon photo storage is not available in this backend module.
+          </p>
+        ) : (
+          <GalleryEditor shop={value} onChange={(gallery) => update({ gallery })} />
+        ))}
+      {sec(3, 2) &&
+        (value.hours ? (
+          <WeekHoursEditor
+            label="Opening hours"
+            value={value.hours}
+            base={value}
+            onChange={(hours) => update({ hours, ...envelope(hours, value) })}
+          />
+        ) : (
+          <p className="notice-box" role="status">
+            Business hours could not be loaded. Retry the workspace before editing or saving hours.
+          </p>
+        ))}
+      {sec(3, 3) && dataMode === "http" && !value.policy && (
+        <p className="notice-box">Booking policy settings are unavailable for this salon.</p>
       )}
-      {sec(3, 3) && (
+      {sec(3, 3) && (dataMode === "mock" || !!value.policy) && (
         <>
           <div className="two-col">
             <Field label="Booking window (days)" hint="Default 7, up to 15.">
@@ -364,25 +453,31 @@ export function Owner({ view, staffId: propStaffId }) {
               onChange={(e) => update({ buffer: Number(e.target.value) })}
             />
           </Field>
-          <label className="filter-option">
-            <input
-              type="checkbox"
-              checked={value.autoConfirm}
-              onChange={(e) => update({ autoConfirm: e.target.checked })}
-            />
-            Automatically confirm available appointments
-          </label>
+          {dataMode === "http" ? (
+            <p className="notice-box">
+              Automatic booking confirmation is not supported by the current backend API.
+            </p>
+          ) : (
+            <label className="filter-option">
+              <input
+                type="checkbox"
+                checked={value.autoConfirm}
+                onChange={(e) => update({ autoConfirm: e.target.checked })}
+              />
+              Automatically confirm available appointments
+            </label>
+          )}
         </>
       )}
       {onboarding && step === 4 && (
         <>
           <h2 className="data-title">Verification</h2>
           <p className="notice-box">
-            No sensitive identity documents are collected. Your application is reviewed on the
-            details and photos you entered.
+            No identity documents are required in this step. Salon photo upload is not available
+            from the current backend API.
           </p>
           <label className="filter-option">
-            <input type="checkbox" required />I confirm the salon details and photos are accurate.
+            <input type="checkbox" required />I confirm the salon details are accurate.
           </label>
         </>
       )}
@@ -396,18 +491,25 @@ export function Owner({ view, staffId: propStaffId }) {
             {value.address}
             {value.pincode ? ` · ${value.pincode}` : ""}
             <br />
-            {value.type} · {value.gallery?.length ?? 1} photo(s)
+            {value.type}
+            {dataMode === "http"
+              ? " · Photo gallery unavailable"
+              : ` · ${value.gallery?.length ?? 1} photo(s)`}
             <br />
             Booking window: {value.window} days
             <br />
             Admin approval is required before public discovery.
           </p>
-          {dayNames.map((d, i) => (
-            <div className="summary-line" key={d}>
-              <span>{d}</span>
-              <span>{describeDay((value.hours ?? defaultWeek(value.start, value.end))[i])}</span>
-            </div>
-          ))}
+          {value.hours ? (
+            dayNames.map((d, i) => (
+              <div className="summary-line" key={d}>
+                <span>{d}</span>
+                <span>{describeDay(value.hours[i])}</span>
+              </div>
+            ))
+          ) : (
+            <p className="notice-box">Business hours could not be loaded for review.</p>
+          )}
         </>
       )}
       <div className="flex flex-wrap gap-3">
@@ -416,7 +518,14 @@ export function Owner({ view, staffId: propStaffId }) {
             Back
           </Button>
         )}
-        <Button disabled={cmd.isPending}>
+        <Button
+          disabled={
+            cmd.isPending ||
+            (onboarding && value.status === "PENDING") ||
+            creationUncertain ||
+            (onboarding && step === 5 && !value.hours?.some((day) => day.open))
+          }
+        >
           {!onboarding ? "Save settings" : step === 5 ? "Submit application" : "Continue"}
           <ArrowRight />
         </Button>
@@ -424,13 +533,24 @@ export function Owner({ view, staffId: propStaffId }) {
           <Button
             type="button"
             variant="outline"
-            disabled={!value.name || !value.address}
+            disabled={
+              value.status === "PENDING" ||
+              !value.name ||
+              !value.address ||
+              cmd.isPending ||
+              creationUncertain
+            }
             onClick={() => void saveShop()}
           >
             Save draft
           </Button>
         )}
       </div>
+      {saveError && (
+        <p className="notice-box" role="alert">
+          {saveError}
+        </p>
+      )}
       {draft && !saved && (
         <p className="notice-box" role="status">
           You have unsaved changes.
@@ -439,7 +559,9 @@ export function Owner({ view, staffId: propStaffId }) {
       {saved && (
         <p className="notice-box" role="status">
           {onboarding
-            ? "Your application is saved. Use the shop switcher to revisit it."
+            ? value.status === "PENDING"
+              ? "Application submitted for review."
+              : "Draft saved. You can return from your dashboard."
             : "Settings saved."}
         </p>
       )}
@@ -506,6 +628,89 @@ export function Owner({ view, staffId: propStaffId }) {
       v.name.toLowerCase().includes(query.toLowerCase()) &&
       (!serviceCat || v.category === serviceCat),
   );
+
+  if (
+    dataMode === "http" &&
+    ["calendar", "walk-ins", "services", "staff", "schedule", "holidays", "reviews"].includes(view)
+  ) {
+    return (
+      <Workspace>
+        <div className="workspace-header">
+          <div>
+            <div className="eyebrow">Salon owner workspace</div>
+            <h1>{titles[view]}</h1>
+          </div>
+        </div>
+        <p className="notice-box">
+          This feature is not available from the connected backend API yet. No live appointments,
+          services, staff, leave requests, or reviews are loaded here.
+        </p>
+      </Workspace>
+    );
+  }
+
+  if (dataMode === "http" && view === "dashboard") {
+    return (
+      <Workspace>
+        <div className="workspace-header">
+          <div>
+            <div className="eyebrow">Salon owner workspace</div>
+            <h1>{titles[view]}</h1>
+            <p>{shop ? shop.name : "Start by adding your first salon."}</p>
+          </div>
+        </div>
+        {shops.length > 0 && (
+          <ul className="mb-5">
+            {shops.map((item) => (
+              <li key={item.id} className="summary-line">
+                <Link to={"/owner/settings?shop=" + item.id}>
+                  {item.name} #{item.id}
+                </Link>
+                <Link to={"/owner/approval?shop=" + item.id}>
+                  {item.status || "Status unavailable"}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {shop ? (
+          <section className="dashboard-hero-card">
+            <div className="dashboard-hero-main">
+              <div className="dashboard-hero-thumb">
+                <Photo shop={shop} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                  <StatusBadge value={shop.status} />
+                </div>
+                <h2 className="text-lg font-bold leading-tight">{shop.name}</h2>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {shop.area}, Jabalpur · {shop.type?.toLowerCase()} salon
+                </p>
+              </div>
+            </div>
+            <Button asChild>
+              <Link to="/owner/settings">Manage salon details</Link>
+            </Button>
+          </section>
+        ) : (
+          <Empty
+            title="Your first salon starts here"
+            description="Create a draft and submit it for the administrator to review."
+            action={
+              <Button asChild>
+                <Link to="/owner/onboarding">Add a salon</Link>
+              </Button>
+            }
+          />
+        )}
+        <p className="notice-box mt-5">
+          Appointment calendars, service menus, staff management, and booking analytics are not
+          available from the current backend API.
+        </p>
+      </Workspace>
+    );
+  }
 
   return (
     <Workspace>
@@ -1424,25 +1629,43 @@ export function Owner({ view, staffId: propStaffId }) {
             <>
               <div className="flex flex-wrap items-center gap-3 mb-6">
                 <StatusBadge value={shop.operational} />
-                <Confirm
-                  title={shop.operational === "PAUSED" ? "Resume bookings?" : "Pause bookings?"}
-                  description="Existing appointments remain in the calendar. This only affects new bookings."
-                  onConfirm={(reason) =>
-                    cmd.mutateAsync({
-                      kind: "shopDecision",
-                      shopId: shop.id,
-                      operational: shop.operational === "PAUSED" ? "ACTIVE" : "PAUSED",
-                      reason,
-                    })
-                  }
-                >
-                  {shop.operational === "PAUSED" ? "Resume" : "Pause"}
-                </Confirm>
-                <Button variant="link" asChild>
-                  <Link to={`/shops/${shop.id}`}>Public preview</Link>
-                </Button>
+                {dataMode === "mock" || ["ACTIVE", "PAUSED"].includes(shop.status) ? (
+                  <Confirm
+                    title={shop.operational === "PAUSED" ? "Resume bookings?" : "Pause bookings?"}
+                    description="Existing appointments remain in the calendar. This only affects new bookings."
+                    onConfirm={(reason) =>
+                      cmd.mutateAsync({
+                        kind: "shopDecision",
+                        shopId: shop.id,
+                        operational: shop.operational === "PAUSED" ? "ACTIVE" : "PAUSED",
+                        reason,
+                      })
+                    }
+                  >
+                    {shop.operational === "PAUSED" ? "Resume" : "Pause"}
+                  </Confirm>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Pause and resume are available for active salons.
+                  </p>
+                )}
+                {(dataMode === "mock" || (shop.slug && shop.status === "ACTIVE")) && (
+                  <Button variant="link" asChild>
+                    <Link to={`/shops/${shop.slug ?? shop.id}`}>Public preview</Link>
+                  </Button>
+                )}
               </div>
-              {shopForm}
+              {dataMode === "http" && s.capabilities?.businessHours === "partial" && (
+                <p className="notice-box" role="status">
+                  Some business hours could not be loaded. Retry your workspace before saving
+                  changes to hours.
+                </p>
+              )}
+              {["SUSPENDED", "ARCHIVED"].includes(shop.status) ? (
+                <p className="notice-box">This salon cannot be edited in its current status.</p>
+              ) : (
+                shopForm
+              )}
               <p className="text-xs text-muted-foreground mt-5">
                 Need help with your salon?{" "}
                 <Link className="text-primary font-semibold" to="/owner/support">
@@ -1457,18 +1680,34 @@ export function Owner({ view, staffId: propStaffId }) {
             <div className="content-narrow">
               <StatusBadge value={shop.approval} />
               <h2 className="data-title mt-5">{shop.name}</h2>
+              {dataMode === "http" &&
+                ["DRAFT", "REJECTED"].includes(shop.status) &&
+                (!shop.address || !shop.hours?.some((day) => day.open)) && (
+                  <p className="notice-box">
+                    Save an address and at least one open day before submitting.
+                  </p>
+                )}
               {shop.reason && <p className="notice-box">Administrator note: {shop.reason}</p>}
-              <ul className="timeline">
-                {shop.history.map((h, i) => (
-                  <li key={i}>{h.split("|")[1] ?? h}</li>
-                ))}
-              </ul>
+              {Array.isArray(shop.history) && shop.history.length > 0 ? (
+                <ul className="timeline">
+                  {shop.history.map((h, i) => (
+                    <li key={i}>{h.split("|")[1] ?? h}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="notice-box">Status history is not available from the current API.</p>
+              )}
               {["DRAFT", "CHANGES_REQUESTED", "REJECTED"].includes(shop.approval) && (
                 <div className="flex flex-wrap gap-3">
                   <Button asChild variant="outline">
-                    <Link to="/owner/settings">Edit application</Link>
+                    <Link to={"/owner/settings?shop=" + shop.id}>Edit application</Link>
                   </Button>
                   <Button
+                    disabled={
+                      cmd.isPending ||
+                      (dataMode === "http" &&
+                        (!shop.address || !shop.hours?.some((day) => day.open)))
+                    }
                     onClick={() =>
                       cmd.mutate({
                         kind: "shopDecision",

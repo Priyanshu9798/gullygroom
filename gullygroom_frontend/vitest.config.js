@@ -7,6 +7,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
+  define: {
+    "import.meta.env.VITE_DATA_MODE": JSON.stringify("mock"),
+  },
   test: {
     environment: "jsdom",
     globals: true,

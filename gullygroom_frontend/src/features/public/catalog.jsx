@@ -218,7 +218,10 @@ export function ShopCard({ shop, eager = false }) {
   const r = state ? rating(state, shop.id) : { count: 0, average: null };
   const services = shop.services.filter((x) => x.active);
   const min = services.length ? Math.min(...services.map((x) => x.price)) : null;
-  const openInfo = shopOpenSummary(shop, now);
+  const openInfo =
+    dataMode === "http" && !shop.hours
+      ? { badge: "Hours unavailable", detail: "" }
+      : shopOpenSummary(shop, now);
 
   return (
     <article className="shop-card">
@@ -227,11 +230,13 @@ export function ShopCard({ shop, eager = false }) {
           <Photo shop={shop} eager={eager} />
         </Link>
         <span className="type-tag">
-          {shop.type === "GENTS"
-            ? "Men’s salon"
-            : shop.type === "LADIES"
-              ? "Women’s salon"
-              : "Unisex salon"}
+          {shop.type === "BARBER_SHOP"
+            ? "Barber shop"
+            : shop.type === "GENTS"
+              ? "Men’s salon"
+              : shop.type === "LADIES"
+                ? "Women’s salon"
+                : "Unisex salon"}
         </span>
         <button
           type="button"
@@ -253,18 +258,27 @@ export function ShopCard({ shop, eager = false }) {
             <StatusBadge value={openInfo.badge} />
             <small className="text-[10px] text-muted-foreground">{openInfo.detail}</small>
           </span>
-          <span className="shop-rating">
-            <Star />
-            {r.average ? r.average.toFixed(1) : "New"}
-            <small>{r.count ? `(${r.count})` : "No reviews"}</small>
-          </span>
+          {dataMode === "mock" && (
+            <span className="shop-rating">
+              <Star />
+              {r.average ? r.average.toFixed(1) : "New"}
+              <small>{r.count ? `(${r.count})` : "No reviews"}</small>
+            </span>
+          )}
         </div>
         <h3>
           <Link to={`/shops/${shop.id}`}>{shop.name}</Link>
         </h3>
         <p className="shop-area">
           <MapPin size={12} />
-          {shop.area}, {brand.city} · <span className="tabular-nums">{shopDistance(shop)} km</span>
+          {dataMode === "http" ? (
+            shop.address || "Location unavailable"
+          ) : (
+            <>
+              {shop.area}, {brand.city} ·{" "}
+              <span className="tabular-nums">{shopDistance(shop)} km</span>
+            </>
+          )}
         </p>
         <div className="shop-categories">
           {[...new Set(services.map((x) => x.category))].slice(0, 3).map((c) => (
@@ -281,11 +295,13 @@ export function ShopCard({ shop, eager = false }) {
             <Link to={`/shops/${shop.id}`} className="py-2">
               View <ArrowUpRight size={14} />
             </Link>
-            <Button asChild size="sm" className="min-h-[40px]">
-              <Link to={buildBookingUrl(shop.id, "services")}>
-                {shop.operational === "PAUSED" ? "Hours" : "Book"}
-              </Link>
-            </Button>
+            {dataMode === "mock" && (
+              <Button asChild size="sm" className="min-h-[40px]">
+                <Link to={buildBookingUrl(shop.id, "services")}>
+                  {shop.operational === "PAUSED" ? "Hours" : "Book"}
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -314,7 +330,7 @@ export function Discovery() {
     open: searchParams.get("open") === "true" || undefined,
     saved: searchParams.get("saved") === "true" || undefined,
     sort: searchParams.get("sort") || undefined,
-    ai: searchParams.get("ai") || undefined,
+    ai: dataMode === "mock" ? searchParams.get("ai") || undefined : undefined,
   };
 
   const [aiInput, setAiInput] = useState(filters.ai || "");
@@ -340,8 +356,8 @@ export function Discovery() {
   const list = useInfiniteQuery({
     queryKey: ["shops", { ...filters, saved: undefined, ai: undefined }],
     initialPageParam: 0,
-    queryFn: ({ pageParam }) =>
-      api.list({ ...filters, saved: undefined, ai: undefined, page: pageParam }),
+    queryFn: ({ pageParam, signal }) =>
+      api.list({ ...filters, saved: undefined, ai: undefined, page: pageParam }, signal),
     getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
     enabled: !filters.ai,
     staleTime: 60000,
@@ -375,6 +391,68 @@ export function Discovery() {
       : [...selectedAreas, areaName];
     change("area", next.length ? next.join(",") : undefined);
   };
+
+  if (dataMode === "http")
+    return (
+      <section className="container-page section">
+        <h1>Explore salons</h1>
+        <SearchBar live initial={filters.q || ""} onSearch={(q) => change("q", q || undefined)} />
+        <div className="flex gap-3 my-4 flex-wrap">
+          <select
+            className="form-input"
+            aria-label="Salon type"
+            value={filters.type || ""}
+            onChange={(e) => change("type", e.target.value || undefined)}
+          >
+            <option value="">All salon types</option>
+            {["BARBER_SHOP", "GENTS", "LADIES", "UNISEX"].map((type) => (
+              <option key={type}>{type}</option>
+            ))}
+          </select>
+          <select
+            className="form-input"
+            aria-label="Locality"
+            value={filters.area || ""}
+            onChange={(e) => change("area", e.target.value || undefined)}
+          >
+            <option value="">All localities</option>
+            {NEIGHBORHOODS.map((area) => (
+              <option key={area}>{area}</option>
+            ))}
+          </select>
+        </div>
+        <Button
+          variant="outline"
+          aria-pressed={!!filters.saved}
+          onClick={() => change("saved", filters.saved ? undefined : true)}
+        >
+          Saved salons
+        </Button>
+        {list.isPending ? (
+          <p role="status">Loading salons...</p>
+        ) : list.error ? (
+          <ErrorState error={list.error} retry={() => void list.refetch()} />
+        ) : (
+          <>
+            {results.length ? (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {results.map((shop) => (
+                  <ShopCard key={shop.id} shop={shop} />
+                ))}
+              </div>
+            ) : (
+              <p>No salons found.</p>
+            )}
+            {list.hasNextPage && (
+              <Button disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                Load more
+              </Button>
+            )}
+          </>
+        )}
+        <p className="notice-box mt-5">Online booking, prices and reviews are unavailable.</p>
+      </section>
+    );
 
   const filterControls = (
     <>
@@ -945,7 +1023,7 @@ export function ShopDetail({ id: propId }) {
   // Fallback query for HTTP mode where global mock store is not populated.
   const remoteShop = useQuery({
     queryKey: ["shop", id],
-    queryFn: () => api.shop(id),
+    queryFn: ({ signal }) => api.shop(id, signal),
     enabled: dataMode === "http" && !!id,
     staleTime: 60000,
   });
@@ -990,6 +1068,8 @@ export function ShopDetail({ id: propId }) {
     );
   }
 
+  if (remoteShop.isError && remoteShop.error.status !== 404)
+    return <ErrorState error={remoteShop.error} retry={() => void remoteShop.refetch()} />;
   if (!shop) {
     return (
       <div className="container-page section">
@@ -1006,6 +1086,41 @@ export function ShopDetail({ id: propId }) {
     );
   }
 
+  if (dataMode === "http")
+    return (
+      <section className="container-page section">
+        <Link to="/shops">Explore salons</Link>
+        <div className="two-col mt-5">
+          <div className="h-64 rounded overflow-hidden">
+            <Photo shop={shop} />
+          </div>
+          <div>
+            <h1>{shop.name}</h1>
+            <p>{shop.description}</p>
+            <p>{shop.address || "Address unavailable"}</p>
+            {shop.phone && <p>{shop.phone}</p>}
+            <h2 className="data-title mt-5">Opening hours</h2>
+            {shop.businessHours?.length ? (
+              shop.businessHours
+                .filter((day) => day?.dayOfWeek)
+                .map((day) => (
+                  <p key={day.dayOfWeek}>
+                    {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][day.dayOfWeek - 1]}{" "}
+                    {day.closed
+                      ? "Closed"
+                      : day.intervals
+                          ?.map((i) => [i.startTime, i.endTime].join(" - "))
+                          .join(", ") || "Unavailable"}
+                  </p>
+                ))
+            ) : (
+              <p>Hours unavailable</p>
+            )}
+            <p className="notice-box mt-5">Online booking, services and reviews are unavailable.</p>
+          </div>
+        </div>
+      </section>
+    );
   const galleryShop = withGallery(shop);
   const galleryPhotos = galleryShop.gallery;
   const activePhotoIndex = photo % galleryPhotos.length;
@@ -1017,7 +1132,10 @@ export function ShopDetail({ id: propId }) {
     categoryFilter === "All" ? services : services.filter((x) => x.category === categoryFilter);
   const chosen = services.filter((x) => selected.includes(x.id));
   const r = state ? rating(state, id) : { count: 0, average: null };
-  const openInfo = shopOpenSummary(shop, now);
+  const openInfo =
+    dataMode === "http" && !shop.hours
+      ? { badge: "Hours unavailable", detail: "" }
+      : shopOpenSummary(shop, now);
   const saved = isFavorite(id);
 
   const eligible = state

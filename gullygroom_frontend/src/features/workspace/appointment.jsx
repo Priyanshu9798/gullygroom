@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, Empty, Confirm, Modal, StatusBadge } from "@/components/shared/ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import { currentUser, availability, terminal, normalizeReminder } from "@/mocks/engine";
-import { formatDate, formatTime, money, nextDate } from "@/config/brand";
+import { dataMode, formatDate, formatTime, money, nextDate } from "@/config/brand";
 import { Workspace } from "./layout";
 import { StarPicker } from "@/features/public/reviews";
 
@@ -79,6 +79,16 @@ export function Appointment({ id: propId }) {
 
   const u = s ? currentUser(s) : null;
   const b = s ? visibleBookings(s).find((x) => x.id === id) : null;
+
+  if (dataMode === "http") {
+    return (
+      <Workspace>
+        <p className="notice-box">
+          Appointment details and actions are not available from the connected backend API yet.
+        </p>
+      </Workspace>
+    );
+  }
 
   if (!s || !b || !u) {
     return (

@@ -8,14 +8,9 @@ import { api, hydrateStore, snapshot, subscribe } from "./client";
 // Gives a screen the current data and re-draws it whenever the data changes.
 export function useStore() {
   const value = useSyncExternalStore(subscribe, snapshot);
-  const qc = useQueryClient();
-
   useEffect(() => {
     hydrateStore();
-    return subscribe(() => {
-      void qc.invalidateQueries();
-    });
-  }, [qc]);
+  }, []);
 
   return value;
 }
@@ -24,6 +19,7 @@ export function useStore() {
 export function useCommand() {
   const qc = useQueryClient();
   return useMutation({
+    retry: false,
     mutationFn: (c) => api.command(c),
     onSuccess: (_s, c) => {
       if (["login", "logout", "demoLogin", "reset"].includes(c.kind)) qc.clear();

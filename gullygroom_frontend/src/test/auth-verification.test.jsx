@@ -12,6 +12,7 @@ vi.mock("@/config/brand", () => ({
 }));
 
 vi.mock("@/lib/api/hooks", () => ({
+  useStore: () => ({ workspaceStatus: "ready" }),
   useCommand: () => ({ mutateAsync: mocks.mutateAsync, isPending: false }),
 }));
 

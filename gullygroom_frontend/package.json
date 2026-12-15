@@ -54,5 +54,8 @@
     "prettier": "^3.7.3",
     "vite": "8.1.7",
     "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "lightningcss-linux-x64-gnu": "1.33.0"
   }
 }

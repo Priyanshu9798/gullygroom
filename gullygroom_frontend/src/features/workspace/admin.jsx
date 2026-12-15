@@ -1,13 +1,20 @@
 // The platform admin's area: overview, salon approvals, salons, users and operations.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Empty, StatusBadge, Confirm, Photo, Modal } from "@/components/shared/ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import { currentUser, defaultWeek, describeDay } from "@/mocks/engine";
-import { formatDate, formatTime, money } from "@/config/brand";
+import { dataMode, formatDate, formatTime, money } from "@/config/brand";
+import { useQuery } from "@tanstack/react-query";
+import { loadAdminShopPage, normalizeShop, request } from "@/lib/api/client";
 import { Workspace } from "./layout";
+
+const lifecycleStatus = (shop) => shop.status ?? shop.approval;
+const isCompleteShopPage = (state) =>
+  dataMode === "mock" ||
+  (state.shopPage && state.shops.length >= state.shopPage.totalElements && !state.shopPage.hasNext);
 
 // All admin screens; `view` picks which one is showing.
 export function Admin({ view, shopId: propShopId }) {
@@ -23,12 +30,73 @@ export function Admin({ view, shopId: propShopId }) {
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState(null);
   const [kind, setKind] = useState("");
+  const [pageLoading, setPageLoading] = useState(false);
+  const [pageError, setPageError] = useState("");
+  const [statusHistory, setStatusHistory] = useState({
+    shopId: null,
+    status: "idle",
+    items: [],
+    error: null,
+  });
 
   const u = s ? currentUser(s) : null;
-  if (!s || !u) return null;
+  const listed = s?.shops.find((x) => x.id === shopId);
+  const detailQuery = useQuery({
+    queryKey: ["admin-shop", shopId],
+    enabled: dataMode === "http" && view === "application" && !!shopId && !listed,
+    queryFn: async () => normalizeShop(await request("/admin/shops/" + shopId)),
+  });
+  const shop = listed ?? detailQuery.data;
+  useEffect(() => {
+    if (dataMode !== "http" || view !== "application" || !shop?.numericId) return undefined;
+    let active = true;
+    setStatusHistory({ shopId: shop.numericId, status: "loading", items: [], error: null });
+    request(`/admin/shops/${shop.numericId}/status-history`)
+      .then((items) => {
+        if (active) {
+          setStatusHistory({
+            shopId: shop.numericId,
+            status: "loaded",
+            items: Array.isArray(items) ? items : [],
+            error: null,
+          });
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setStatusHistory({
+            shopId: shop.numericId,
+            status: "error",
+            items: [],
+            error: error.message,
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [shop?.numericId, shop?.status, view]);
 
-  const pending = s.shops.filter((x) => ["PENDING", "CHANGES_REQUESTED"].includes(x.approval));
-  const shop = s.shops.find((x) => x.id === shopId);
+  if (!s || !u) return null;
+  if (!shop && detailQuery.isFetching) return <p role="status">Loading salon...</p>;
+  if (!shop && detailQuery.isError)
+    return <Button onClick={() => void detailQuery.refetch()}>Retry salon details</Button>;
+  const hasCapability = (capability) =>
+    dataMode === "mock" || s.capabilities?.[capability] === "available";
+  const bookingStatuses = [
+    "AWAITING_APPROVAL",
+    "CONFIRMED",
+    "CHECKED_IN",
+    "IN_SERVICE",
+    "COMPLETED",
+    "CANCELLED",
+  ];
+
+  const pending = s.shops.filter((x) =>
+    dataMode === "http"
+      ? lifecycleStatus(x) === "PENDING"
+      : ["PENDING", "CHANGES_REQUESTED"].includes(x.approval),
+  );
   const names = {
     dashboard: "The marketplace, at a glance",
     approvals: "Salon approval queue",
@@ -47,10 +115,28 @@ export function Admin({ view, shopId: propShopId }) {
       (!kind || x.type === kind) &&
       (view === "approvals"
         ? filter === "all"
-          ? x.approval !== "APPROVED"
-          : x.approval === filter
-        : filter === "all" || x.operational === filter),
+          ? dataMode === "http"
+            ? ["DRAFT", "PENDING", "REJECTED"].includes(lifecycleStatus(x))
+            : x.approval !== "APPROVED"
+          : lifecycleStatus(x) === filter
+        : filter === "all" || lifecycleStatus(x) === filter),
   );
+  const hasLocalNext = (page + 1) * 12 < rows.length;
+  const hasServerNext = dataMode === "http" && Boolean(s.shopPage?.hasNext) && !hasLocalNext;
+  const canLoadPreviousServerPage =
+    dataMode === "http" && page === 0 && (s.shopPage?.page ?? 0) > 0;
+  const moveServerPage = async (targetPage, lastLocalPage = false) => {
+    setPageLoading(true);
+    setPageError("");
+    try {
+      const nextState = await loadAdminShopPage(targetPage);
+      setPage(lastLocalPage ? Math.max(0, Math.ceil(nextState.shops.length / 12) - 1) : 0);
+    } catch (error) {
+      setPageError(error.message);
+    } finally {
+      setPageLoading(false);
+    }
+  };
 
   const shopRows = (
     <>
@@ -76,8 +162,12 @@ export function Admin({ view, shopId: propShopId }) {
         >
           <option value="all">All statuses</option>
           {(view === "approvals"
-            ? ["PENDING", "CHANGES_REQUESTED", "REJECTED", "DRAFT"]
-            : ["ACTIVE", "PAUSED", "SUSPENDED"]
+            ? dataMode === "http"
+              ? ["PENDING", "REJECTED", "DRAFT"]
+              : ["PENDING", "CHANGES_REQUESTED", "REJECTED", "DRAFT"]
+            : dataMode === "http"
+              ? ["DRAFT", "PENDING", "ACTIVE", "REJECTED", "PAUSED", "SUSPENDED", "ARCHIVED"]
+              : ["ACTIVE", "PAUSED", "SUSPENDED"]
           ).map((x) => (
             <option key={x} value={x}>
               {x.toLowerCase().replaceAll("_", " ")}
@@ -94,7 +184,7 @@ export function Admin({ view, shopId: propShopId }) {
           }}
         >
           <option value="">All types</option>
-          {["GENTS", "LADIES", "UNISEX"].map((x) => (
+          {["BARBER_SHOP", "GENTS", "LADIES", "UNISEX"].map((x) => (
             <option key={x} value={x}>
               {x.toLowerCase()}
             </option>
@@ -107,30 +197,34 @@ export function Admin({ view, shopId: propShopId }) {
             <div>
               <h3>{x.name}</h3>
               <p>
-                {x.area}, Jabalpur · Owner: {s.users.find((v) => v.id === x.ownerId)?.name}
+                {x.area}, Jabalpur
+                {dataMode === "http"
+                  ? " · Owner details unavailable"
+                  : ` · Owner: ${s.users.find((v) => v.id === x.ownerId)?.name ?? "Unknown"}`}
               </p>
             </div>
             <div className="record-actions">
-              <StatusBadge value={view === "approvals" ? x.approval : x.operational} />
+              <StatusBadge value={lifecycleStatus(x)} />
               <Button variant="outline" size="sm" asChild>
                 <Link to={`/admin/approvals/${x.id}`}>Review details</Link>
               </Button>
-              {view === "shops" && (
-                <Confirm
-                  title={x.operational === "SUSPENDED" ? "Reactivate salon?" : "Suspend salon?"}
-                  description="Suspension removes discovery and new booking access. Existing appointments are not silently cancelled."
-                  onConfirm={(reason) =>
-                    cmd.mutateAsync({
-                      kind: "shopDecision",
-                      shopId: x.id,
-                      operational: x.operational === "SUSPENDED" ? "ACTIVE" : "SUSPENDED",
-                      reason,
-                    })
-                  }
-                >
-                  {x.operational === "SUSPENDED" ? "Reactivate" : "Suspend"}
-                </Confirm>
-              )}
+              {view === "shops" &&
+                (dataMode === "mock" || ["ACTIVE", "PAUSED", "SUSPENDED"].includes(x.status)) && (
+                  <Confirm
+                    title={x.operational === "SUSPENDED" ? "Reactivate salon?" : "Suspend salon?"}
+                    description="Suspension removes discovery and new booking access. Existing appointments are not silently cancelled."
+                    onConfirm={(reason) =>
+                      cmd.mutateAsync({
+                        kind: "shopDecision",
+                        shopId: x.id,
+                        operational: x.operational === "SUSPENDED" ? "ACTIVE" : "SUSPENDED",
+                        reason,
+                      })
+                    }
+                  >
+                    {x.operational === "SUSPENDED" ? "Reactivate" : "Suspend"}
+                  </Confirm>
+                )}
             </div>
           </div>
         ))}
@@ -138,25 +232,36 @@ export function Admin({ view, shopId: propShopId }) {
       {!rows.length && (
         <Empty title="No matching salons" description="Try another search or status filter." />
       )}
+      {pageError && (
+        <p className="notice-box" role="alert">
+          Could not load the next salon page: {pageError}
+        </p>
+      )}
       <div className="flex justify-between mt-5">
         <Button
           variant="outline"
           size="sm"
-          disabled={page === 0}
-          onClick={() => setPage((p) => p - 1)}
+          disabled={pageLoading || (page === 0 && !canLoadPreviousServerPage)}
+          onClick={() => {
+            if (page > 0) setPage((p) => p - 1);
+            else void moveServerPage((s.shopPage?.page ?? 1) - 1, true);
+          }}
         >
           Previous
         </Button>
         <p className="text-xs text-muted-foreground">
-          Page {page + 1} · {rows.length} results
+          Server page {(s.shopPage?.page ?? 0) + 1} · page {page + 1} · {rows.length} matches
         </p>
         <Button
           variant="outline"
           size="sm"
-          disabled={(page + 1) * 12 >= rows.length}
-          onClick={() => setPage((p) => p + 1)}
+          disabled={pageLoading || (!hasLocalNext && !hasServerNext)}
+          onClick={() => {
+            if (hasLocalNext) setPage((p) => p + 1);
+            else void moveServerPage((s.shopPage?.page ?? 0) + 1);
+          }}
         >
-          Next
+          {pageLoading ? "Loading…" : "Next"}
         </Button>
       </div>
     </>
@@ -176,14 +281,26 @@ export function Admin({ view, shopId: propShopId }) {
         <>
           <div className="stats">
             {[
-              { label: "Total salons", n: s.shops.length },
               {
-                label: "Approved & active",
-                n: s.shops.filter((x) => x.approval === "APPROVED" && x.operational === "ACTIVE")
-                  .length,
+                label: "Total salons",
+                n: hasCapability("shops") ? (s.shopPage?.totalElements ?? s.shops.length) : "—",
               },
-              { label: "Awaiting review", n: pending.length },
-              { label: "Registered users", n: s.users.length },
+              {
+                label: "Draft salons",
+                n: isCompleteShopPage(s)
+                  ? s.shops.filter((x) => lifecycleStatus(x) === "DRAFT").length
+                  : "—",
+              },
+              {
+                label: "Active salons",
+                n: isCompleteShopPage(s)
+                  ? s.shops.filter((x) => lifecycleStatus(x) === "ACTIVE").length
+                  : "—",
+              },
+              {
+                label: "Pending approvals",
+                n: isCompleteShopPage(s) ? pending.length : "—",
+              },
             ].map((x) => (
               <div className="stat" key={x.label}>
                 <p>{x.label}</p>
@@ -205,31 +322,50 @@ export function Admin({ view, shopId: propShopId }) {
                   </Button>
                 </div>
               ))}
-              {!pending.length && (
-                <Empty title="Queue is clear" description="New applications will appear here." />
+              {!pending.length &&
+                (s.shopPage?.hasNext ? (
+                  <p className="notice-box">
+                    No pending applications on this page. More salons are available on later pages.
+                  </p>
+                ) : (
+                  <Empty title="Queue is clear" description="New applications will appear here." />
+                ))}
+              {dataMode === "http" && s.shopPage?.hasNext && (
+                <p className="text-xs text-muted-foreground">
+                  The queue continues on subsequent salon pages.
+                </p>
               )}
             </section>
             <section>
               <h2 className="data-title">Recent audit actions</h2>
-              <ul className="timeline">
-                {s.audit.slice(0, 10).map((v, i) => (
-                  <li key={i}>{v}</li>
-                ))}
-              </ul>
+              {hasCapability("audit") ? (
+                <ul className="timeline">
+                  {(Array.isArray(s.audit) ? s.audit : []).slice(0, 10).map((v, i) => (
+                    <li key={i}>{v}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="notice-box">
+                  Audit history is not available from the current backend API.
+                </p>
+              )}
               <h2 className="data-title">Appointments by status</h2>
-              {[
-                "AWAITING_APPROVAL",
-                "CONFIRMED",
-                "CHECKED_IN",
-                "IN_SERVICE",
-                "COMPLETED",
-                "CANCELLED",
-              ].map((status) => (
-                <div className="summary-line" key={status}>
-                  <StatusBadge value={status} />
-                  <strong>{s.bookings.filter((b) => b.status === status).length}</strong>
-                </div>
-              ))}
+              {hasCapability("bookings") ? (
+                bookingStatuses.map((status) => (
+                  <div className="summary-line" key={status}>
+                    <StatusBadge value={status} />
+                    <strong>
+                      {
+                        (Array.isArray(s.bookings) ? s.bookings : []).filter(
+                          (b) => b.status === status,
+                        ).length
+                      }
+                    </strong>
+                  </div>
+                ))
+              ) : (
+                <p className="notice-box">Appointment analytics are not available yet.</p>
+              )}
             </section>
           </div>
         </>
@@ -244,64 +380,120 @@ export function Admin({ view, shopId: propShopId }) {
               </div>
               <h2 className="data-title">{shop.name}</h2>
               <div className="flex gap-2 mb-5">
-                <StatusBadge value={shop.approval} />
-                <StatusBadge value={shop.operational} />
+                <StatusBadge value={lifecycleStatus(shop)} />
               </div>
               <p className="notice-box">
                 {shop.description}
                 <br />
                 {shop.address}
                 <br />
-                {shop.type} · {shop.gallery?.length ?? 1} photo(s)
+                {shop.type}
+                {dataMode === "http"
+                  ? " · Photo gallery unavailable"
+                  : ` · ${shop.gallery?.length ?? 1} photo(s)`}
               </p>
               <h3 className="data-title mt-5">Opening hours</h3>
-              {["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(
-                (d, i) => (
-                  <div className="summary-line" key={d}>
-                    <span>{d}</span>
-                    <span>{describeDay((shop.hours ?? defaultWeek(shop.start, shop.end))[i])}</span>
-                  </div>
-                ),
+              {dataMode === "mock" ? (
+                ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(
+                  (d, i) => (
+                    <div className="summary-line" key={d}>
+                      <span>{d}</span>
+                      <span>
+                        {describeDay((shop.hours ?? defaultWeek(shop.start, shop.end))[i])}
+                      </span>
+                    </div>
+                  ),
+                )
+              ) : (
+                <p className="notice-box">
+                  Business hours are not included in the administrator salon API response.
+                </p>
               )}
               <h3 className="data-title mt-5">Applicant</h3>
-              <p className="text-sm">{s.users.find((x) => x.id === shop.ownerId)?.name}</p>
+              <p className="text-sm">
+                {dataMode === "http"
+                  ? "Applicant details are not included in the salon API response."
+                  : (s.users.find((x) => x.id === shop.ownerId)?.name ?? "Unknown")}
+              </p>
               <h3 className="data-title mt-5">Verification notes</h3>
               <p className="notice-box">
-                No sensitive personal documents submitted. Review based on salon details and photos.
+                {dataMode === "http"
+                  ? "Verification evidence is not included in the current salon API response."
+                  : "No sensitive personal documents submitted. Review based on salon details and photos."}
               </p>
             </section>
             <section>
               <h2 className="data-title">Review decision</h2>
-              <div className="record-actions">
-                <Confirm
-                  title="Approve this salon?"
-                  description="Approved, active salons become discoverable and bookable."
-                  onConfirm={(reason) => decision("APPROVED", reason)}
-                >
-                  Approve
-                </Confirm>
-                <Confirm
-                  title="Request changes?"
-                  description="Your reason is visible to the owner, who can edit and resubmit."
-                  onConfirm={(reason) => decision("CHANGES_REQUESTED", reason)}
-                >
-                  Request changes
-                </Confirm>
-                <Confirm
-                  title="Reject application?"
-                  description="The salon will not appear in discovery. Explain the decision to the owner."
-                  onConfirm={(reason) => decision("REJECTED", reason)}
-                >
-                  Reject
-                </Confirm>
-              </div>
+              {lifecycleStatus(shop) === "PENDING" ? (
+                <div className="record-actions">
+                  <Confirm
+                    title="Approve this salon?"
+                    description="Active salons appear in public discovery."
+                    onConfirm={(reason) => decision("APPROVED", reason)}
+                  >
+                    Approve
+                  </Confirm>
+                  {dataMode === "mock" && (
+                    <Confirm
+                      title="Request changes?"
+                      description="Your reason is visible to the owner, who can edit and resubmit."
+                      onConfirm={(reason) => decision("CHANGES_REQUESTED", reason)}
+                    >
+                      Request changes
+                    </Confirm>
+                  )}
+                  <Confirm
+                    title="Reject application?"
+                    description="The salon will not appear in discovery. Explain the decision to the owner."
+                    onConfirm={(reason) => decision("REJECTED", reason)}
+                  >
+                    Reject
+                  </Confirm>
+                </div>
+              ) : (
+                <p className="notice-box">
+                  {dataMode === "http"
+                    ? "This salon is not awaiting review. Status changes are available only for pending applications."
+                    : "This application is no longer pending review."}
+                </p>
+              )}
               {shop.reason && <p className="notice-box mt-5">Latest reason: {shop.reason}</p>}
               <h2 className="data-title mt-8">Decision history</h2>
-              <ul className="timeline">
-                {shop.history.map((v, i) => (
-                  <li key={i}>{v.split("|")[1] ?? v}</li>
-                ))}
-              </ul>
+              {dataMode === "http" &&
+              statusHistory.shopId === shop.numericId &&
+              statusHistory.status === "loading" ? (
+                <p className="notice-box" role="status">
+                  Loading status history…
+                </p>
+              ) : dataMode === "http" &&
+                statusHistory.shopId === shop.numericId &&
+                statusHistory.status === "error" ? (
+                <p className="notice-box" role="alert">
+                  Could not load status history: {statusHistory.error}
+                </p>
+              ) : dataMode === "http" && statusHistory.shopId === shop.numericId ? (
+                statusHistory.items.length ? (
+                  <ul className="timeline">
+                    {statusHistory.items.map((item) => (
+                      <li key={item.id}>
+                        {item.previousStatus ?? "Created"} → {item.newStatus}
+                        {item.reason ? ` · ${item.reason}` : ""}
+                        {item.createdAt ? ` · ${formatDate(item.createdAt)}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="notice-box">No status history is recorded for this salon.</p>
+                )
+              ) : Array.isArray(shop.history) && shop.history.length > 0 ? (
+                <ul className="timeline">
+                  {shop.history.map((v, i) => (
+                    <li key={i}>{v.split("|")[1] ?? v}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="notice-box">Salon status history is not available for this record.</p>
+              )}
             </section>
           </div>
         ) : (
@@ -311,71 +503,76 @@ export function Admin({ view, shopId: propShopId }) {
           />
         ))}
       {/* ===== Screen: Users ===== */}
-      {view === "users" && (
-        <>
-          <div className="flex flex-wrap gap-3 mb-5">
-            <input
-              className="form-input w-full sm:max-w-sm"
-              aria-label="Search users"
-              placeholder="Search name or email"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <select
-              aria-label="Filter users by role"
-              className="w-full sm:max-w-48"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            >
-              <option value="all">All roles</option>
-              {["CUSTOMER", "OWNER", "STAFF", "ADMIN"].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </div>
-          <div className="record-list">
-            {s.users
-              .filter(
-                (x) =>
-                  (filter === "all" || x.role === filter) &&
-                  `${x.name} ${x.email}`.toLowerCase().includes(query.toLowerCase()),
-              )
-              .map((x) => (
-                <div className="record-row" key={x.id}>
-                  <div>
-                    <h3>{x.name}</h3>
-                    <p>
-                      {x.email} · {x.role.toLowerCase()}
-                    </p>
+      {view === "users" &&
+        (!hasCapability("users") ? (
+          <p className="notice-box">
+            User directory is not available from the current backend API.
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-3 mb-5">
+              <input
+                className="form-input w-full sm:max-w-sm"
+                aria-label="Search users"
+                placeholder="Search name or email"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <select
+                aria-label="Filter users by role"
+                className="w-full sm:max-w-48"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              >
+                <option value="all">All roles</option>
+                {["CUSTOMER", "OWNER", "STAFF", "ADMIN"].map((v) => (
+                  <option key={v}>{v}</option>
+                ))}
+              </select>
+            </div>
+            <div className="record-list">
+              {s.users
+                .filter(
+                  (x) =>
+                    (filter === "all" || x.role === filter) &&
+                    `${x.name} ${x.email}`.toLowerCase().includes(query.toLowerCase()),
+                )
+                .map((x) => (
+                  <div className="record-row" key={x.id}>
+                    <div>
+                      <h3>{x.name}</h3>
+                      <p>
+                        {x.email} · {x.role.toLowerCase()}
+                      </p>
+                    </div>
+                    <div className="record-actions">
+                      <StatusBadge value={x.active ? "ACTIVE" : "SUSPENDED"} />
+                      {x.id === u.id ? (
+                        <span className="text-xs text-muted-foreground">
+                          Your account — protected from self-lockout
+                        </span>
+                      ) : (
+                        <Confirm
+                          title={x.active ? "Suspend user?" : "Reactivate user?"}
+                          description="This changes account access. Existing appointment records remain."
+                          onConfirm={(reason) =>
+                            cmd.mutateAsync({
+                              kind: "userStatus",
+                              id: x.id,
+                              active: !x.active,
+                              reason,
+                            })
+                          }
+                        >
+                          {x.active ? "Suspend" : "Reactivate"}
+                        </Confirm>
+                      )}
+                    </div>
                   </div>
-                  <div className="record-actions">
-                    <StatusBadge value={x.active ? "ACTIVE" : "SUSPENDED"} />
-                    {x.id === u.id ? (
-                      <span className="text-xs text-muted-foreground">
-                        Your account — protected from self-lockout
-                      </span>
-                    ) : (
-                      <Confirm
-                        title={x.active ? "Suspend user?" : "Reactivate user?"}
-                        description="This changes account access. Existing appointment records remain."
-                        onConfirm={(reason) =>
-                          cmd.mutateAsync({
-                            kind: "userStatus",
-                            id: x.id,
-                            active: !x.active,
-                            reason,
-                          })
-                        }
-                      >
-                        {x.active ? "Suspend" : "Reactivate"}
-                      </Confirm>
-                    )}
-                  </div>
-                </div>
-              ))}
-          </div>
-        </>
-      )}
+                ))}
+            </div>
+          </>
+        ))}
       {/* ===== Screen: Operations ===== */}
       {view === "operations" && (
         <>
@@ -386,145 +583,163 @@ export function Admin({ view, shopId: propShopId }) {
               </Button>
             ))}
           </div>
-          {tab === "Bookings" && (
-            <>
-              <div className="flex flex-wrap gap-3 mb-5">
-                <select
-                  aria-label="Filter appointments by status"
-                  className="w-full sm:max-w-52"
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  {[
-                    "AWAITING_APPROVAL",
-                    "CONFIRMED",
-                    "CHECKED_IN",
-                    "IN_SERVICE",
-                    "COMPLETED",
-                    "CANCELLED",
-                    "REJECTED",
-                    "NO_SHOW",
-                    "EXPIRED",
-                  ].map((x) => (
-                    <option key={x} value={x}>
-                      {x.toLowerCase().replaceAll("_", " ")}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter appointments by salon"
-                  className="w-full sm:max-w-60"
-                  value={kind}
-                  onChange={(e) => setKind(e.target.value)}
-                >
-                  <option value="">All salons</option>
-                  {s.shops.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="record-list">
-                {s.bookings
-                  .filter(
-                    (b) =>
-                      (filter === "all" || b.status === filter) &&
-                      (!kind || b.shopId === Number(kind)),
-                  )
-                  .map((b) => (
-                    <div className="record-row" key={b.id}>
+          {tab === "Bookings" && !hasCapability("bookings") ? (
+            <p className="notice-box">
+              Booking operations are not available in the current backend module.
+            </p>
+          ) : (
+            tab === "Bookings" && (
+              <>
+                <div className="flex flex-wrap gap-3 mb-5">
+                  <select
+                    aria-label="Filter appointments by status"
+                    className="w-full sm:max-w-52"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  >
+                    <option value="all">All statuses</option>
+                    {[
+                      "AWAITING_APPROVAL",
+                      "CONFIRMED",
+                      "CHECKED_IN",
+                      "IN_SERVICE",
+                      "COMPLETED",
+                      "CANCELLED",
+                      "REJECTED",
+                      "NO_SHOW",
+                      "EXPIRED",
+                    ].map((x) => (
+                      <option key={x} value={x}>
+                        {x.toLowerCase().replaceAll("_", " ")}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter appointments by salon"
+                    className="w-full sm:max-w-60"
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value)}
+                  >
+                    <option value="">All salons</option>
+                    {s.shops.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="record-list">
+                  {s.bookings
+                    .filter(
+                      (b) =>
+                        (filter === "all" || b.status === filter) &&
+                        (!kind || b.shopId === Number(kind)),
+                    )
+                    .map((b) => (
+                      <div className="record-row" key={b.id}>
+                        <div>
+                          <h3>
+                            {s.shops.find((x) => x.id === b.shopId)?.name} · {b.customerName}
+                          </h3>
+                          <p>
+                            {formatDate(b.startAt)} · {formatTime(b.startAt)} · {money(b.total)}
+                          </p>
+                        </div>
+                        <div className="record-actions">
+                          <StatusBadge value={b.status} />
+                          <Button variant="outline" size="sm" onClick={() => setDetail(b)}>
+                            View timeline
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+                {!s.bookings.length && (
+                  <Empty
+                    title="No appointments yet"
+                    description="Customer bookings and owner walk-ins appear here."
+                  />
+                )}
+              </>
+            )
+          )}
+          {tab === "Support tickets" && !hasCapability("tickets") ? (
+            <p className="notice-box">
+              Support tickets are not available from the current backend API.
+            </p>
+          ) : (
+            tab === "Support tickets" && (
+              <>
+                <div className="record-list">
+                  {(Array.isArray(s.tickets) ? s.tickets : []).map((t) => (
+                    <div className="record-row" key={t.id}>
                       <div>
-                        <h3>
-                          {s.shops.find((x) => x.id === b.shopId)?.name} · {b.customerName}
-                        </h3>
+                        <h3>{t.subject}</h3>
+                        <p>{t.description}</p>
                         <p>
-                          {formatDate(b.startAt)} · {formatTime(b.startAt)} · {money(b.total)}
+                          {s.users.find((x) => x.id === t.userId)?.name} · {t.category}
+                          {t.bookingId
+                            ? ` · appointment at ${s.shops.find((x) => x.id === s.bookings.find((b) => b.id === t.bookingId)?.shopId)?.name ?? "a salon"}`
+                            : ""}
                         </p>
+                        {t.resolution && <p className="notice-box mt-3">{t.resolution}</p>}
                       </div>
                       <div className="record-actions">
-                        <StatusBadge value={b.status} />
-                        <Button variant="outline" size="sm" onClick={() => setDetail(b)}>
-                          View timeline
-                        </Button>
+                        <StatusBadge value={t.status} />
+                        {t.status === "OPEN" && (
+                          <Confirm
+                            title="Resolve support ticket?"
+                            description="The resolution note becomes visible in the customer’s ticket history."
+                            onConfirm={(resolution) =>
+                              cmd.mutateAsync({ kind: "resolveTicket", id: t.id, resolution })
+                            }
+                          >
+                            Resolve
+                          </Confirm>
+                        )}
                       </div>
                     </div>
                   ))}
-              </div>
-              {!s.bookings.length && (
-                <Empty
-                  title="No appointments yet"
-                  description="Customer bookings and owner walk-ins appear here."
-                />
-              )}
-            </>
+                </div>
+                {Array.isArray(s.tickets) && !s.tickets.length && (
+                  <Empty
+                    title="No support tickets"
+                    description="Create a ticket from a customer or owner account to test this flow."
+                  />
+                )}
+              </>
+            )
           )}
-          {tab === "Support tickets" && (
-            <>
+          {tab === "Reviews" && !hasCapability("reviews") ? (
+            <p className="notice-box">
+              Review moderation is not available from the current backend API.
+            </p>
+          ) : (
+            tab === "Reviews" && (
               <div className="record-list">
-                {s.tickets.map((t) => (
-                  <div className="record-row" key={t.id}>
-                    <div>
-                      <h3>{t.subject}</h3>
-                      <p>{t.description}</p>
-                      <p>
-                        {s.users.find((x) => x.id === t.userId)?.name} · {t.category}
-                        {t.bookingId
-                          ? ` · appointment at ${s.shops.find((x) => x.id === s.bookings.find((b) => b.id === t.bookingId)?.shopId)?.name ?? "a salon"}`
-                          : ""}
-                      </p>
-                      {t.resolution && <p className="notice-box mt-3">{t.resolution}</p>}
+                {(Array.isArray(s.reviews) ? s.reviews : [])
+                  .filter((x) => !x.hidden)
+                  .map((r) => (
+                    <div className="record-row" key={r.id}>
+                      <div>
+                        <h3>
+                          {r.customerName} · {"★".repeat(r.rating)}
+                        </h3>
+                        <p>{r.text}</p>
+                      </div>
+                      <Confirm
+                        title="Hide inappropriate review?"
+                        description="The review disappears from public listings and the moderation reason is recorded."
+                        onConfirm={(reason) =>
+                          cmd.mutateAsync({ kind: "moderateReview", id: r.id, reason })
+                        }
+                      >
+                        Moderate
+                      </Confirm>
                     </div>
-                    <div className="record-actions">
-                      <StatusBadge value={t.status} />
-                      {t.status === "OPEN" && (
-                        <Confirm
-                          title="Resolve support ticket?"
-                          description="The resolution note becomes visible in the customer’s ticket history."
-                          onConfirm={(resolution) =>
-                            cmd.mutateAsync({ kind: "resolveTicket", id: t.id, resolution })
-                          }
-                        >
-                          Resolve
-                        </Confirm>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  ))}
               </div>
-              {!s.tickets.length && (
-                <Empty
-                  title="No support tickets"
-                  description="Create a ticket from a customer or owner account to test this flow."
-                />
-              )}
-            </>
-          )}
-          {tab === "Reviews" && (
-            <div className="record-list">
-              {s.reviews
-                .filter((x) => !x.hidden)
-                .map((r) => (
-                  <div className="record-row" key={r.id}>
-                    <div>
-                      <h3>
-                        {r.customerName} · {"★".repeat(r.rating)}
-                      </h3>
-                      <p>{r.text}</p>
-                    </div>
-                    <Confirm
-                      title="Hide inappropriate review?"
-                      description="The review disappears from public listings and the moderation reason is recorded."
-                      onConfirm={(reason) =>
-                        cmd.mutateAsync({ kind: "moderateReview", id: r.id, reason })
-                      }
-                    >
-                      Moderate
-                    </Confirm>
-                  </div>
-                ))}
-            </div>
+            )
           )}
         </>
       )}

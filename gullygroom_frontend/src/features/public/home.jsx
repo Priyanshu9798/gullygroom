@@ -21,7 +21,7 @@ import { useStore } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
 import { isOpen, rating } from "@/mocks/engine";
 import { useLiveNow } from "@/lib/utils";
-import { brand } from "@/config/brand";
+import { brand, dataMode } from "@/config/brand";
 
 // The category shortcuts shown under the big photo.
 const categories = [
@@ -104,47 +104,67 @@ export function Home() {
         <div className="container-page hero-inner">
           <div className="hero-eyebrow">Good grooming. Your time.</div>
           <h1>
-            Your next salon
-            <br />
-            appointment,
-            <br />
-            <em>without the wait.</em>
+            {dataMode === "http" ? (
+              <>
+                Find your <em>local salon.</em>
+              </>
+            ) : (
+              <>
+                Your next salon
+                <br />
+                appointment,
+                <br />
+                <em>without the wait.</em>
+              </>
+            )}
           </h1>
           <p>
-            Discover local salons, find your favorite stylist,
-            <br className="hidden md:block" /> and book a little time for yourself.
+            {dataMode === "http" ? (
+              "Explore salons and their opening hours."
+            ) : (
+              <>
+                Discover local salons, find your favorite stylist,
+                <br className="hidden md:block" /> and book a little time for yourself.
+              </>
+            )}
           </p>
           <SearchBar
             hero
             onSearch={(q) => nav(q ? `/shops?q=${encodeURIComponent(q)}` : "/shops")}
           />
-          <div className="hero-ai-prompts" aria-label="Quick day and occasion plans">
-            <span>Plan by occasion &amp; day:</span>
-            {[
-              "Marriage today evening",
-              "Haircut & beard tomorrow morning",
-              "Facial & spa this afternoon",
-            ].map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                onClick={() => nav(`/shops?ai=${encodeURIComponent(prompt)}`)}
-              >
-                <Sparkles size={11} />
-                {prompt}
-              </button>
-            ))}
-          </div>
+          {dataMode === "mock" && (
+            <div className="hero-ai-prompts" aria-label="Quick day and occasion plans">
+              <span>Plan by occasion &amp; day:</span>
+              {[
+                "Marriage today evening",
+                "Haircut & beard tomorrow morning",
+                "Facial & spa this afternoon",
+              ].map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => nav(`/shops?ai=${encodeURIComponent(prompt)}`)}
+                >
+                  <Sparkles size={11} />
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="hero-note">
             <MapPin size={13} />
             <span>
-              {allItems.length
+              {dataMode === "mock" && allItems.length
                 ? `${openCount} of ${allItems.length} salons open now in ${brand.city}`
                 : `Made for ${brand.city}`}
             </span>
             <span className="mx-1">·</span>
             <span>
-              {totalServices ? `${totalServices} services` : "Book online"} · Pay at the shop
+              {dataMode === "http" ? (
+                "Online booking unavailable"
+              ) : (
+                <>{totalServices ? `${totalServices} services` : "Book online"} · Pay at the shop</>
+              )}
             </span>
           </div>
         </div>
@@ -152,29 +172,34 @@ export function Home() {
           <Scissors size={14} />A fresh look starts here
         </div>
       </section>
-      <section className="section container-page">
-        <div className="section-title">
-          <div>
-            <div className="eyebrow">Your kind of self-care</div>
-            <h2>What are you in the mood for?</h2>
+      {dataMode === "mock" && (
+        <section className="section container-page">
+          <div className="section-title">
+            <div>
+              <div className="eyebrow">Your kind of self-care</div>
+              <h2>What are you in the mood for?</h2>
+            </div>
+            <Link
+              className="text-xs font-semibold text-primary flex items-center gap-2"
+              to="/shops"
+            >
+              Explore all <ArrowRight size={15} />
+            </Link>
           </div>
-          <Link className="text-xs font-semibold text-primary flex items-center gap-2" to="/shops">
-            Explore all <ArrowRight size={15} />
-          </Link>
-        </div>
-        <div className="categories">
-          {categories.map((c) => (
-            <Button key={c.name} variant="outline" className="category-button" asChild>
-              <Link to={`/shops?category=${encodeURIComponent(c.name)}`}>
-                <span className="category-icon">
-                  <c.icon />
-                </span>
-                {c.label || c.name}
-              </Link>
-            </Button>
-          ))}
-        </div>
-      </section>
+          <div className="categories">
+            {categories.map((c) => (
+              <Button key={c.name} variant="outline" className="category-button" asChild>
+                <Link to={`/shops?category=${encodeURIComponent(c.name)}`}>
+                  <span className="category-icon">
+                    <c.icon />
+                  </span>
+                  {c.label || c.name}
+                </Link>
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="section featured-band">
         <div className="container-page">
           <div className="section-title">
@@ -190,19 +215,21 @@ export function Home() {
             </Button>
           </div>
           <div className="tabs-row" role="tablist" aria-label="Filter featured salons">
-            {featuredTabs.map((tab) => (
-              <Button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={featuredFilter === tab.key}
-                size="sm"
-                variant={featuredFilter === tab.key ? "default" : "outline"}
-                onClick={() => setFeaturedFilter(tab.key)}
-              >
-                {tab.label} ({countFor(tab.key)})
-              </Button>
-            ))}
+            {featuredTabs
+              .filter((tab) => dataMode === "mock" || !["TOP", "OPEN"].includes(tab.key))
+              .map((tab) => (
+                <Button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={featuredFilter === tab.key}
+                  size="sm"
+                  variant={featuredFilter === tab.key ? "default" : "outline"}
+                  onClick={() => setFeaturedFilter(tab.key)}
+                >
+                  {tab.label} ({countFor(tab.key)})
+                </Button>
+              ))}
           </div>
           {shops.isPending ? (
             <div className="shop-grid">
@@ -231,36 +258,38 @@ export function Home() {
           )}
         </div>
       </section>
-      <section className="section container-page">
-        <div className="section-title">
-          <div>
-            <div className="eyebrow">Less waiting. More living.</div>
-            <h2>Your next appointment, in three steps</h2>
-          </div>
-        </div>
-        <div className="steps">
-          {[
-            {
-              title: "Find your place",
-              text: "Explore salons, compare services and choose the right fit for you.",
-            },
-            {
-              title: "Pick your time",
-              text: "Choose your services, a stylist and an available appointment.",
-            },
-            {
-              title: "Show up. Feel good.",
-              text: "Visit your salon, enjoy your appointment and pay at the shop.",
-            },
-          ].map((s, i) => (
-            <div className="step" key={s.title}>
-              <div className="step-number">0{i + 1}</div>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
+      {dataMode === "mock" && (
+        <section className="section container-page">
+          <div className="section-title">
+            <div>
+              <div className="eyebrow">Less waiting. More living.</div>
+              <h2>Your next appointment, in three steps</h2>
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+          <div className="steps">
+            {[
+              {
+                title: "Find your place",
+                text: "Explore salons, compare services and choose the right fit for you.",
+              },
+              {
+                title: "Pick your time",
+                text: "Choose your services, a stylist and an available appointment.",
+              },
+              {
+                title: "Show up. Feel good.",
+                text: "Visit your salon, enjoy your appointment and pay at the shop.",
+              },
+            ].map((s, i) => (
+              <div className="step" key={s.title}>
+                <div className="step-number">0{i + 1}</div>
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="owner-band">
         <div className="container-page">
           <div>

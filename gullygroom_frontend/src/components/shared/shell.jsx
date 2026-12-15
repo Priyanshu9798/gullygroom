@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Modal, Confirm } from "./ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
+import { refreshHttpWorkspace } from "@/lib/api/client";
 import { useFavorites } from "@/lib/utils";
 import { currentUser } from "@/mocks/engine";
 import { brand, dataMode } from "@/config/brand";
@@ -215,8 +216,23 @@ export function Shell({ children }) {
                 LIVE API MODE
               </span>
               <span className="demo-copy ml-3">
-                Connected to Spring Boot &amp; MySQL backend API.
+                {state?.workspaceStatus === "loading"
+                  ? "Connecting to backend API…"
+                  : state?.workspaceStatus === "unavailable"
+                    ? "Backend API is unavailable."
+                    : "Connected to Spring Boot &amp; MySQL backend API."}
               </span>
+              {state?.workspaceStatus === "unavailable" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={cmd.isPending}
+                  onClick={() => void refreshHttpWorkspace().catch(() => undefined)}
+                >
+                  Retry
+                </Button>
+              )}
             </span>
           </div>
         </div>

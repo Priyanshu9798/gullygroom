@@ -9,7 +9,7 @@ import { ArrowRight, User, Store, Scissors, Shield, Eye, EyeOff } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/shared/ui";
 import { useCommand, useStore } from "@/lib/api/hooks";
-import { hydrateStore, snapshot } from "@/lib/api/client";
+import { refreshHttpWorkspace } from "@/lib/api/client";
 import { currentUser } from "@/mocks/engine";
 import { dataMode } from "@/config/brand";
 
@@ -35,9 +35,45 @@ export function safeNext(next) {
 export function RequireRole({ role, children }) {
   const location = useLocation();
   const state = useStore();
-  hydrateStore();
-  const activeState = state ?? snapshot();
+  const [retrying, setRetrying] = useState(false);
+  const activeState = state;
   const user = activeState ? currentUser(activeState) : null;
+
+  if (dataMode === "http" && activeState?.workspaceStatus === "loading") {
+    return (
+      <div className="container-page section" role="status">
+        <p className="notice-box">Server is starting. Please wait a moment.</p>
+      </div>
+    );
+  }
+
+  if (dataMode === "http" && activeState?.workspaceStatus === "unavailable") {
+    return (
+      <div className="container-page section">
+        <h1>Workspace unavailable</h1>
+        <p className="notice-box" role="alert">
+          {activeState.workspaceError?.message ??
+            "The backend could not restore your session. Your sign-in state has not been changed."}
+        </p>
+        <Button
+          variant="outline"
+          disabled={retrying}
+          onClick={async () => {
+            setRetrying(true);
+            try {
+              await refreshHttpWorkspace();
+            } catch {
+              // The workspace error is rendered from the shared state.
+            } finally {
+              setRetrying(false);
+            }
+          }}
+        >
+          {retrying ? "Retrying…" : "Retry connection"}
+        </Button>
+      </div>
+    );
+  }
 
   if (!user) {
     const nextHref = `${location.pathname}${location.search}`;
@@ -61,6 +97,7 @@ const schema = z.object({
 
 // One component for all the sign-in related screens; `mode` picks which one.
 export function AuthPage({ mode = "login", owner = false }) {
+  const workspace = useStore();
   const nav = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -91,6 +128,23 @@ export function AuthPage({ mode = "login", owner = false }) {
   };
 
   // Screen: email verification (simulated in mock mode).
+  if (dataMode === "http" && workspace?.workspaceStatus !== "ready") {
+    return (
+      <div className="container-page section" role="status">
+        {workspace?.workspaceStatus === "loading" ? (
+          "Server is starting. Please wait a moment."
+        ) : (
+          <>
+            <p>Could not initialize your session.</p>
+            <Button onClick={() => void refreshHttpWorkspace().catch(() => {})}>
+              Retry connection
+            </Button>
+          </>
+        )}
+      </div>
+    );
+  }
+
   if (mode === "verify") {
     return (
       <div className="auth-page">
@@ -203,7 +257,7 @@ export function AuthPage({ mode = "login", owner = false }) {
               onChange={(e) => setEmail(e.target.value)}
             />
           </Field>
-          <Button>Send reset instructions</Button>
+          <Button disabled={cmd.isPending}>Send reset instructions</Button>
           {done && (
             <div className="notice-box" role="status">
               If an account exists for that address, reset instructions are on their way —{" "}

@@ -6,12 +6,14 @@ import { execute, listShops, DomainError } from "@/mocks/engine";
 
 const KEY = "gullygroom-demo-v1";
 const LEGACY_KEY = "barberbooking-demo-v1";
-let state = dataMode === "mock" ? seed() : null;
+let state = dataMode === "mock" ? seed() : emptyHttpState();
 let hydrated = false;
 let accessToken = null;
 let csrfToken = null;
 let csrfHeaderName = null;
+let csrfPromise = null;
 let refreshPromise = null;
+let workspaceRefreshPromise = null;
 const listeners = new Set();
 
 export function subscribe(fn) {
@@ -32,6 +34,18 @@ function notSupported() {
   );
 }
 
+const errorMessages = {
+  400: "Check the submitted details.",
+  401: "Sign in again to continue.",
+  403: "The request was denied. Reload the page and check your access.",
+  404: "This resource is unavailable.",
+  409: "This record changed. Reload it before saving.",
+  422: "Check the submitted details.",
+  429: "Too many attempts. Please wait before trying again.",
+  502: "The service is temporarily unavailable.",
+  503: "The service is temporarily unavailable.",
+  504: "The service did not respond in time.",
+};
 async function parseProblem(response) {
   const body = await response
     .clone()
@@ -39,36 +53,94 @@ async function parseProblem(response) {
     .catch(() => null);
   const error = new DomainError(
     body?.code ?? body?.type ?? String(response.status),
-    body?.detail ?? body?.message ?? "The service could not complete your request.",
+    body?.detail ??
+      body?.message ??
+      errorMessages[response.status] ??
+      "The service could not complete your request.",
     body?.fieldErrors ?? null,
   );
   error.status = response.status;
+  error.title = body?.title ?? null;
+  error.instance = body?.instance ?? null;
+  error.correlationId = body?.correlationId ?? response.headers.get("X-Correlation-ID");
+  error.timestamp = body?.timestamp ?? null;
+  error.retryAfter = response.headers.get("Retry-After");
   return error;
 }
 
 async function ensureCsrf() {
-  if (csrfToken) return csrfToken;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-  try {
-    const response = await fetch(`${apiBaseUrl}/auth/csrf`, {
-      method: "GET",
-      credentials: "include",
-      signal: controller.signal,
-    });
-    if (!response.ok) throw await parseProblem(response);
-    const body = await response.json();
-    if (!body.token || !body.headerName) {
-      throw new DomainError(
-        "CSRF_CONFIGURATION_ERROR",
-        "The service did not provide the required CSRF token metadata.",
-      );
-    }
-    csrfToken = body.token;
-    csrfHeaderName = body.headerName;
+  if (csrfToken && document.cookie.split("; ").includes("XSRF-TOKEN=" + csrfToken))
     return csrfToken;
+  if (!csrfPromise) {
+    csrfPromise = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 35000);
+      try {
+        const response = await fetchWithAvailabilityRetry(`${apiBaseUrl}/auth/csrf`, {
+          method: "GET",
+          cache: "no-store",
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw await parseProblem(response);
+        const body = await response.json();
+        if (!body.token || !body.headerName) {
+          throw new DomainError(
+            "CSRF_CONFIGURATION_ERROR",
+            "The service did not provide the required CSRF token metadata.",
+          );
+        }
+        csrfToken = body.token;
+        csrfHeaderName = body.headerName;
+        return csrfToken;
+      } finally {
+        clearTimeout(timeout);
+      }
+    })();
+  }
+  try {
+    return await csrfPromise;
   } finally {
-    clearTimeout(timeout);
+    csrfPromise = null;
+  }
+}
+
+function retryDelay(response, attempt) {
+  const retryAfter = response.headers.get("Retry-After");
+  if (retryAfter) {
+    const seconds = Number(retryAfter);
+    if (Number.isFinite(seconds)) return Math.min(Math.max(seconds * 1000, 0), 35000);
+    const dateDelay = Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(dateDelay)) return Math.min(Math.max(dateDelay, 0), 35000);
+  }
+  return Math.min(1000 * 2 ** attempt, 5000);
+}
+
+async function waitForRetry(delay, signal) {
+  if (signal?.aborted) throw new DOMException("Request aborted.", "AbortError");
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, delay);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Request aborted.", "AbortError"));
+      },
+      { once: true },
+    );
+  });
+}
+
+async function fetchWithAvailabilityRetry(url, options, attempts = 6) {
+  const method = (options.method || "GET").toUpperCase();
+  const mayRetry = ["GET", "HEAD", "OPTIONS"].includes(method);
+  for (let attempt = 0; ; attempt += 1) {
+    options.signal?.throwIfAborted();
+    const response = await fetch(url, options);
+    if (!mayRetry || attempt >= attempts || ![502, 503, 504].includes(response.status)) {
+      return response;
+    }
+    await waitForRetry(retryDelay(response, attempt), options.signal);
   }
 }
 
@@ -77,7 +149,7 @@ async function refreshAccessToken() {
   refreshPromise = (async () => {
     const token = await ensureCsrf();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), 35000);
     try {
       const response = await fetch(`${apiBaseUrl}/auth/refresh`, {
         method: "POST",
@@ -86,10 +158,15 @@ async function refreshAccessToken() {
         signal: controller.signal,
       });
       if (!response.ok) {
-        accessToken = null;
-        throw await parseProblem(response);
+        const error = await parseProblem(response);
+        if (response.status === 401) accessToken = null;
+        if (response.status === 403) clearCsrf();
+        throw error;
       }
       const body = await response.json();
+      clearCsrf();
+      if (!body?.accessToken)
+        throw new DomainError("INVALID_RESPONSE", "Session renewal could not be confirmed.");
       accessToken = body.accessToken;
       return accessToken;
     } finally {
@@ -104,7 +181,16 @@ async function refreshAccessToken() {
   }
 }
 
-async function coordinatedRefresh() {
+let coordinatedPromise;
+function coordinatedRefresh() {
+  if (!coordinatedPromise) {
+    coordinatedPromise = lockedRefresh().finally(() => {
+      coordinatedPromise = null;
+    });
+  }
+  return coordinatedPromise;
+}
+async function lockedRefresh() {
   if (typeof navigator !== "undefined" && navigator.locks?.request) {
     return navigator.locks.request("gullygroom-refresh", refreshAccessToken);
   }
@@ -112,18 +198,22 @@ async function coordinatedRefresh() {
 }
 
 export async function request(path, options = {}) {
-  const { retry = true, ...fetchOptions } = options;
+  const { retry = true, skipAuth, timeoutMs = 35000, ...fetchOptions } = options;
   const method = (fetchOptions.method || "GET").toUpperCase();
   const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 15000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    const sentToken = accessToken;
+    const signal = fetchOptions.signal
+      ? AbortSignal.any([fetchOptions.signal, controller.signal])
+      : controller.signal;
     const headers = new Headers(fetchOptions.headers || {});
     if (fetchOptions.body && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
-    if (accessToken && !options.skipAuth) {
+    if (accessToken && !skipAuth) {
       headers.set("Authorization", `Bearer ${accessToken}`);
     }
     if (unsafe) {
@@ -131,34 +221,43 @@ export async function request(path, options = {}) {
       headers.set(csrfHeaderName, token);
     }
 
-    let response = await fetch(`${apiBaseUrl}${path}`, {
+    let response = await fetchWithAvailabilityRetry(`${apiBaseUrl}${path}`, {
       ...fetchOptions,
       credentials: "include",
       headers,
-      signal: fetchOptions.signal ? fetchOptions.signal : controller.signal,
+      signal,
     });
 
-    if (response.status === 401 && retry && accessToken && !options.skipAuth) {
+    if (response.status === 401 && retry && sentToken && accessToken && !skipAuth) {
       try {
-        await coordinatedRefresh();
-      } catch {
-        accessToken = null;
+        if (accessToken === sentToken) await coordinatedRefresh();
+      } catch (error) {
+        if (error.status === 401 || error.status === "401") {
+          accessToken = null;
+          state = emptyHttpState(null, "ready");
+          emit();
+          throw await parseProblem(response);
+        }
+        throw error;
+      }
+      if (unsafe || !accessToken) {
         throw await parseProblem(response);
       }
       headers.set("Authorization", `Bearer ${accessToken}`);
-      const retryController = new AbortController();
-      response = await fetch(`${apiBaseUrl}${path}`, {
+      response = await fetchWithAvailabilityRetry(`${apiBaseUrl}${path}`, {
         ...fetchOptions,
         credentials: "include",
         headers,
-        signal: fetchOptions.signal ? fetchOptions.signal : retryController.signal,
+        signal,
       });
     }
 
+    if (response.status === 403 && unsafe) clearCsrf();
     if (!response.ok) throw await parseProblem(response);
     if (response.status === 204) return null;
-    return response.json();
+    return await response.json();
   } catch (error) {
+    if (options.signal?.aborted) throw options.signal.reason;
     if (error instanceof DomainError) throw error;
     if (error?.name === "AbortError") {
       throw new DomainError("REQUEST_TIMEOUT", "The request timed out. Please retry.");
@@ -182,11 +281,13 @@ function mapUser(me) {
     preferences: me.reminderChannel !== "NONE",
     reminderChannel: me.reminderChannel,
     reminderLeadMinutes: me.reminderLeadMinutes,
+    shopIds: [],
+    staffId: null,
   };
 }
 
-function mapShop(shop) {
-  const address = shop.address;
+function mapBusinessHours(days) {
+  if (!Array.isArray(days)) return null;
   const hours = Array.from({ length: 7 }, () => ({
     open: false,
     start: 9,
@@ -194,7 +295,8 @@ function mapShop(shop) {
     breakStart: null,
     breakEnd: null,
   }));
-  for (const day of shop.businessHours || []) {
+  for (const day of days) {
+    if (!Number.isInteger(day?.dayOfWeek) || day.dayOfWeek < 1 || day.dayOfWeek > 7) continue;
     const index = day.dayOfWeek === 7 ? 0 : day.dayOfWeek;
     if (day.closed) {
       hours[index] = {
@@ -205,42 +307,78 @@ function mapShop(shop) {
         breakEnd: null,
       };
     } else {
-      const first = day.intervals?.[0];
-      const last = day.intervals?.[day.intervals.length - 1];
+      const intervals = Array.isArray(day.intervals) ? day.intervals : [];
+      const first = intervals[0];
+      const last = intervals[intervals.length - 1];
       if (first && last) {
+        const hour = (value) => Number(String(value).slice(0, 2));
         hours[index] = {
           open: true,
-          start: Number(first.startTime.slice(0, 2)),
-          end: Number(last.endTime.slice(0, 2)),
-          breakStart: null,
-          breakEnd: null,
+          start: hour(first.startTime),
+          end: hour(last.endTime),
+          breakStart: intervals.length > 1 ? hour(first.endTime) : null,
+          breakEnd: intervals.length > 1 ? hour(last.startTime) : null,
         };
       }
     }
   }
+  return hours;
+}
+
+function formatAddress(address) {
+  if (!address) return "";
+  return [
+    address.addressLine1,
+    address.addressLine2,
+    address.landmark,
+    address.locality,
+    address.city,
+    address.state,
+    address.postalCode,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+export function normalizeShop(shop, businessHours = shop.businessHours) {
+  const address = shop.address;
+  const hasLifecycleStatus = typeof shop.status === "string";
+
   return {
-    id: shop.slug || String(shop.publicId || shop.id),
-    numericId: shop.id,
+    slug: shop.slug,
+    id: shop.id ?? shop.slug ?? shop.publicId,
+    numericId: shop.id ?? null,
     publicId: shop.publicId,
     ownerId: null,
-    name: shop.name,
+    name: shop.name ?? "",
     type: shop.shopType,
     area: address?.locality || address?.city || "",
-    address: address?.addressLine1 || "",
+    address: address?.addressLine1 || formatAddress(address),
+    addressDetails: address ?? null,
+    postalCode: address?.postalCode ?? "",
+    pincode: address?.postalCode ?? "",
+    contactEmail: shop.contactEmail ?? null,
+    contactMobile: shop.contactMobile ?? null,
+    phone: shop.contactMobile ?? "",
+    websiteUrl: shop.websiteUrl ?? null,
+    businessRegNumber: shop.businessRegNumber ?? null,
     description: shop.description || "",
     image: shop.shopType === "LADIES" ? "ladies" : shop.shopType === "GENTS" ? "gents" : "unisex",
     gallery: [],
-    approval: shop.status === "ACTIVE" ? "APPROVED" : shop.status,
-    operational: shop.status,
-    status: shop.status,
+    approval: hasLifecycleStatus ? shop.status : null,
+    operational: hasLifecycleStatus ? shop.status : null,
+    status: hasLifecycleStatus ? shop.status : null,
+    reason: shop.latestRejectionReason ?? null,
+    latestRejectionReason: shop.latestRejectionReason ?? null,
     statusVersion: shop.version,
+    version: shop.version,
     verifiedAt: shop.verifiedAt,
     latitude: address?.latitude,
     longitude: address?.longitude,
-    amenities: shop.amenities || [],
-    businessHours: shop.businessHours || [],
-    policy: shop.policy,
-    hours,
+    amenities: Array.isArray(shop.amenities) ? shop.amenities : [],
+    businessHours: Array.isArray(businessHours) ? businessHours : null,
+    policy: shop.policy ?? null,
+    hours: mapBusinessHours(businessHours),
     start: 9,
     end: 20,
     services: [],
@@ -248,66 +386,284 @@ function mapShop(shop) {
     bookings: [],
     reviews: [],
     window: shop.policy?.maxAdvanceDays || 30,
-    notice: shop.policy?.minAdvanceMinutes || 30,
-    buffer: shop.policy?.cleanupBufferMinutes || 5,
+    notice: shop.policy?.minAdvanceMinutes ?? 30,
+    buffer: shop.policy?.cleanupBufferMinutes ?? 5,
+    history: [],
   };
 }
 
-function emptyHttpState(me = null) {
+export function normalizeShopPage(page) {
+  const shops = (Array.isArray(page?.items) ? page.items : [])
+    .filter((shop) => shop?.id != null)
+    .map((shop) => normalizeShop(shop));
+  return {
+    shops,
+    shopPage: {
+      page: Number.isInteger(page?.page) ? page.page : 0,
+      size: Number.isInteger(page?.size) ? page.size : shops.length,
+      totalElements: Number.isFinite(page?.totalElements) ? page.totalElements : shops.length,
+      totalPages: Number.isInteger(page?.totalPages) ? page.totalPages : 1,
+      hasNext: Boolean(page?.hasNext),
+    },
+  };
+}
+
+function isPublicShop(shop) {
+  return Boolean(shop?.slug || shop?.publicId) && (shop.status == null || shop.status === "ACTIVE");
+}
+
+function mapShop(shop) {
+  const address = shop.address ?? null;
+  const hours =
+    Array.isArray(shop.businessHours) && shop.businessHours.length
+      ? mapBusinessHours(shop.businessHours)
+      : null;
+  const locality = address?.locality || shop.locality || "";
+  const city = address?.city || shop.city || "";
+  return {
+    id: shop.slug || shop.publicId,
+    numericId: null,
+    publicId: shop.publicId,
+    slug: shop.slug,
+    ownerId: null,
+    name: shop.name ?? "",
+    type: shop.shopType,
+    area: locality || city,
+    address: address ? formatAddress(address) : [locality, city].filter(Boolean).join(", "),
+    addressDetails: address,
+    contactEmail: shop.contactEmail ?? null,
+    contactMobile: shop.contactMobile ?? null,
+    phone: shop.contactMobile ?? "",
+    websiteUrl: shop.websiteUrl ?? null,
+    description: shop.description ?? "",
+    image: shop.shopType === "LADIES" ? "ladies" : shop.shopType === "GENTS" ? "gents" : "unisex",
+    gallery: [],
+    approval: "APPROVED",
+    operational: "ACTIVE",
+    status: "ACTIVE",
+    amenities: Array.isArray(shop.amenities) ? shop.amenities : [],
+    businessHours: Array.isArray(shop.businessHours) ? shop.businessHours : null,
+    hours,
+    policy: shop.policy ?? null,
+    window: shop.policy?.maxAdvanceDays ?? 0,
+    start: null,
+    end: null,
+    services: [],
+    staff: [],
+    reviews: [],
+    latitude: address?.latitude ?? shop.latitude,
+    longitude: address?.longitude ?? shop.longitude,
+  };
+}
+
+function timeFromHour(hour) {
+  const value = Number(hour);
+  if (!Number.isInteger(value) || value < 0 || value > 24) {
+    throw new DomainError("VALIDATION_ERROR", "Salon hours must use whole hours from 0 to 24.");
+  }
+  return value === 24 ? "23:59:59" : `${String(value).padStart(2, "0")}:00:00`;
+}
+
+function mapHoursToRequest(hours) {
+  if (!Array.isArray(hours) || hours.length !== 7) return null;
+  return {
+    days: hours.map((day, index) => {
+      if (!day.open) return { dayOfWeek: index === 0 ? 7 : index, closed: true, intervals: [] };
+      const start = timeFromHour(day.start);
+      const end = timeFromHour(day.end);
+      if (start >= end)
+        throw new DomainError("VALIDATION_ERROR", "Closing time must be after opening time.");
+      if (day.breakStart == null && day.breakEnd == null) {
+        return {
+          dayOfWeek: index === 0 ? 7 : index,
+          closed: false,
+          intervals: [{ startTime: start, endTime: end }],
+        };
+      }
+      if (day.breakStart == null || day.breakEnd == null) {
+        throw new DomainError("VALIDATION_ERROR", "Enter both break times or leave both blank.");
+      }
+      const breakStart = timeFromHour(day.breakStart);
+      const breakEnd = timeFromHour(day.breakEnd);
+      if (!(start < breakStart && breakStart < breakEnd && breakEnd < end)) {
+        throw new DomainError(
+          "VALIDATION_ERROR",
+          "Break times must fall between the opening and closing times.",
+        );
+      }
+      return {
+        dayOfWeek: index === 0 ? 7 : index,
+        closed: false,
+        intervals: [
+          { startTime: start, endTime: breakStart },
+          { startTime: breakEnd, endTime: end },
+        ],
+      };
+    }),
+  };
+}
+
+function emptyHttpState(me = null, workspaceStatus = "loading") {
   return {
     version: 1,
     sessionId: me?.id ?? null,
     users: me ? [mapUser(me)] : [],
     shops: [],
+    shopPage: { page: 0, size: 0, totalElements: 0, totalPages: 0, hasNext: false },
     bookings: [],
     staff: [],
     services: [],
     blocks: [],
     reviews: [],
+    audit: [],
+    tickets: [],
     notices: [],
+    capabilities: {
+      shops: "available",
+      users: "unavailable",
+      audit: "unavailable",
+      bookings: "unavailable",
+      tickets: "unavailable",
+      reviews: "unavailable",
+      staff: "unavailable",
+      services: "unavailable",
+      businessHours: "unavailable",
+      statusHistory: "unavailable",
+    },
+    workspaceStatus,
+    workspaceError: null,
+    sessionStatus: me ? "authenticated" : "anonymous",
   };
 }
 
+function clearCsrf() {
+  csrfToken = null;
+  csrfHeaderName = null;
+  csrfPromise = null;
+}
+
+// Serialize the first same-origin calls so concurrent responses cannot seed competing CSRF cookies.
+let readiness;
+function ready() {
+  if (!readiness) {
+    readiness = request("/status", { skipAuth: true, cache: "no-store" }).catch((error) => {
+      readiness = null;
+      throw error;
+    });
+  }
+  return readiness;
+}
+
 async function hydrateHttpUser() {
+  await ready();
   if (!accessToken) {
     try {
       await coordinatedRefresh();
-    } catch {
-      accessToken = null;
-      return null;
+    } catch (error) {
+      if (error.status === 401 || error.status === "401") {
+        accessToken = null;
+        return null;
+      }
+      throw error;
     }
   }
   try {
-    return await request("/users/me", { retry: false });
+    return await request("/users/me");
   } catch (error) {
     if (error.status === 401 || error.status === "401") {
       accessToken = null;
+      return null;
     }
-    return null;
+    throw error;
   }
 }
 
 export async function refreshHttpWorkspace() {
   if (dataMode !== "http") return state;
-  const me = await hydrateHttpUser();
-  if (!me) {
-    state = null;
-    emit();
-    return state;
-  }
-  const next = emptyHttpState(me);
-  try {
-    if (me.role === "OWNER") {
-      const shops = await request("/owner/shops");
-      next.shops = shops.map(mapShop);
-    } else if (me.role === "ADMIN") {
-      const page = await request("/admin/shops?page=0&size=50");
-      next.shops = page.items.map(mapShop);
+  if (workspaceRefreshPromise) return workspaceRefreshPromise;
+  workspaceRefreshPromise = (async () => {
+    if (!state?.sessionId || state.workspaceStatus !== "ready") {
+      state = { ...(state ?? emptyHttpState()), workspaceStatus: "loading", workspaceError: null };
     }
-  } catch {
-    // Protected workspace data can be unavailable independently of profile/session data.
+    emit();
+    try {
+      const me = await hydrateHttpUser();
+      if (!me) {
+        state = emptyHttpState(null, "ready");
+        emit();
+        return state;
+      }
+      const next = emptyHttpState(me, "ready");
+      if (me.role === "OWNER") {
+        const shops = await request("/owner/shops");
+        next.shops = Array.isArray(shops)
+          ? shops.filter((shop) => shop?.id != null).map((shop) => normalizeShop(shop))
+          : [];
+        next.users[0].shopIds = next.shops.map((shop) => shop.id);
+        next.capabilities.shops = "available";
+        const hours = await Promise.all(
+          next.shops.map(async (shop) => {
+            try {
+              const days = await request(`/owner/shops/${shop.numericId}/business-hours`);
+              return [shop.numericId, Array.isArray(days) ? days : null];
+            } catch (error) {
+              if (error.status === 401) throw error;
+              return [shop.numericId, null];
+            }
+          }),
+        );
+        const hoursByShop = new Map(hours);
+        next.shops = next.shops.map((shop) => {
+          const days = hoursByShop.get(shop.numericId);
+          return !Array.isArray(days)
+            ? shop
+            : { ...shop, businessHours: days, hours: mapBusinessHours(days) };
+        });
+        next.capabilities.businessHours = hours.every(([, days]) => days !== null)
+          ? "available"
+          : "partial";
+      } else if (me.role === "ADMIN") {
+        const page = await request("/admin/shops?page=0&size=50");
+        Object.assign(next, normalizeShopPage(page));
+        next.capabilities.shops = "available";
+      }
+      state = next;
+      emit();
+      return state;
+    } catch (error) {
+      if (error.status === 401 && !accessToken) {
+        state = emptyHttpState(null, "ready");
+        emit();
+        return state;
+      }
+      state = {
+        ...(state ?? emptyHttpState()),
+        workspaceStatus: "unavailable",
+        workspaceError: error,
+      };
+      emit();
+      throw error;
+    }
+  })();
+  try {
+    return await workspaceRefreshPromise;
+  } finally {
+    workspaceRefreshPromise = null;
   }
-  state = next;
+}
+
+export async function loadAdminShopPage(page) {
+  if (dataMode !== "http" || state?.users?.[0]?.role !== "ADMIN") {
+    throw new DomainError("NOT_AVAILABLE", "Administrator salon data is not available.");
+  }
+  const previousState = state;
+  const result = await request(`/admin/shops?page=${page}&size=50`);
+  if (state !== previousState) return state;
+  const normalized = normalizeShopPage(result);
+  state = {
+    ...state,
+    ...normalized,
+  };
   emit();
   return state;
 }
@@ -315,7 +671,8 @@ export async function refreshHttpWorkspace() {
 export async function logoutAll() {
   await request("/auth/logout-all", { method: "POST", body: "{}" });
   accessToken = null;
-  state = null;
+  clearCsrf();
+  state = emptyHttpState(null, "ready");
   emit();
 }
 
@@ -324,7 +681,7 @@ export function hydrateStore() {
   hydrated = true;
 
   if (dataMode === "http") {
-    void refreshHttpWorkspace();
+    void refreshHttpWorkspace().catch(() => undefined);
     return;
   }
 
@@ -353,13 +710,19 @@ export function hydrateStore() {
 async function dispatchHttpCommand(command) {
   switch (command.kind) {
     case "login": {
+      if (workspaceRefreshPromise) await workspaceRefreshPromise;
+      if (coordinatedPromise) await coordinatedPromise.catch(() => {});
+      clearCsrf();
       const token = await request("/auth/login", {
         method: "POST",
         skipAuth: true,
         retry: false,
         body: JSON.stringify({ identifier: command.email, password: command.password }),
       });
+      if (!token?.accessToken)
+        throw new DomainError("INVALID_RESPONSE", "Sign-in could not be confirmed.");
       accessToken = token.accessToken;
+      clearCsrf();
       return refreshHttpWorkspace();
     }
     case "register":
@@ -405,9 +768,12 @@ async function dispatchHttpCommand(command) {
         body: JSON.stringify({ token: command.token, newPassword: command.password }),
       });
     case "logout":
+      if (workspaceRefreshPromise) await workspaceRefreshPromise.catch(() => {});
+      if (coordinatedPromise) await coordinatedPromise.catch(() => {});
       await request("/auth/logout", { method: "POST", body: "{}" });
       accessToken = null;
-      state = null;
+      clearCsrf();
+      state = emptyHttpState(null, "ready");
       emit();
       return null;
     case "profile":
@@ -415,7 +781,8 @@ async function dispatchHttpCommand(command) {
         method: "PATCH",
         body: JSON.stringify({
           fullName: command.name,
-          reminderChannel: command.reminderChannel || "EMAIL",
+          reminderChannel:
+            command.reminderChannel || (command.preferences === false ? "NONE" : "EMAIL"),
           reminderLeadMinutes: command.reminderLeadMinutes || 30,
         }),
       });
@@ -426,7 +793,8 @@ async function dispatchHttpCommand(command) {
         body: JSON.stringify({ currentPassword: command.current, newPassword: command.password }),
       });
       accessToken = null;
-      state = null;
+      clearCsrf();
+      state = emptyHttpState(null, "ready");
       emit();
       return null;
     case "sendMobileOtp":
@@ -445,7 +813,14 @@ async function dispatchHttpCommand(command) {
       return refreshHttpWorkspace();
     case "saveShop": {
       const shop = command.shop;
-      if (!shop.numericId) {
+      const businessHours = command.persistHours === false ? null : mapHoursToRequest(shop.hours);
+      if (command.submit && !shop.hours?.some((day) => day.open))
+        throw new DomainError("VALIDATION_ERROR", "Set at least one open day.");
+      const isNew = !shop.numericId;
+      let shopId = shop.numericId;
+      if (isNew) {
+        await ensureCsrf();
+        command.onCreateStarted?.();
         const created = await request("/owner/shops", {
           method: "POST",
           body: JSON.stringify({
@@ -453,77 +828,70 @@ async function dispatchHttpCommand(command) {
             description: shop.description || null,
             shopType: shop.type,
             contactEmail: shop.contactEmail || null,
-            contactMobile: shop.contactMobile || null,
+            contactMobile: shop.phone ?? shop.contactMobile ?? null,
             websiteUrl: shop.websiteUrl || null,
             businessRegNumber: shop.businessRegNumber || null,
           }),
         });
-        if (shop.address) {
-          await request(`/owner/shops/${created.id}/address`, {
-            method: "PUT",
-            body: JSON.stringify({
-              addressLine1: shop.address,
-              addressLine2: null,
-              landmark: null,
-              locality: shop.area,
-              city: "Jabalpur",
-              district: null,
-              state: "Madhya Pradesh",
-              postalCode: shop.postalCode || "482001",
-              countryCode: "IN",
-              latitude: shop.latitude ?? null,
-              longitude: shop.longitude ?? null,
-              timezone: "Asia/Kolkata",
-            }),
-          });
-        }
-        if (shop.approval === "PENDING") {
-          await request(`/owner/shops/${created.id}/submit`, {
-            method: "POST",
-            body: "{}",
-          });
-        }
-        return refreshHttpWorkspace();
-      }
-      await request(`/owner/shops/${shop.numericId}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: shop.name,
-          description: shop.description,
-          shopType: shop.type,
-          contactEmail: shop.contactEmail,
-          contactMobile: shop.contactMobile,
-          websiteUrl: shop.websiteUrl,
-          businessRegNumber: shop.businessRegNumber,
-          version: shop.statusVersion,
-        }),
-      });
-      if (shop.address) {
-        await request(`/owner/shops/${shop.numericId}/address`, {
-          method: "PUT",
+        if (!created?.id)
+          throw new DomainError("INVALID_RESPONSE", "Draft ID missing. Reload your salons.");
+        shopId = created.id;
+        command.onCreated?.(normalizeShop(created));
+      } else {
+        await request(`/owner/shops/${shopId}`, {
+          method: "PATCH",
           body: JSON.stringify({
-            addressLine1: shop.address,
-            addressLine2: null,
-            landmark: null,
-            locality: shop.area,
-            city: "Jabalpur",
-            district: null,
-            state: "Madhya Pradesh",
-            postalCode: shop.postalCode || "482001",
-            countryCode: "IN",
-            latitude: shop.latitude ?? null,
-            longitude: shop.longitude ?? null,
-            timezone: "Asia/Kolkata",
+            name: shop.name,
+            description: shop.description,
+            shopType: shop.type,
+            contactEmail: shop.contactEmail,
+            contactMobile: shop.phone ?? shop.contactMobile,
+            websiteUrl: shop.websiteUrl,
+            businessRegNumber: shop.businessRegNumber,
+            version: shop.statusVersion,
           }),
         });
       }
-      if (shop.approval === "PENDING") {
-        await request(`/owner/shops/${shop.numericId}/submit`, {
+      if (shop.address) {
+        const address = shop.addressDetails ?? {};
+        await request(`/owner/shops/${shopId}/address`, {
+          method: "PUT",
+          body: JSON.stringify({
+            addressLine1: shop.address || address.addressLine1,
+            addressLine2: address.addressLine2 ?? null,
+            landmark: address.landmark ?? null,
+            locality: shop.area || address.locality,
+            city: address.city || "Jabalpur",
+            district: address.district ?? null,
+            state: address.state || "Madhya Pradesh",
+            postalCode: shop.pincode || shop.postalCode || address.postalCode || "",
+            countryCode: address.countryCode || "IN",
+            latitude: shop.latitude ?? address.latitude ?? null,
+            longitude: shop.longitude ?? address.longitude ?? null,
+            timezone: address.timezone || "Asia/Kolkata",
+          }),
+        });
+      }
+      if (businessHours) {
+        await request(`/owner/shops/${shopId}/business-hours`, {
+          method: "PUT",
+          body: JSON.stringify(businessHours),
+        });
+      }
+      if (command.persistPolicy && shop.policy) {
+        await request(`/owner/shops/${shopId}/policies`, {
+          method: "PUT",
+          body: JSON.stringify(shop.policy),
+        });
+      }
+      if (command.submit) {
+        await request(`/owner/shops/${shopId}/submit`, {
           method: "POST",
           body: "{}",
         });
       }
-      return refreshHttpWorkspace();
+      await refreshHttpWorkspace();
+      return { shopId, created: isNew };
     }
     case "shopDecision": {
       const numericShopId =
@@ -574,9 +942,35 @@ async function dispatchHttpCommand(command) {
   }
 }
 
+let creatingShop = false;
+let sessionChange = null;
+async function runHttpCommand(command) {
+  if (command.kind === "saveShop" && !command.shop.numericId) {
+    if (creatingShop) throw new DomainError("SAVE_PENDING", "A draft is already being created.");
+    creatingShop = true;
+    try {
+      return await dispatchHttpCommand(command);
+    } finally {
+      creatingShop = false;
+    }
+  }
+  if (command.kind === "login" || command.kind === "logout") {
+    if (sessionChange)
+      throw new DomainError("AUTH_PENDING", "A session change is already in progress.");
+    sessionChange = dispatchHttpCommand(command);
+    try {
+      return await sessionChange;
+    } finally {
+      sessionChange = null;
+    }
+  }
+  return dispatchHttpCommand(command);
+}
+
 export const api = {
-  async list(filters = {}) {
+  async list(filters = {}, signal) {
     if (dataMode === "http") {
+      await ready();
       const params = new URLSearchParams();
       if (filters.q) params.set("q", filters.q);
       if (filters.area) params.set("locality", filters.area);
@@ -586,16 +980,20 @@ export const api = {
       if (filters.amenity) params.set("amenity", filters.amenity);
       params.set("page", String(filters.page ?? 0));
       params.set("size", "20");
-      const page = await request(`/shops?${params.toString()}`);
-      return { ...page, items: page.items.map(mapShop) };
+      const page = await request(`/shops?${params.toString()}`, { skipAuth: true, signal });
+      return {
+        ...page,
+        items: (Array.isArray(page?.items) ? page.items : []).filter(isPublicShop).map(mapShop),
+      };
     }
     hydrateStore();
     return listShops(state, filters);
   },
-  async shop(slug) {
+  async shop(slug, signal) {
     if (dataMode === "http") {
-      const shop = await request(`/shops/${encodeURIComponent(slug)}`);
-      return mapShop(shop);
+      await ready();
+      const shop = await request(`/shops/${encodeURIComponent(slug)}`, { skipAuth: true, signal });
+      return isPublicShop(shop) ? mapShop(shop) : null;
     }
     hydrateStore();
     return state?.shops.find((x) => x.id === Number(slug)) ?? null;
@@ -607,7 +1005,7 @@ export const api = {
     throw notSupported();
   },
   async command(command) {
-    if (dataMode === "http") return dispatchHttpCommand(command);
+    if (dataMode === "http") return runHttpCommand(command);
     hydrateStore();
     state = command.kind === "reset" ? seed() : execute(state, command);
     localStorage.setItem(KEY, JSON.stringify(state));

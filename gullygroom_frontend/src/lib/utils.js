@@ -27,7 +27,9 @@ function readFavorites() {
   try {
     const raw = localStorage.getItem(FAV_KEY) ?? localStorage.getItem(LEGACY_FAV_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    const list = Array.isArray(parsed) ? parsed.filter((x) => Number.isFinite(Number(x))) : [];
+    const list = Array.isArray(parsed)
+      ? parsed.filter((x) => Number.isFinite(x) || (typeof x === "string" && x.trim().length > 0))
+      : [];
     if (raw && !localStorage.getItem(FAV_KEY)) {
       localStorage.setItem(FAV_KEY, JSON.stringify(list));
       localStorage.removeItem(LEGACY_FAV_KEY);

@@ -565,7 +565,6 @@ export function Account({ view }) {
 
   const [tab, setTab] = useState("Upcoming");
   const [name, setName] = useState("");
-  const [phone] = useState("");
   const [prefs, setPrefs] = useState(null);
   const [saved, setSaved] = useState(false);
   const [current, setCurrent] = useState("");
@@ -589,6 +588,55 @@ export function Account({ view }) {
     notifications: "Your notifications",
     support: "How can we help?",
   };
+
+  if (dataMode === "http" && ["bookings", "notifications", "support"].includes(view)) {
+    const unavailable = {
+      bookings:
+        "Appointment booking and customer booking history are not available in the connected backend API yet.",
+      notifications:
+        "Customer notification history is not available in the connected backend API yet.",
+      support:
+        "Support tickets and account deletion requests are not available in the connected backend API yet.",
+    };
+    return (
+      <Workspace>
+        <div className="workspace-header">
+          <div>
+            <div className="eyebrow">Customer workspace</div>
+            <h1>{titles[view]}</h1>
+          </div>
+        </div>
+        <p className="notice-box">{unavailable[view]}</p>
+        {view === "bookings" && (
+          <p>
+            <Link className="text-primary font-semibold" to="/shops">
+              Explore salons
+            </Link>
+          </p>
+        )}
+      </Workspace>
+    );
+  }
+
+  if (dataMode === "http" && view === "favorites") {
+    return (
+      <Workspace>
+        <div className="workspace-header">
+          <div>
+            <div className="eyebrow">Customer workspace</div>
+            <h1>{titles[view]}</h1>
+          </div>
+        </div>
+        <p className="notice-box">
+          Favorites are stored in this browser only. The backend does not provide a synchronized
+          favorites list yet; use the Saved salons filter while exploring.
+        </p>
+        <Button asChild>
+          <Link to="/shops?saved=true">View saved salons</Link>
+        </Button>
+      </Workspace>
+    );
+  }
 
   const allBookings = visibleBookings(s);
   const tabCounts = {
@@ -890,8 +938,10 @@ export function Account({ view }) {
                   await cmd.mutateAsync({
                     kind: "profile",
                     name: name || u.name,
-                    phone: phone || u.phone,
                     preferences: prefs ?? u.preferences,
+                    phone: mobile || u.phone,
+                    reminderChannel: prefs === null ? u.reminderChannel : undefined,
+                    reminderLeadMinutes: u.reminderLeadMinutes,
                   });
                   setSaved(true);
                 } catch {
@@ -911,7 +961,7 @@ export function Account({ view }) {
                 <input className="form-input" disabled value={u.email} />
               </Field>
               <Field
-                label="Optional phone"
+                label="Mobile number for optional verification"
                 hint={
                   dataMode === "http"
                     ? u.mobileVerified
@@ -925,7 +975,7 @@ export function Account({ view }) {
                   type="tel"
                   inputMode="tel"
                   placeholder="+91 98765 43210"
-                  value={mobile || phone || u.phone}
+                  value={mobile || u.phone || ""}
                   onChange={(e) => setMobile(e.target.value)}
                 />
               </Field>
@@ -1015,20 +1065,26 @@ export function Account({ view }) {
                   Your profile has been saved.
                 </p>
               )}
-              <Confirm
-                title="Request account deletion?"
-                description="A deletion request will be recorded as a support ticket. Your account is not deleted immediately."
-                onConfirm={(reason) =>
-                  cmd.mutateAsync({
-                    kind: "ticket",
-                    category: "Account",
-                    subject: "Account deletion request",
-                    description: reason,
-                  })
-                }
-              >
-                Request account deletion
-              </Confirm>
+              {dataMode === "mock" ? (
+                <Confirm
+                  title="Request account deletion?"
+                  description="A deletion request will be recorded as a support ticket. Your account is not deleted immediately."
+                  onConfirm={(reason) =>
+                    cmd.mutateAsync({
+                      kind: "ticket",
+                      category: "Account",
+                      subject: "Account deletion request",
+                      description: reason,
+                    })
+                  }
+                >
+                  Request account deletion
+                </Confirm>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Account deletion requests are not available in the connected backend API.
+                </p>
+              )}
             </form>
             <form
               className="form-grid self-start"

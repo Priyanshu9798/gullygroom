@@ -9,7 +9,7 @@ import { Photo, Empty, ErrorState, StatusBadge } from "@/components/shared/ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
 import { currentUser, availability, dayHours, describeDay } from "@/mocks/engine";
-import { nextDate, money, formatDate, formatTime } from "@/config/brand";
+import { dataMode, nextDate, money, formatDate, formatTime } from "@/config/brand";
 
 function buildStepUrl(shopId, step, opts = {}) {
   const params = new URLSearchParams();
@@ -51,7 +51,7 @@ export function Wizard({ step }) {
   const remoteShop = useQuery({
     queryKey: ["shop", shopId],
     queryFn: () => api.shop(shopId),
-    enabled: !state && Number.isFinite(shopId),
+    enabled: dataMode === "mock" && !state && Number.isFinite(shopId),
     staleTime: 60000,
   });
 
@@ -68,7 +68,7 @@ export function Wizard({ step }) {
   const slots = useQuery({
     queryKey: ["availability", shopId, selected, date, staff],
     queryFn: () => api.slots(shopId, selected, date, staff),
-    enabled: step === "slot" && !!services.length,
+    enabled: dataMode === "mock" && step === "slot" && !!services.length,
     staleTime: 0,
   });
 
@@ -76,6 +76,22 @@ export function Wizard({ step }) {
     return (
       <div className="booking-layout">
         <div className="skeleton-card" />
+      </div>
+    );
+  }
+
+  if (dataMode === "http") {
+    return (
+      <div className="booking-layout">
+        <Empty
+          title="Online booking is not available yet"
+          description="The connected backend does not provide appointment, service, or availability APIs."
+          action={
+            <Button asChild>
+              <Link to={`/shops/${params.shopId}`}>Return to salon details</Link>
+            </Button>
+          }
+        />
       </div>
     );
   }
