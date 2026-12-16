@@ -1,1 +1,3 @@
 gullygroom_backend/mvnw text eol=lf
+gullygroom_frontend/**/*.js text eol=lf
+gullygroom_frontend/**/*.jsx text eol=lf
