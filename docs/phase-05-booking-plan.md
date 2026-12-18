@@ -6,7 +6,7 @@ Visits currently duplicates allocation in the form, accepts one service, trusts 
 
 - [x] 1 Audit endpoints, data, tests and architecture.
 - [x] 2 Snapshot service items, enforce lifecycle, history and restart-safe expiry. Verify Flyway with PostgreSQL.
-- [ ] 3 Reuse operational eligibility, rank eligible pairs and generate bounded slots. Test boundaries.
+- [x] 3 Reuse operational eligibility, rank eligible pairs and generate bounded slots. Test boundaries.
 - [ ] 4 Requote locked holds, bind retries and display fee breakdown and slots. Build React.
 - [ ] 5 Restrict approval and attendance by owner and assignment. Verify transition rules.
 - [ ] 6 Separate test gateway, verify raw signatures and reconcile captured attempts. Test with mocks.

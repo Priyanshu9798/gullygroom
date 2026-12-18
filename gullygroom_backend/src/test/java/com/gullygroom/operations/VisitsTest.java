@@ -27,4 +27,9 @@ class VisitsTest {
                 assertFalse(Visits.captured(other,"order_1",500),k);
             });
     }
+@Test void adjacentSlotsRespectCleanup(){
+ var now=java.time.Instant.EPOCH;
+ assertFalse(Allocation.overlaps(now,now.plusSeconds(60),now.plusSeconds(60),now.plusSeconds(120)));
+ assertTrue(Allocation.overlaps(now,now.plusSeconds(61),now.plusSeconds(60),now.plusSeconds(120)));
+ }
 }
