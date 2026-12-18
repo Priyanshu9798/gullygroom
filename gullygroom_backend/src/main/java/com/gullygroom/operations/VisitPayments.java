@@ -68,7 +68,7 @@ class VisitPayments {
  boolean valid=Visits.captured(p,order,amount);
  String status=valid?"CAPTURED":"failed".equals(p.get("status"))?"FAILED":"REVIEW";
  check(!a.exists("select 1 from visit_attempts where payment=? and visit<>?",payment,id));
- a.db.update("insert into visit_attempts(payment,visit,status,amount) values(?,?,?,?) on conflict(payment) do update set status=excluded.status,updated=now() where visit_attempts.status<>'CAPTURED' and visit_attempts.visit=excluded.visit",payment,id,status,p.get("amount") instanceof Number n?n.intValue():null);
+ a.db.update("insert into visit_attempts(payment,visit,status,amount) values(?,?,?,?) on conflict(payment) do update set status=excluded.status,updated=now() where visit_attempts.status<>'CAPTURED' and visit_attempts.status<>excluded.status and visit_attempts.visit=excluded.visit",payment,id,status,p.get("amount") instanceof Number n?n.intValue():null);
  if(!valid)return false;
  if(payment.equals(v.get("payment")))return true;
  int confirmed=a.db.update("update gg_visits set state='CONFIRMED',payment=?,actor=null,reason='Payment verified' where id=? and state='PAY' and payment is null and deadline>clock_timestamp()",payment,id);

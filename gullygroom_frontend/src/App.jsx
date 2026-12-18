@@ -152,7 +152,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Appointment confirmed">
-                <Confirmation />
+                {dataMode === "http" ? <Visits /> : <Confirmation />}
               </TitledRoute>
             </RequireRole>
           }
@@ -227,7 +227,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Appointment details">
-                <Appointment />
+                {dataMode === "http" ? <Visits /> : <Appointment />}
               </TitledRoute>
             </RequireRole>
           }
@@ -279,7 +279,10 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Owner overview">
-                <Owner view="dashboard" />
+                <>
+                  <Owner view="dashboard" />
+                  {dataMode === "http" && <Visits owner />}
+                </>
               </TitledRoute>
             </RequireRole>
           }
@@ -389,7 +392,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Booking details">
-                <Appointment />
+                {dataMode === "http" ? <Visits owner /> : <Appointment />}
               </TitledRoute>
             </RequireRole>
           }
@@ -457,7 +460,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="STAFF">
               <TitledRoute title="Appointment details">
-                <Appointment />
+                {dataMode === "http" ? <Visits staff /> : <Appointment />}
               </TitledRoute>
             </RequireRole>
           }

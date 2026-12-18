@@ -35,8 +35,17 @@ async function checkout() {
 }
 
 export default function Visits({ book = false, owner = false, staff = false }) {
-  const { shopId } = useParams();
+  const { shopId, bookingId } = useParams();
   const go = useNavigate();
+  const [query, setQuery] = useState("");
+  const [day, setDay] = useState("");
+  const [status, setStatus] = useState("");
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (book) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [book]);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,6 +104,23 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   }
   const groupKey = JSON.stringify([guests, parallel, review?.id, notes]);
   const groupQuote = preview?.key === groupKey ? preview : null;
+  const dateKey = (value) =>
+    new Date(value).toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
+  const rows = data?.rows?.filter(
+    (v) =>
+      (!bookingId || v.id === bookingId) &&
+      (!day || dateKey(v.starts) === day) &&
+      (!status ||
+        (status === "Past"
+          ? Date.parse(v.finishes) < now
+          : status === "Upcoming"
+            ? Date.parse(v.finishes) >= now
+            : v.state === status)) &&
+      [v.id, v.guest, v.salon, v.barber, v.treatment, "chair " + v.seat]
+        .join(" ")
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+  );
   const option = book && data?.[choice];
   async function check() {
     const { staff, shop, service } = option;
@@ -404,6 +430,33 @@ export default function Visits({ book = false, owner = false, staff = false }) {
         data?.shops?.map((s) => (
           <section className={card} key={s.id}>
             <strong>{s.name}</strong>
+            <details>
+              <summary>Booking rules</summary>
+              <form
+                className="grid"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const values = Object.fromEntries(
+                    [...new FormData(e.currentTarget)].map(([k, v]) => [k, Number(v)]),
+                  );
+                  run(() => post("/rules/" + s.id, values));
+                }}
+              >
+                {Object.entries({
+                  step: "slot_minutes",
+                  notice: "notice_minutes",
+                  days: "advance_days",
+                  grace: "grace_minutes",
+                }).map(([name, k]) => (
+                  <label key={k}>
+                    {k.replaceAll("_", " ")}{" "}
+                    <input required name={name} type="number" defaultValue={s[k]} />
+                  </label>
+                ))}
+                <small>Slot minutes 5, 10, 15, 20, 30 or 60. Grace 10–15 minutes.</small>
+                <button disabled={busy}>Save rules</button>
+              </form>
+            </details>
             <WalkIn shop={s.id} refresh={() => reload((n) => n + 1)} />
             <label>
               <input
@@ -416,9 +469,48 @@ export default function Visits({ book = false, owner = false, staff = false }) {
             </label>
           </section>
         ))}
-      {!book && data?.rows?.length === 0 && <p>No appointments yet.</p>}
+      {!book && (
+        <section className={card}>
+          <input
+            placeholder="Search service, chair, barber or reference"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <input
+            aria-label="Calendar date"
+            type="date"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+          />
+          <button onClick={() => setDay(dateKey(now))}>Today</button>
+          <select
+            aria-label="Filter appointments"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">All appointments</option>
+            {[
+              "Past",
+              "Upcoming",
+              "CONFIRMED",
+              "REQUESTED",
+              "PAY",
+              "CHECKED_IN",
+              "IN_PROGRESS",
+              "CANCELLED",
+              "NO_SHOW",
+              "DONE",
+              "EXPIRED",
+              "DECLINED",
+            ].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </section>
+      )}
+      {!book && rows?.length === 0 && <p>No appointments yet.</p>}
       {!book &&
-        data?.rows?.map((v) => {
+        rows?.map((v) => {
           const action = (key, title, fn = () => post("/" + v.id + "/" + key)) => (
             <button disabled={busy} className={button} onClick={() => run(fn)}>
               {title}
@@ -441,14 +533,19 @@ export default function Visits({ book = false, owner = false, staff = false }) {
               </p>
               {v.guest && (
                 <p>
-                  {v.guest} · Group {v.group_id?.slice(0, 8)}
+                  {v.guest} {v.group_id && " · Group " + v.group_id.slice(0, 8)}
                 </p>
               )}
               {v.notes && <p>{v.notes}</p>}
               {v.state === "CONFIRMED" && (
                 <p>Due at salon ₹{(v.price - (v.additional ? 0 : v.token / 100)).toFixed(2)}</p>
               )}
-              {pending && <p>Deadline {when(v.deadline)}</p>}
+              {pending && (
+                <p>
+                  Deadline {when(v.deadline)} ·{" "}
+                  {Math.max(0, Math.ceil((Date.parse(v.deadline) - now) / 1000))} seconds left
+                </p>
+              )}
               {v.paid && (
                 <p>
                   ₹{v.token / 100} test payment captured{" "}
@@ -493,6 +590,18 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 {(owner || staff) &&
                   v.state === "IN_PROGRESS" &&
                   action("finish", "Complete service")}
+                {v.timeline && (
+                  <details>
+                    <summary>Appointment timeline</summary>
+                    <p>{v.timeline}</p>
+                  </details>
+                )}
+                <p>
+                  {v.source} {v.method} · {v.payment_status || (v.paid ? "Captured" : "")}
+                </p>
+                {!owner && !staff && (
+                  <Link to={"/booking/" + v.slug + "/services"}>Book again</Link>
+                )}
                 {v.refund && <p>Refund · {v.refund}</p>}
                 {!staff &&
                   !v.group_id &&

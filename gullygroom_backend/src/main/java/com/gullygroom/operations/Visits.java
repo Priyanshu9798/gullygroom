@@ -167,16 +167,17 @@ class Visits {
         long id=owner||staff?a.actor():customer();
         String scope=staff?"t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')":owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"coalesce(v.customer,(select g.customer from gg_visits g where g.id=v.group_id))=?";
         var rows=a.db.queryForList("""
-            select v.id,v.source,v.method,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
+            select v.id,(select string_agg(to_char(n.created at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' '||n.event,' → ' order by n.id) from visit_notifications n where n.visit=v.id) timeline,
+ (select status from visit_attempts where visit=v.id order by updated desc limit 1) payment_status,v.source,v.method,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
             v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
             case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
             from gg_visits v join shops s on s.id=v.shop join shop_staff t on t.id=v.staff
             join shop_services x on x.id=v.service join shop_chairs c on c.id=v.chair where
-            """+scope+" order by v.starts desc limit 100",id);
+            """+scope+" order by case when v.finishes>=now() then 0 else 1 end,abs(extract(epoch from v.starts-now())) limit 300",id);
         for(var row:rows) for(String k:List.of("starts","finishes","deadline"))
             row.put(k,((Timestamp)row.get(k)).toInstant().toString());
         return Map.of("rows",rows,"shops",owner?a.db.queryForList(
-            "select id,name,instant_booking instant from shops where owner_user_id=?",id):List.of());
+            "select id,name,slot_minutes,notice_minutes,advance_days,grace_minutes,instant_booking instant from shops where owner_user_id=?",id):List.of());
     }
 
     @ResponseStatus(HttpStatus.NO_CONTENT)

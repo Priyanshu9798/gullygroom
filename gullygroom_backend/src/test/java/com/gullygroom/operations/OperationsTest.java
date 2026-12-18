@@ -700,4 +700,11 @@ class OperationsTest {
  visits.action(w.id(),"delay",new Visits.Decision("delay",bookingTime().plusSeconds(3600)));
  assertThat(db.queryForObject("select count(*) from gg_visits where shop=?",Integer.class,shop)).isOne();
  }
+
+ @Test void notificationTimeline(){
+ prepare();login(user(slug+"buyer@example.invalid","CUSTOMER"));var h=request(false);visits.hold(h);
+ assertThat(visits.list(false,false).toString()).contains("REQUESTED","timeline");
+ login(owner);visits.action(h.id(),"decline",new Visits.Decision("closed",null));
+ assertThat(db.queryForList("select event from visit_notifications where visit=? order by id",String.class,h.id())).containsExactly("REQUESTED","DECLINED");
+ }
 }
