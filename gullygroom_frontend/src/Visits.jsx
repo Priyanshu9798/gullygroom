@@ -42,6 +42,9 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   const [revision, reload] = useState(0);
   const [choice, select] = useState(0);
   const [notes, setNotes] = useState("");
+  const [guests, setGuests] = useState([]);
+  const [parallel, setParallel] = useState(false);
+  const [preview, setPreview] = useState(null);
   const [move, setMove] = useState(null);
   const [date, setDate] = useState("");
   const [mode, setMode] = useState("AUTO");
@@ -89,6 +92,8 @@ export default function Visits({ book = false, owner = false, staff = false }) {
       reload((n) => n + 1);
     }
   }
+  const groupKey = JSON.stringify([guests, parallel, review?.id, notes]);
+  const groupQuote = preview?.key === groupKey ? preview : null;
   const option = book && data?.[choice];
   async function check() {
     const { staff, shop, service } = option;
@@ -264,6 +269,81 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 {review.additional ? "additional" : "credited"}) · ₹{review.atSalon.toFixed(2)} at
                 salon
               </p>
+              <fieldset disabled={busy} className="grid gap-2">
+                <legend>Friends and family</legend>
+                {guests.map((g, index) => (
+                  <div key={index}>
+                    <input
+                      aria-label="Guest name"
+                      placeholder="Guest name"
+                      maxLength={80}
+                      value={g.name}
+                      onChange={(e) =>
+                        setGuests(
+                          guests.map((x, i) => (i === index ? { ...x, name: e.target.value } : x)),
+                        )
+                      }
+                    />
+                    {data
+                      .filter((x) => !x.staff)
+                      .map((x) => (
+                        <label className="block" key={x.service}>
+                          <input
+                            type="checkbox"
+                            checked={g.services.includes(x.service)}
+                            onChange={(e) =>
+                              setGuests(
+                                guests.map((y, i) =>
+                                  i === index
+                                    ? {
+                                        ...y,
+                                        services: e.target.checked
+                                          ? [...g.services, x.service]
+                                          : g.services.filter((id) => id !== x.service),
+                                      }
+                                    : y,
+                                ),
+                              )
+                            }
+                          />
+                          {x.treatment}
+                        </label>
+                      ))}
+                    <button onClick={() => setGuests(guests.filter((_, i) => i !== index))}>
+                      Remove guest
+                    </button>
+                  </div>
+                ))}
+                {guests.length < 5 && (
+                  <button
+                    onClick={() =>
+                      setGuests([...guests, { name: "", services: review.pick.services }])
+                    }
+                  >
+                    + Add guest
+                  </button>
+                )}
+                {guests.length > 0 && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={parallel}
+                      onChange={(e) => setParallel(e.target.checked)}
+                    />{" "}
+                    Start together instead of one after another
+                  </label>
+                )}
+                {groupQuote && (
+                  <>
+                    <strong>Group services ₹{groupQuote.total} · one booking fee</strong>
+                    {groupQuote.guests.map((q, i) => (
+                      <p key={i}>
+                        {guests[i].name} · {q.barber} · {when(q.pick.start)} · ₹{q.price}
+                      </p>
+                    ))}
+                  </>
+                )}
+              </fieldset>
               <label>
                 Instructions (optional)
                 <textarea
@@ -283,7 +363,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 onClick={() =>
                   run(async () => {
                     const { id, pick, price, release, instant } = review;
-                    await post("", {
+                    const primary = {
                       id,
                       pick,
                       price,
@@ -292,12 +372,28 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                       token: review.token,
                       additional: review.additional,
                       notes,
-                    });
+                    };
+                    if (guests.length) {
+                      const result = await post("/group", {
+                        primary,
+                        guests,
+                        parallel,
+                        signature: groupQuote?.signature,
+                      });
+                      if (!groupQuote) {
+                        setPreview({ ...result, key: groupKey });
+                        return;
+                      }
+                    } else await post("", primary);
                     go("/account/bookings");
                   })
                 }
               >
-                {review.instant ? "Hold & continue" : "Request appointment"}
+                {guests.length && !groupQuote
+                  ? "Review group"
+                  : review.instant
+                    ? "Hold & continue"
+                    : "Request appointment"}
               </button>
             </>
           )}
@@ -341,6 +437,11 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 <br />
                 Ref {v.id.slice(0, 8)}
               </p>
+              {v.guest && (
+                <p>
+                  {v.guest} · Group {v.group_id.slice(0, 8)}
+                </p>
+              )}
               {v.notes && <p>{v.notes}</p>}
               {v.state === "CONFIRMED" && (
                 <p>Due at salon ₹{(v.price - (v.additional ? 0 : v.token / 100)).toFixed(2)}</p>
@@ -353,7 +454,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                {owner && v.state === "REQUESTED" && (
+                {owner && !v.group_id && v.state === "REQUESTED" && (
                   <>
                     {action("approve", "Approve")}
                     {action("decline", "Decline", () => {
@@ -364,6 +465,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 )}
                 {!owner &&
                   !staff &&
+                  !v.group_id &&
                   v.state === "PAY" &&
                   action("order", "Pay ₹" + v.token / 100 + " · Test", () => pay(v.id))}
                 {!owner &&
@@ -372,6 +474,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                   !v.paid &&
                   action("sync", "Check payment", () => sync(v.id))}
                 {!staff &&
+                  !v.group_id &&
                   future &&
                   (pending || v.state === "CONFIRMED") &&
                   action("cancel", "Cancel", () => {
@@ -383,55 +486,62 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                       return post("/" + v.id + (owner ? "/stop" : "/cancel"));
                   })}
                 {(owner || staff) && v.state === "CONFIRMED" && action("checkin", "Check in")}
-                {owner && v.state === "CONFIRMED" && !future && action("noshow", "No show")}
+                {owner &&
+                  v.state === "CONFIRMED" &&
+                  !future &&
+                  action("noshow", "No show")}
                 {(owner || staff) && v.state === "CHECKED_IN" && action("start", "Start service")}
                 {(owner || staff) &&
                   v.state === "IN_PROGRESS" &&
                   action("finish", "Complete service")}
                 {v.refund && <p>Refund · {v.refund}</p>}
-                {!staff && future && ["REQUESTED", "CONFIRMED"].includes(v.state) && (
-                  <>
-                    <button className={button} disabled={busy} onClick={() => setMove(v.id)}>
-                      {owner ? "Suggest another time" : "Reschedule"}
-                    </button>
-                    {move === v.id && (
-                      <dialog open className="relative rounded-lg p-3">
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const time = new Date(
-                              e.currentTarget.elements.targetTime.value + ":00+05:30",
-                            ).toISOString();
-                            run(async () => {
-                              await post("/" + v.id + (owner ? "/propose" : "/reschedule"), {
-                                time,
+                {!staff &&
+                  !v.group_id &&
+                  future &&
+                  !v.grouped &&
+                  ["REQUESTED", "CONFIRMED"].includes(v.state) && (
+                    <>
+                      <button className={button} disabled={busy} onClick={() => setMove(v.id)}>
+                        {owner ? "Suggest another time" : "Reschedule"}
+                      </button>
+                      {move === v.id && (
+                        <dialog open className="relative rounded-lg p-3">
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const time = new Date(
+                                e.currentTarget.elements.targetTime.value + ":00+05:30",
+                              ).toISOString();
+                              run(async () => {
+                                await post("/" + v.id + (owner ? "/propose" : "/reschedule"), {
+                                  time,
+                                });
+                                setMove(null);
                               });
-                              setMove(null);
-                            });
-                          }}
-                        >
-                          <label>
-                            New time (IST)
-                            <input required name="targetTime" type="datetime-local" />
-                          </label>
-                          <button disabled={busy} className={button}>
-                            Submit
-                          </button>
-                          <button type="button" onClick={() => setMove(null)}>
-                            Close
-                          </button>
-                        </form>
-                      </dialog>
-                    )}
-                    {v.proposed && <p>Suggested {when(v.proposed)}</p>}
-                    {v.proposed && !owner && (
-                      <>
-                        {action("acceptProposal", "Accept time")}
-                        {action("rejectProposal", "Keep original")}
-                      </>
-                    )}
-                  </>
-                )}
+                            }}
+                          >
+                            <label>
+                              New time (IST)
+                              <input required name="targetTime" type="datetime-local" />
+                            </label>
+                            <button disabled={busy} className={button}>
+                              Submit
+                            </button>
+                            <button type="button" onClick={() => setMove(null)}>
+                              Close
+                            </button>
+                          </form>
+                        </dialog>
+                      )}
+                      {v.proposed && <p>Suggested {when(v.proposed)}</p>}
+                      {v.proposed && !owner && (
+                        <>
+                          {action("acceptProposal", "Accept time")}
+                          {action("rejectProposal", "Keep original")}
+                        </>
+                      )}
+                    </>
+                  )}
                 {v.reason && <p>{v.reason}</p>}
               </div>
             </article>

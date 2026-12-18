@@ -677,4 +677,16 @@ class OperationsTest {
  assertThat(state(h.id())).isEqualTo("EXPIRED");
  assertThat(db.queryForObject("select count(*) from visit_refunds where visit=?",Integer.class,h.id())).isOne();
  }
+
+ @Test void groupRollback(){
+ prepare();login(user(slug+"buyer@example.invalid","CUSTOMER"));
+ var h=request(false);var guests=List.of(new Visits.Guest("Friend",List.of(sid)));
+ assertThatThrownBy(()->visits.group(new Visits.Group(h,guests,true,null))).isInstanceOf(RuntimeException.class);
+ assertThat(db.queryForObject("select count(*) from gg_visits where shop=?",Integer.class,shop)).isZero();
+ var preview=(Map<?,?>)visits.group(new Visits.Group(h,guests,false,null));
+ visits.group(new Visits.Group(h,guests,false,(String)preview.get("signature")));
+ assertThat(db.queryForObject("select count(*) from gg_visits where shop=?",Integer.class,shop)).isEqualTo(2);
+ login(owner);visits.action(h.id(),"decline",new Visits.Decision("Closed",null));
+ assertThat(db.queryForObject("select count(*) from gg_visits where shop=? and state='DECLINED'",Integer.class,shop)).isEqualTo(2);
+ }
 }

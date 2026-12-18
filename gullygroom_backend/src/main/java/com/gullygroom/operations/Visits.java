@@ -41,7 +41,7 @@ class Visits {
     }
 
     private void expire() {
-        a.db.update("update gg_visits set state='EXPIRED' where state in ('REQUESTED','PAY') and deadline<=clock_timestamp()");
+        a.db.update("update gg_visits set state='EXPIRED',actor=null,reason='Deadline elapsed' where group_id is null and state in ('REQUESTED','PAY') and deadline<=clock_timestamp()");
     }
 
     @GetMapping("/menu")
@@ -104,12 +104,49 @@ class Visits {
         return Map.of("id",h.id());
     }
 
+ record Guest(String name,List<Long> services){}
+ record Group(Hold primary,List<Guest> guests,boolean parallel,String signature){}
+ @PostMapping("/group")
+ public Object group(@RequestBody Group g){
+ var h=g.primary;
+ require(h!=null&&g.guests!=null&&!g.guests.isEmpty()&&g.guests.size()<=5);
+ long user=customer();
+ a.one("select id from users where id=? for update",user);
+ String fingerprint=hash(g);
+ if(a.exists("select 1 from gg_visits where customer=? and id=? and fingerprint=?",user,h.id,fingerprint))return Map.of("id",h.id);
+ require(!a.exists("select 1 from gg_visits where id=?",h.id));
+ hold(h);
+ var root=a.one("select * from gg_visits where id=?",h.id);
+ var quotes=new ArrayList<Quote>();
+ BigDecimal total=h.price;
+ Instant cursor=h.release;
+ long shop=h.pick.shop();
+ int step=a.db.queryForObject("select slot_minutes from shops where id=?",Integer.class,shop);
+ for(var guest:g.guests){
+ require(guest!=null&&guest.name!=null&&!guest.name.isBlank()&&guest.name.length()<=80);
+ var local=cursor.atZone(availability.schedule.zone(shop));
+ var start=g.parallel?h.pick.start():local.plusMinutes((step-local.getMinute()%step)%step).toInstant();
+ var q=availability.quote(new Pick(shop,0,0,guest.services,Mode.AUTO,start),0,null,true);
+ UUID id=UUID.randomUUID();
+ a.db.update("insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,actor,group_id,guest,source) values(?,?,?,?,?,?,?,?,?,0,'',?,?,?,?,?,'GROUP')",
+ id,shop,q.pick().staff(),q.pick().chair(),guest.services.getFirst(),Timestamp.from(start),Timestamp.from(q.completion()),Timestamp.from(q.release()),q.price(),root.get("state"),root.get("deadline"),user,h.id,guest.name);
+ snapshot(id,q);quotes.add(q);total=total.add(q.price());cursor=q.release();
+ }
+ String signature=hash(quotes);
+ if(g.signature==null){
+ org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+ return Map.of("total",total,"signature",signature,"guests",quotes);
+ }
+ require(signature.equals(g.signature));
+ a.db.update("update gg_visits set fingerprint=? where id=?",fingerprint,h.id);
+ return Map.of("id",h.id);
+ }
     @GetMapping
     public Object list(@RequestParam(defaultValue="false") boolean owner,@RequestParam(defaultValue="false") boolean staff) {
         long id=owner||staff?a.actor():customer();
-        String scope=staff?"t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')":owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"v.customer=?";
+        String scope=staff?"t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')":owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"coalesce(v.customer,(select g.customer from gg_visits g where g.id=v.group_id))=?";
         var rows=a.db.queryForList("""
-            select v.id,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
+            select v.id,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
             v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
             case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
             from gg_visits v join shops s on s.id=v.shop join shop_staff t on t.id=v.staff
@@ -150,6 +187,8 @@ class Visits {
  boolean fresh=((Timestamp)v.get("deadline")).toInstant().isAfter(now);
  String reason=body==null||body.reason==null?action:body.reason.strip();
  require(reason.length()<=300);
+ if(!attendance&&!action.equals("noshow"))require(v.get("group_id")==null);
+ if(Set.of("reschedule","propose","acceptProposal").contains(action))require(!a.exists("select 1 from gg_visits where group_id=?",id));
  if(action.equals("order")){require(state.equals("PAY")&&fresh);return payments.order(v);}
  if(action.equals("sync"))return payments.sync(v);
  if(action.equals("reschedule")||action.equals("acceptProposal")){
