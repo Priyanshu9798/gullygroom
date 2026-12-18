@@ -120,6 +120,9 @@ app:
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     rules:
+      booking:
+        max-requests: ${RATE_LIMIT_BOOKING_MAX:40}
+        window-seconds: 60
       register:
         max-requests: ${RATE_LIMIT_REGISTER_MAX:5}
         window-seconds: ${RATE_LIMIT_REGISTER_WINDOW:300}

@@ -62,7 +62,7 @@ public class SecurityConfig {
         csrfRepo.setCookiePath("/");
 
         RequestMatcher csrfRequiredMatcher = request -> {
-            if ("POST".equals(request.getMethod()) && "/api/v1/visits/webhook".equals(request.getServletPath())) return false;
+            if ("POST".equals(request.getMethod()) && (request.getContextPath()+"/api/v1/visits/webhook").equals(request.getRequestURI())) return false;
             if (isSafeMethod(request.getMethod())) {
                 return false;
             }

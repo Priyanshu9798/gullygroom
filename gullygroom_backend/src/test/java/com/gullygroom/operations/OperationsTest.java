@@ -166,7 +166,9 @@ class OperationsTest {
         invites.send(shop, other, null, null);
         login(id);
         assertThat(invites.inbox()).isEmpty();
-        assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(
+            ResourceNotFoundException.class
+        );
         assertThat(team.mine()).isEmpty();
     }
 
@@ -174,10 +176,13 @@ class OperationsTest {
     void joiningRevokesOtherSalons() {
         invites.send(shop, address, null, null);
         var first = answer();
-        long other = user(slug+"-new@example.org", "OWNER");
+        long other = user(slug + "-new@example.org", "OWNER");
         long second = db.queryForObject(
             "insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Studio B',?,'GENTS','ACTIVE') returning id",
-            Long.class, other, slug+"b");
+            Long.class,
+            other,
+            slug + "b"
+        );
         login(other);
         invites.send(second, address, null, null);
         var last = answer();
@@ -598,113 +603,446 @@ class OperationsTest {
         mvc.perform(get(url)).andExpect(status().isNotFound());
     }
 
- @Autowired Visits visits;
- @Autowired Allocation allocator;
- Instant bookingTime(){
- return LocalDate.now(ZoneId.of("Asia/Kolkata")).with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY)).atTime(10,0).atZone(ZoneId.of("Asia/Kolkata")).toInstant();
- }
- Visits.Hold request(boolean instant){
- var q=visits.quote(new Allocation.Pick(shop,0,0,List.of(sid),Allocation.Mode.AUTO,bookingTime()));
- return new Visits.Hold(UUID.randomUUID(),q.pick(),q.price(),q.release(),instant,"notes",q.token(),q.additional());
- }
- @Test void bookingHold(){
- prepare();
- login(user(slug+"buyer@example.invalid","CUSTOMER"));
- var h=request(false);
- assertThat(h.token()).isEqualTo(500);
- assertThat(visits.hold(h)).isEqualTo(visits.hold(h));
- assertThat(db.queryForObject("select count(*) from visit_items where visit=?",Integer.class,h.id())).isOne();
- assertThatThrownBy(()->request(false)).isInstanceOf(RuntimeException.class);
- }
+    @Autowired
+    Visits visits;
 
- @Test void manualApproval(){
- prepare();long buyer=user(slug+"buyer@example.invalid","CUSTOMER");login(buyer);
- var h=request(false);visits.hold(h);
- assertThatThrownBy(()->visits.action(h.id(),"approve",null)).isInstanceOf(AccessDeniedException.class);
- login(owner);
- assertThat(visits.action(h.id(),"approve",null)).isEqualTo(Map.of("state","PAY"));
- assertThatThrownBy(()->visits.action(h.id(),"finish",null)).isInstanceOf(RuntimeException.class);
- }
+    @Autowired
+    Allocation allocator;
 
- @MockitoBean RazorpayGateway gateway;
- @Autowired VisitPayments payments;
- String sign(byte[] bytes)throws Exception{
- var mac=javax.crypto.Mac.getInstance("HmacSHA256");
- mac.init(new javax.crypto.spec.SecretKeySpec("fixture".getBytes(),"HmacSHA256"));
- return HexFormat.of().formatHex(mac.doFinal(bytes));
- }
- Visits.Hold ordered(){
- prepare();visits.policy(shop,true);
- login(user(slug+"buyer@example.invalid","CUSTOMER"));
- var h=request(true);visits.hold(h);
- gateway.key="rzp_test_fixture";gateway.secret="fixture";gateway.hook="fixture";
- String order="order_"+shop;
- when(gateway.create(h.id(),500)).thenReturn((Map)Map.of("id",order,"amount",500,"currency","INR"));
- visits.action(h.id(),"order",null);
- return h;
- }
- Map<String,Object> payment(String status,int amount){
- return Map.of("id","pay_"+shop,"order_id","order_"+shop,"amount",amount,"currency","INR","status",status,"amount_refunded",0);
- }
- String state(UUID id){return db.queryForObject("select state from gg_visits where id=?",String.class,id);}
- @Test void signedPayment()throws Exception{
- var h=ordered();String order="order_"+shop,pid="pay_"+shop;
- var cb=new VisitPayments.Callback(order,pid,sign((order+"|"+pid).getBytes()));
- assertThatThrownBy(()->payments.verify(h.id(),new VisitPayments.Callback(order,pid,"bad"))).isInstanceOf(RuntimeException.class);
- doReturn(payment("failed",500),payment("captured",499),payment("captured",500)).when(gateway).fetch(pid);
- payments.verify(h.id(),cb);payments.verify(h.id(),cb);assertThat(state(h.id())).isEqualTo("PAY");
- payments.verify(h.id(),cb);assertThat(state(h.id())).isEqualTo("CONFIRMED");
- var raw=new tools.jackson.databind.ObjectMapper().writeValueAsBytes(Map.of("event","payment.failed","payload",Map.of("payment",Map.of("entity",payment("failed",500)))));
- payments.webhook(raw,sign(raw));
- assertThat(payments.webhook(raw,sign(raw))).isEqualTo(Map.of("duplicate",true));
- assertThat(state(h.id())).isEqualTo("CONFIRMED");
- }
+    Instant bookingTime() {
+        return LocalDate.now(ZoneId.of("Asia/Kolkata"))
+            .with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY))
+            .atTime(10, 0)
+            .atZone(ZoneId.of("Asia/Kolkata"))
+            .toInstant();
+    }
 
- @Test void cancellationAndMove()throws Exception{
- var h=ordered();String pid="pay_"+shop;
- doReturn(payment("captured",500)).when(gateway).fetch(pid);
- payments.verify(h.id(),new VisitPayments.Callback("order_"+shop,pid,sign(("order_"+shop+"|"+pid).getBytes())));
- assertThatThrownBy(()->visits.action(h.id(),"reschedule",new Visits.Decision("break",bookingTime().plusSeconds(10800)))).isInstanceOf(RuntimeException.class);
- visits.action(h.id(),"reschedule",new Visits.Decision("move",bookingTime().plusSeconds(3600)));
- visits.action(h.id(),"cancel",null);
- assertThat(db.queryForObject("select status from visit_refunds where payment=?",String.class,pid)).isEqualTo("QUEUED");
- }
- @Test void lateCapture()throws Exception{
- var h=ordered();
- db.update("update gg_visits set deadline=now()-interval '1 minute' where id=?",h.id());
- doReturn(List.of(payment("captured",500))).when(gateway).payments("order_"+shop);
- visits.action(h.id(),"sync",null);
- assertThat(state(h.id())).isEqualTo("EXPIRED");
- assertThat(db.queryForObject("select count(*) from visit_refunds where visit=?",Integer.class,h.id())).isOne();
- }
+    Visits.Hold request(boolean instant) {
+        var q = visits.quote(
+            new Allocation.Pick(shop, 0, 0, List.of(sid), Allocation.Mode.AUTO, bookingTime())
+        );
+        return new Visits.Hold(
+            UUID.randomUUID(),
+            q.pick(),
+            q.price(),
+            q.release(),
+            instant,
+            "notes",
+            q.token(),
+            q.additional()
+        );
+    }
 
- @Test void groupRollback(){
- prepare();login(user(slug+"buyer@example.invalid","CUSTOMER"));
- var h=request(false);var guests=List.of(new Visits.Guest("Friend",List.of(sid)));
- assertThatThrownBy(()->visits.group(new Visits.Group(h,guests,true,null))).isInstanceOf(RuntimeException.class);
- assertThat(db.queryForObject("select count(*) from gg_visits where shop=?",Integer.class,shop)).isZero();
- var preview=(Map<?,?>)visits.group(new Visits.Group(h,guests,false,null));
- visits.group(new Visits.Group(h,guests,false,(String)preview.get("signature")));
- assertThat(db.queryForObject("select count(*) from gg_visits where shop=?",Integer.class,shop)).isEqualTo(2);
- login(owner);visits.action(h.id(),"decline",new Visits.Decision("Closed",null));
- assertThat(db.queryForObject("select count(*) from gg_visits where shop=? and state='DECLINED'",Integer.class,shop)).isEqualTo(2);
- }
+    @Test
+    void bookingHold() {
+        prepare();
+        login(user(slug + "buyer@example.invalid", "CUSTOMER"));
+        var h = request(false);
+        assertThat(h.token()).isEqualTo(500);
+        assertThat(visits.hold(h)).isEqualTo(visits.hold(h));
+        assertThat(
+            db.queryForObject("select count(*) from visit_items where visit=?", Integer.class, h.id())
+        ).isOne();
+        assertThatThrownBy(() -> request(false)).isInstanceOf(RuntimeException.class);
+    }
 
- @Test void offlineWalk(){
- prepare();
- var pick=new Allocation.Pick(shop,staff,cid,List.of(sid),Allocation.Mode.SPECIFIC,bookingTime());
- var w=new Visits.Walk(UUID.randomUUID(),pick,"Guest",null,"CASH",true);
- visits.walk(w); visits.walk(w);
- assertThat(state(w.id())).isEqualTo("CONFIRMED");
- assertThatThrownBy(()->visits.walk(new Visits.Walk(UUID.randomUUID(),pick,"Second",null,"CASH",false))).isInstanceOf(RuntimeException.class);
- visits.action(w.id(),"delay",new Visits.Decision("delay",bookingTime().plusSeconds(3600)));
- assertThat(db.queryForObject("select count(*) from gg_visits where shop=?",Integer.class,shop)).isOne();
- }
+    @Test
+    void manualApproval() {
+        prepare();
+        long buyer = user(slug + "buyer@example.invalid", "CUSTOMER");
+        login(buyer);
+        var h = request(false);
+        visits.hold(h);
+        assertThatThrownBy(() -> visits.action(h.id(), "approve", null)).isInstanceOf(
+            AccessDeniedException.class
+        );
+        login(owner);
+        assertThat(visits.action(h.id(), "approve", null)).isEqualTo(Map.of("state", "PAY"));
+        assertThatThrownBy(() -> visits.action(h.id(), "finish", null)).isInstanceOf(RuntimeException.class);
+    }
 
- @Test void notificationTimeline(){
- prepare();login(user(slug+"buyer@example.invalid","CUSTOMER"));var h=request(false);visits.hold(h);
- assertThat(visits.list(false,false).toString()).contains("REQUESTED","timeline");
- login(owner);visits.action(h.id(),"decline",new Visits.Decision("closed",null));
- assertThat(db.queryForList("select event from visit_notifications where visit=? order by id",String.class,h.id())).containsExactly("REQUESTED","DECLINED");
- }
+    @MockitoBean
+    RazorpayGateway gateway;
+
+    @Autowired
+    VisitPayments payments;
+
+    String sign(byte[] bytes) throws Exception {
+        var mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec("fixture".getBytes(), "HmacSHA256"));
+        return HexFormat.of().formatHex(mac.doFinal(bytes));
+    }
+
+    Visits.Hold ordered() {
+        prepare();
+        visits.policy(shop, true);
+        login(user(slug + "buyer@example.invalid", "CUSTOMER"));
+        var h = request(true);
+        visits.hold(h);
+        gateway.key = "rzp_test_fixture";
+        gateway.secret = "fixture";
+        gateway.hook = "fixture";
+        String order = "order_" + shop;
+        when(gateway.create(h.id(), 500)).thenReturn(
+            (Map) Map.of("id", order, "amount", 500, "currency", "INR")
+        );
+        visits.action(h.id(), "order", null);
+        return h;
+    }
+
+    Map<String, Object> payment(String status, int amount) {
+        return Map.of(
+            "id",
+            "pay_" + shop,
+            "order_id",
+            "order_" + shop,
+            "amount",
+            amount,
+            "currency",
+            "INR",
+            "status",
+            status,
+            "amount_refunded",
+            0
+        );
+    }
+
+    String state(UUID id) {
+        return db.queryForObject("select state from gg_visits where id=?", String.class, id);
+    }
+
+    @Test
+    void signedPayment() throws Exception {
+        var h = ordered();
+        String order = "order_" + shop,
+            pid = "pay_" + shop;
+        var cb = new VisitPayments.Callback(order, pid, sign((order + "|" + pid).getBytes()));
+        assertThatThrownBy(() ->
+            payments.verify(h.id(), new VisitPayments.Callback(order, pid, "bad"))
+        ).isInstanceOf(RuntimeException.class);
+        doReturn(payment("failed", 500), payment("captured", 499), payment("captured", 500))
+            .when(gateway)
+            .fetch(pid);
+        payments.verify(h.id(), cb);
+        payments.verify(h.id(), cb);
+        assertThat(state(h.id())).isEqualTo("PAY");
+        payments.verify(h.id(), cb);
+        assertThat(state(h.id())).isEqualTo("CONFIRMED");
+        var raw = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
+            Map.of(
+                "event",
+                "payment.failed",
+                "payload",
+                Map.of("payment", Map.of("entity", payment("failed", 500)))
+            )
+        );
+        payments.webhook(raw, sign(raw));
+        assertThat(payments.webhook(raw, sign(raw))).isEqualTo(Map.of("duplicate", true));
+        assertThat(state(h.id())).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void cancellationAndMove() throws Exception {
+        var h = ordered();
+        String pid = "pay_" + shop;
+        doReturn(payment("captured", 500)).when(gateway).fetch(pid);
+        payments.verify(
+            h.id(),
+            new VisitPayments.Callback("order_" + shop, pid, sign(("order_" + shop + "|" + pid).getBytes()))
+        );
+        assertThatThrownBy(() ->
+            visits.action(
+                h.id(),
+                "reschedule",
+                new Visits.Decision("break", bookingTime().plusSeconds(10800))
+            )
+        ).isInstanceOf(RuntimeException.class);
+        visits.action(h.id(), "reschedule", new Visits.Decision("move", bookingTime().plusSeconds(3600)));
+        visits.action(h.id(), "cancel", null);
+        assertThat(
+            db.queryForObject("select status from visit_refunds where payment=?", String.class, pid)
+        ).isEqualTo("QUEUED");
+    }
+
+    @Test
+    void lateCapture() throws Exception {
+        var h = ordered();
+        db.update("update gg_visits set deadline=now()-interval '1 minute' where id=?", h.id());
+        doReturn(List.of(payment("captured", 500)))
+            .when(gateway)
+            .payments("order_" + shop);
+        visits.action(h.id(), "sync", null);
+        assertThat(state(h.id())).isEqualTo("EXPIRED");
+        assertThat(
+            db.queryForObject("select count(*) from visit_refunds where visit=?", Integer.class, h.id())
+        ).isOne();
+    }
+
+    @Test
+    void groupRollback() {
+        prepare();
+        login(user(slug + "buyer@example.invalid", "CUSTOMER"));
+        var h = request(false);
+        var guests = List.of(new Visits.Guest("Friend", List.of(sid)));
+        assertThatThrownBy(() -> visits.group(new Visits.Group(h, guests, true, null))).isInstanceOf(
+            RuntimeException.class
+        );
+        assertThat(
+            db.queryForObject("select count(*) from gg_visits where shop=?", Integer.class, shop)
+        ).isZero();
+        var preview = (Map<?, ?>) visits.group(new Visits.Group(h, guests, false, null));
+        visits.group(new Visits.Group(h, guests, false, (String) preview.get("signature")));
+        assertThat(
+            db.queryForObject("select count(*) from gg_visits where shop=?", Integer.class, shop)
+        ).isEqualTo(2);
+        login(owner);
+        visits.action(h.id(), "decline", new Visits.Decision("Closed", null));
+        assertThat(
+            db.queryForObject(
+                "select count(*) from gg_visits where shop=? and state='DECLINED'",
+                Integer.class,
+                shop
+            )
+        ).isEqualTo(2);
+    }
+
+    @Test
+    void offlineWalk() {
+        prepare();
+        var pick = new Allocation.Pick(
+            shop,
+            staff,
+            cid,
+            List.of(sid),
+            Allocation.Mode.SPECIFIC,
+            bookingTime()
+        );
+        var w = new Visits.Walk(UUID.randomUUID(), pick, "Guest", null, "CASH", true);
+        visits.walk(w);
+        visits.walk(w);
+        assertThat(state(w.id())).isEqualTo("CONFIRMED");
+        assertThatThrownBy(() ->
+            visits.walk(new Visits.Walk(UUID.randomUUID(), pick, "Second", null, "CASH", false))
+        ).isInstanceOf(RuntimeException.class);
+        visits.action(w.id(), "delay", new Visits.Decision("delay", bookingTime().plusSeconds(3600)));
+        assertThat(
+            db.queryForObject("select count(*) from gg_visits where shop=?", Integer.class, shop)
+        ).isOne();
+    }
+
+    @Test
+    void notificationTimeline() {
+        prepare();
+        login(user(slug + "buyer@example.invalid", "CUSTOMER"));
+        var h = request(false);
+        visits.hold(h);
+        assertThat(visits.list(false, false).toString()).contains("REQUESTED", "timeline");
+        login(owner);
+        visits.action(h.id(), "decline", new Visits.Decision("closed", null));
+        assertThat(
+            db.queryForList(
+                "select event from visit_notifications where visit=? order by id",
+                String.class,
+                h.id()
+            )
+        ).containsExactly("REQUESTED", "DECLINED");
+    }
+
+    boolean tryHold(long buyer, Visits.Hold h, CyclicBarrier barrier) throws Exception {
+        login(buyer);
+        try {
+            barrier.await(10, TimeUnit.SECONDS);
+            visits.hold(h);
+            return true;
+        } catch (com.gullygroom.common.exception.ConflictException e) {
+            return false;
+        } finally {
+            clear();
+        }
+    }
+
+    @Test
+    void concurrentCustomers() throws Exception {
+        prepare();
+        long first = user(slug + "1@example.invalid", "CUSTOMER"),
+            second = user(slug + "2@example.invalid", "CUSTOMER");
+        login(first);
+        var h = request(false);
+        login(second);
+        var other = request(false);
+        var gate = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(() -> tryHold(first, h, gate));
+            var two = pool.submit(() -> tryHold(second, other, gate));
+            assertThat(
+                List.of(one.get(15, TimeUnit.SECONDS), two.get(15, TimeUnit.SECONDS))
+            ).containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(
+            db.queryForObject("select count(*) from gg_visits where shop=?", Integer.class, shop)
+        ).isOne();
+    }
+
+    @Test
+    void expiryRecoveryAndIsolation() {
+        prepare();
+        long buyer = user(slug + "buyer@example.invalid", "CUSTOMER");
+        login(buyer);
+        var h = request(false);
+        visits.hold(h);
+        login(user(slug + "foreign@example.invalid", "OWNER"));
+        assertThatThrownBy(() -> visits.action(h.id(), "approve", null)).isInstanceOf(
+            AccessDeniedException.class
+        );
+        assertThat(visits.list(true, false).toString()).doesNotContain(h.id().toString());
+        db.update("update gg_visits set deadline=now()-interval '1 second' where id=?", h.id());
+        new VisitExpiry(new SalonAccess(db)).release();
+        assertThat(state(h.id())).isEqualTo("EXPIRED");
+        login(owner);
+        visits.policy(shop, true);
+        login(buyer);
+        var next = request(true);
+        visits.hold(next);
+        assertThat(state(next.id())).isEqualTo("PAY");
+        db.update("update gg_visits set deadline=now()-interval '1 second' where id=?", next.id());
+        new VisitExpiry(new SalonAccess(db)).release();
+        assertThat(state(next.id())).isEqualTo("EXPIRED");
+    }
+
+    @Test
+    void webhookWithoutSession() throws Exception {
+        gateway.hook = "fixture";
+        byte[] body = "{}".getBytes();
+        mvc.perform(
+            post("/api/v1/visits/webhook")
+                .contentType("application/json")
+                .content(body)
+                .header("X-Razorpay-Signature", sign(body))
+        ).andExpect(status().isOk());
+        mvc.perform(
+            post("/api/v1/visits/webhook")
+                .contentType("application/json")
+                .content(body)
+                .header("X-Razorpay-Signature", "bad")
+        ).andExpect(status().is4xxClientError());
+    }
+
+    @Test
+    void feeTamperingAndMultipleServices() {
+        prepare();
+        long another = db.queryForObject(
+            "insert into shop_services(shop_id,name,category,price,duration,buffer,status) values(?,'Wash','HAIR',20,15,5,'ACTIVE') returning id",
+            Long.class,
+            shop
+        );
+        assignments.assign(shop, staff, another, new AssignmentService.Link(null, null, true, null));
+        login(user(slug + "buyer@example.invalid", "CUSTOMER"));
+        var p = new Allocation.Pick(
+            shop,
+            0,
+            0,
+            List.of(sid, another),
+            Allocation.Mode.FASTEST,
+            bookingTime()
+        );
+        var q = visits.quote(p);
+        assertThat(q.completion()).isEqualTo(bookingTime().plusSeconds(2700));
+        assertThat(q.price()).isEqualByComparingTo("30");
+        assertThatThrownBy(() ->
+            visits.hold(
+                new Visits.Hold(
+                    UUID.randomUUID(),
+                    q.pick(),
+                    BigDecimal.ONE,
+                    q.release(),
+                    false,
+                    "",
+                    100,
+                    false
+                )
+            )
+        ).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void demoBookingSeed() {
+        var seed = new BookingDemo(
+            db,
+            new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4)
+        );
+        seed.password = UUID.randomUUID().toString();
+        seed.seed();
+        seed.seed();
+        assertThat(
+            db.queryForObject(
+                "select count(*) from users where email like 'gg05-%@example.invalid'",
+                Integer.class
+            )
+        ).isEqualTo(12);
+        assertThat(
+            db.queryForObject("select count(*) from shops where slug like 'gg05-demo-%'", Integer.class)
+        ).isEqualTo(2);
+    }
+
+    @Test
+    void capturedCancellationRefund() throws Exception {
+        var h = ordered();
+        String pid = "pay_" + shop;
+        doReturn(List.of(payment("captured", 500)))
+            .when(gateway)
+            .payments("order_" + shop);
+        visits.action(h.id(), "sync", null);
+        login(owner);
+        visits.action(h.id(), "stop", null);
+        doReturn(Map.of("payment_id", pid, "id", "rfnd_" + shop, "amount", 500, "status", "processed"))
+            .when(gateway)
+            .refund(pid, 500);
+        var queue = new RefundQueue(new SalonAccess(db), gateway);
+        queue.enabled = true;
+        db.update("update visit_refunds set updated=now()-interval '1 year' where payment=?", pid);
+        queue.dispatch();
+        assertThat(
+            db.queryForObject("select status from visit_refunds where payment=?", String.class, pid)
+        ).isEqualTo("PROCESSED");
+    }
+
+    @Test
+    void resourceExclusions() {
+        prepare();
+        long buyer = user(slug + "buyer@example.invalid", "CUSTOMER");
+        login(buyer);
+        var h = request(false);
+        visits.hold(h);
+        login(owner);
+        long seat = (long) chairs.save(shop, null, chair(2)).get("id");
+        long second = db.queryForObject(
+            "insert into shop_staff(shop_id,user_id,display_name,bookable) values(?,?,'Other',true) returning id",
+            Long.class,
+            shop,
+            customer
+        );
+        String insert =
+            "insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,source) select gen_random_uuid(),shop,?,?,service,starts,finishes,released,price,0,'','CONFIRMED',deadline,'WALK_IN' from gg_visits where id=?";
+        assertThatThrownBy(() -> db.update(insert, staff, seat, h.id())).isInstanceOf(
+            org.springframework.dao.DataIntegrityViolationException.class
+        );
+        assertThatThrownBy(() -> db.update(insert, second, cid, h.id())).isInstanceOf(
+            org.springframework.dao.DataIntegrityViolationException.class
+        );
+        assertThatThrownBy(() ->
+            db.update(
+                "insert into gg_visits(id,shop,staff,chair,customer,service,starts,finishes,released,price,token,notes,state,deadline,payment) select gen_random_uuid(),shop,?,?,customer,service,starts,finishes,released,price,token,'','CONFIRMED',deadline,'pay_'||shop from gg_visits where id=?",
+                second,
+                seat,
+                h.id()
+            )
+        ).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThatThrownBy(() ->
+            db.update(
+                "insert into chair_unavailability(shop_id,chair_id,starts,ends,reason,created_by) select shop,chair,starts,finishes,'clean',? from gg_visits where id=?",
+                owner,
+                h.id()
+            )
+        ).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
 }
