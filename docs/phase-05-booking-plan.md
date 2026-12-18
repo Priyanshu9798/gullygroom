@@ -12,7 +12,7 @@ Visits currently duplicates allocation in the form, accepts one service, trusts 
 - [x] 6 Separate test gateway, verify raw signatures and reconcile captured attempts. Test with mocks.
 - [x] 7 Revalidate moves atomically and queue refunds. Test failure paths.
 - [x] 8 Reserve participant resources atomically under one payer. Verify rollback.
-- [ ] 9 Use the same allocator for local walk-ins, offline retry and delays. Check overlaps.
+- [x] 9 Use the same allocator for local walk-ins, offline retry and delays. Check overlaps.
 - [ ] 10 Deliver durable in-app events, reminders and role views. Verify rendering.
 - [ ] 11 Exercise real PostgreSQL contention, cross-account isolation and payment replay.
 - [ ] 12 Run clean suites and document contracts, limitations and deferred sandbox steps.

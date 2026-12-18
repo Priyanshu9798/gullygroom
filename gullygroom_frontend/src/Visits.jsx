@@ -1,3 +1,4 @@
+import WalkIn from "./WalkIn";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { request } from "@/lib/api/client";
@@ -403,6 +404,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
         data?.shops?.map((s) => (
           <section className={card} key={s.id}>
             <strong>{s.name}</strong>
+            <WalkIn shop={s.id} refresh={() => reload((n) => n + 1)} />
             <label>
               <input
                 type="checkbox"
@@ -439,7 +441,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
               </p>
               {v.guest && (
                 <p>
-                  {v.guest} · Group {v.group_id.slice(0, 8)}
+                  {v.guest} · Group {v.group_id?.slice(0, 8)}
                 </p>
               )}
               {v.notes && <p>{v.notes}</p>}
@@ -486,10 +488,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                       return post("/" + v.id + (owner ? "/stop" : "/cancel"));
                   })}
                 {(owner || staff) && v.state === "CONFIRMED" && action("checkin", "Check in")}
-                {owner &&
-                  v.state === "CONFIRMED" &&
-                  !future &&
-                  action("noshow", "No show")}
+                {owner && v.state === "CONFIRMED" && !future && action("noshow", "No show")}
                 {(owner || staff) && v.state === "CHECKED_IN" && action("start", "Start service")}
                 {(owner || staff) &&
                   v.state === "IN_PROGRESS" &&
@@ -542,6 +541,18 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                       )}
                     </>
                   )}
+                {v.estimate && <p>Expected finish {when(v.estimate)}</p>}
+                {(owner || staff) &&
+                  ["CONFIRMED", "CHECKED_IN", "IN_PROGRESS"].includes(v.state) &&
+                  action("delay", "Report delay", () => {
+                    const minutes = Number(
+                      window.prompt("Additional minutes after scheduled finish"),
+                    );
+                    if (minutes > 0)
+                      return post("/" + v.id + "/delay", {
+                        time: new Date(Date.parse(v.finishes) + minutes * 60000).toISOString(),
+                      });
+                  })}
                 {v.reason && <p>{v.reason}</p>}
               </div>
             </article>

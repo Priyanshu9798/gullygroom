@@ -44,6 +44,11 @@ class Visits {
         a.db.update("update gg_visits set state='EXPIRED',actor=null,reason='Deadline elapsed' where group_id is null and state in ('REQUESTED','PAY') and deadline<=clock_timestamp()");
     }
 
+    @GetMapping("/walk-menu/{shop}")
+    public Object walkMenu(@PathVariable long shop){
+        a.owner(shop);
+        return a.db.queryForList("select t.id staff,t.display_name barber,x.id service,x.name treatment,c.id chair,c.number seat from staff_services f join shop_staff t on t.id=f.staff_id join shop_services x on x.id=f.service_id join shop_chairs c on c.shop_id=f.shop_id where f.shop_id=? and f.active and t.bookable and t.status='ACTIVE' and x.status='ACTIVE' and c.status='ACTIVE' order by x.name,t.display_name,c.number",shop);
+    }
     @GetMapping("/menu")
     public Object menu(@RequestParam String slug) {
         customer();
@@ -104,6 +109,22 @@ class Visits {
         return Map.of("id",h.id());
     }
 
+ record Walk(UUID id,Pick pick,String name,String phone,String method,boolean offline){}
+ @PostMapping("/walk")
+ public Object walk(@RequestBody Walk w){
+ require(w.id!=null&&w.pick!=null&&w.name!=null&&!w.name.isBlank()&&w.name.length()<=80&&
+ (w.phone==null||w.phone.isBlank()||w.phone.matches("[+]?[0-9]{8,15}"))&&w.method!=null&&Set.of("CASH","CARD","UPI","UNPAID").contains(w.method));
+ long shop=w.pick.shop();
+ a.lock(shop);
+ if(a.exists("select 1 from gg_visits where id=? and shop=? and fingerprint=?",w.id,shop,hash(w)))return Map.of("id",w.id);
+ expire();
+ var q=availability.quote(w.pick,0,null,true);
+ var p=q.pick();
+ a.db.update("insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,actor,guest,phone,method,source,fingerprint) values(?,?,?,?,?,?,?,?,?,0,'','CONFIRMED',?,?,?,?,?,?,?)",
+ w.id,shop,p.staff(),p.chair(),p.services().getFirst(),Timestamp.from(p.start()),Timestamp.from(q.completion()),Timestamp.from(q.release()),q.price(),Timestamp.from(p.start()),a.actor(),w.name,w.phone,w.method,w.offline?"OFFLINE":"WALK_IN",hash(w));
+ snapshot(w.id,q);
+ return Map.of("id",w.id,"quote",q);
+ }
  record Guest(String name,List<Long> services){}
  record Group(Hold primary,List<Guest> guests,boolean parallel,String signature){}
  @PostMapping("/group")
@@ -146,7 +167,7 @@ class Visits {
         long id=owner||staff?a.actor():customer();
         String scope=staff?"t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')":owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"coalesce(v.customer,(select g.customer from gg_visits g where g.id=v.group_id))=?";
         var rows=a.db.queryForList("""
-            select v.id,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
+            select v.id,v.source,v.method,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
             v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
             case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
             from gg_visits v join shops s on s.id=v.shop join shop_staff t on t.id=v.staff
@@ -190,6 +211,13 @@ class Visits {
  if(!attendance&&!action.equals("noshow"))require(v.get("group_id")==null);
  if(Set.of("reschedule","propose","acceptProposal").contains(action))require(!a.exists("select 1 from gg_visits where group_id=?",id));
  if(action.equals("order")){require(state.equals("PAY")&&fresh);return payments.order(v);}
+ if(action.equals("delay")){
+ require(Set.of("CHECKED_IN","IN_PROGRESS","CONFIRMED").contains(state)&&body!=null&&body.time!=null&&body.time.isAfter(((Timestamp)v.get("finishes")).toInstant())&&body.time.isBefore(start.plusSeconds(86400)));
+ Timestamp estimate=Timestamp.from(body.time);
+ boolean impact=a.exists("select 1 from gg_visits where id<>? and (staff=? or chair=?) and starts>=? and starts<? and state not in ('EXPIRED','DONE','DECLINED','CANCELLED','NO_SHOW')",id,v.get("staff"),v.get("chair"),v.get("released"),Timestamp.from(body.time.plus(Duration.between(((Timestamp)v.get("finishes")).toInstant(),((Timestamp)v.get("released")).toInstant()))));
+ a.db.update("update gg_visits set estimate=?,reason=?,actor=? where id=?",estimate,impact?"Delay affects next appointment":"Delay reported",actor,id);
+ return Map.of("impact",impact);
+ }
  if(action.equals("sync"))return payments.sync(v);
  if(action.equals("reschedule")||action.equals("acceptProposal")){
  require(start.isAfter(now)&&(state.equals("CONFIRMED")||state.equals("REQUESTED")&&fresh));

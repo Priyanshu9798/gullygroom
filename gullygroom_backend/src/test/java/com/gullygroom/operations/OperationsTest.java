@@ -689,4 +689,15 @@ class OperationsTest {
  login(owner);visits.action(h.id(),"decline",new Visits.Decision("Closed",null));
  assertThat(db.queryForObject("select count(*) from gg_visits where shop=? and state='DECLINED'",Integer.class,shop)).isEqualTo(2);
  }
+
+ @Test void offlineWalk(){
+ prepare();
+ var pick=new Allocation.Pick(shop,staff,cid,List.of(sid),Allocation.Mode.SPECIFIC,bookingTime());
+ var w=new Visits.Walk(UUID.randomUUID(),pick,"Guest",null,"CASH",true);
+ visits.walk(w); visits.walk(w);
+ assertThat(state(w.id())).isEqualTo("CONFIRMED");
+ assertThatThrownBy(()->visits.walk(new Visits.Walk(UUID.randomUUID(),pick,"Second",null,"CASH",false))).isInstanceOf(RuntimeException.class);
+ visits.action(w.id(),"delay",new Visits.Decision("delay",bookingTime().plusSeconds(3600)));
+ assertThat(db.queryForObject("select count(*) from gg_visits where shop=?",Integer.class,shop)).isOne();
+ }
 }

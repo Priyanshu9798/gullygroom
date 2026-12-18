@@ -73,7 +73,7 @@ class Allocation {
  }
  if(p.mode==Mode.FASTEST)candidates.sort(Comparator.comparingInt(Candidate::minutes));
  var blocks=a.db.query("""
- select staff,chair,starts,released from gg_visits where shop=? and id is distinct from ?::uuid and starts<? and released>? and
+ select staff,chair,starts,greatest(released,estimate+(released-finishes)) from gg_visits where shop=? and id is distinct from ?::uuid and starts<? and released>? and
  (state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE') or state in ('PAY','REQUESTED') and deadline>clock_timestamp())
  union all select staff_id,null,starts,ends from staff_leaves where shop_id=? and status='APPROVED' and starts<? and ends>?
  union all select null,chair_id,starts,ends from chair_unavailability where shop_id=? and cancelled_at is null and starts<? and ends>?
