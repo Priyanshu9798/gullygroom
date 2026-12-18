@@ -21,10 +21,9 @@ class Visits {
     private final SalonAccess a;
     private final Allocation availability;
     private final Clock clock;
-    @Value("${GG_RZP_ID:}") private String key;
-    @Value("${GG_RZP_SECRET:}") private String secret;
-
-    Visits(SalonAccess a, Allocation availability, Clock clock) {
+    private final VisitPayments payments;
+     Visits(SalonAccess a, Allocation availability, Clock clock,VisitPayments payments) {
+        this.payments=payments;
         this.a=a;
         this.availability=availability;
         this.clock=clock;
@@ -151,7 +150,8 @@ class Visits {
  boolean fresh=((Timestamp)v.get("deadline")).toInstant().isAfter(now);
  String reason=body==null||body.reason==null?action:body.reason.strip();
  require(reason.length()<=300);
- if(action.equals("order")||action.equals("sync"))return payment(id,v,state,fresh,action);
+ if(action.equals("order")){require(state.equals("PAY")&&fresh);return payments.order(v);}
+ if(action.equals("sync"))return payments.sync(v);
  if(action.equals("propose")||action.equals("rejectProposal")){
  require(state.equals("CONFIRMED")||state.equals("REQUESTED")&&fresh);
  boolean propose=action.equals("propose");
@@ -173,44 +173,7 @@ class Visits {
  return Map.of("state",next);
  }
 
-     private Object payment(UUID id,Map<String,Object> v,String state,boolean fresh,String action) {
-        require(key.startsWith("rzp_test_") && !secret.isBlank());
-        var factory=new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(3000);
-        factory.setReadTimeout(5000);
-        var client=RestClient.builder().requestFactory(factory).baseUrl("https://api.razorpay.com/v1")
-            .defaultHeaders(headers->headers.setBasicAuth(key,secret)).build();
-        int token=(Integer)v.get("token");
-        String order=(String)v.get("gateway_order");
-        if(action.equals("order")) {
-            require(state.equals("PAY") && fresh);
-            if(order==null) {
-                var result=client.post().uri("/orders").body(Map.of("amount",token,"currency","INR","receipt",id.toString()))
-                    .retrieve().body(Map.class);
-                order=(String)result.get("id");
-                require(order!=null && order.matches("order_[A-Za-z0-9]+"));
-                a.db.update("update gg_visits set gateway_order=? where id=?",order,id);
-            }
-            return Map.of("key",key,"order_id",order,"amount",token,"currency","INR");
-        }
-        require(order!=null);
-        if(v.get("payment")!=null) return Map.of("state",state);
-        // Browser signals a refresh only. Retrieve evidence directly using our stored order.
-        var result=client.get().uri("/orders/{order}/payments",order).retrieve().body(Map.class);
-        for(Object item:(List<?>)result.get("items")) {
-            if(item instanceof Map<?,?> pay && captured(pay,order,token)) {
-                String pid=(String)pay.get("id");
-                a.db.update("""
-                    update gg_visits set payment=?,state=case when state='PAY' and deadline>clock_timestamp()
-                    then 'CONFIRMED' when state='PAY' then 'EXPIRED' else state end where id=?
-                    """,pid,id);
-                return Map.of("received",true);
-            }
-        }
-        return Map.of("received",false);
-    }
-
-    static boolean captured(Map<?,?> pay,String order,int token) {
+     static boolean captured(Map<?,?> pay,String order,int token) {
         return order!=null && order.equals(pay.get("order_id"))
             && "captured".equals(pay.get("status")) && "INR".equals(pay.get("currency"))
             && Integer.toString(token).equals(String.valueOf(pay.get("amount")))

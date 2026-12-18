@@ -31,4 +31,12 @@ class VisitsTest {
  assertFalse(Allocation.overlaps(now,now.plusSeconds(60),now.plusSeconds(60),now.plusSeconds(120)));
  assertTrue(Allocation.overlaps(now,now.plusSeconds(61),now.plusSeconds(60),now.plusSeconds(120)));
  }
+
+ @Test void signature(){
+ var data="The quick brown fox jumps over the lazy dog".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+ var signature="f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8";
+ assertTrue(RazorpayGateway.valid("key",data,signature));
+ assertFalse(RazorpayGateway.valid("wrong",data,signature));
+ assertFalse(RazorpayGateway.valid("",data,""));
+ }
 }

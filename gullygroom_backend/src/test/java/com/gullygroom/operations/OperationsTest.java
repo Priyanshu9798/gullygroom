@@ -625,4 +625,38 @@ class OperationsTest {
  assertThat(visits.action(h.id(),"approve",null)).isEqualTo(Map.of("state","PAY"));
  assertThatThrownBy(()->visits.action(h.id(),"finish",null)).isInstanceOf(RuntimeException.class);
  }
+
+ @MockitoBean RazorpayGateway gateway;
+ @Autowired VisitPayments payments;
+ String sign(byte[] bytes)throws Exception{
+ var mac=javax.crypto.Mac.getInstance("HmacSHA256");
+ mac.init(new javax.crypto.spec.SecretKeySpec("fixture".getBytes(),"HmacSHA256"));
+ return HexFormat.of().formatHex(mac.doFinal(bytes));
+ }
+ Visits.Hold ordered(){
+ prepare();visits.policy(shop,true);
+ login(user(slug+"buyer@example.invalid","CUSTOMER"));
+ var h=request(true);visits.hold(h);
+ gateway.key="rzp_test_fixture";gateway.secret="fixture";gateway.hook="fixture";
+ String order="order_"+shop;
+ when(gateway.create(h.id(),500)).thenReturn((Map)Map.of("id",order,"amount",500,"currency","INR"));
+ visits.action(h.id(),"order",null);
+ return h;
+ }
+ Map<String,Object> payment(String status,int amount){
+ return Map.of("id","pay_"+shop,"order_id","order_"+shop,"amount",amount,"currency","INR","status",status,"amount_refunded",0);
+ }
+ String state(UUID id){return db.queryForObject("select state from gg_visits where id=?",String.class,id);}
+ @Test void signedPayment()throws Exception{
+ var h=ordered();String order="order_"+shop,pid="pay_"+shop;
+ var cb=new VisitPayments.Callback(order,pid,sign((order+"|"+pid).getBytes()));
+ assertThatThrownBy(()->payments.verify(h.id(),new VisitPayments.Callback(order,pid,"bad"))).isInstanceOf(RuntimeException.class);
+ doReturn(payment("failed",500),payment("captured",499),payment("captured",500)).when(gateway).fetch(pid);
+ payments.verify(h.id(),cb);payments.verify(h.id(),cb);assertThat(state(h.id())).isEqualTo("PAY");
+ payments.verify(h.id(),cb);assertThat(state(h.id())).isEqualTo("CONFIRMED");
+ var raw=new tools.jackson.databind.ObjectMapper().writeValueAsBytes(Map.of("event","payment.failed","payload",Map.of("payment",Map.of("entity",payment("failed",500)))));
+ payments.webhook(raw,sign(raw));
+ assertThat(payments.webhook(raw,sign(raw))).isEqualTo(Map.of("duplicate",true));
+ assertThat(state(h.id())).isEqualTo("CONFIRMED");
+ }
 }

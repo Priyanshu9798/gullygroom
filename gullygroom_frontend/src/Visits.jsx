@@ -114,7 +114,14 @@ export default function Visits({ book = false, owner = false, staff = false }) {
         ...order,
         name: "GullyGroom",
         description: "Test deposit",
-        handler: () => sync(id).then(resolve, reject),
+        handler: (data) =>
+          post("/" + id + "/verify", data).then(
+            (result) =>
+              result.received
+                ? resolve()
+                : reject(new Error("Capture pending. Check payment again.")),
+            reject,
+          ),
         modal: { ondismiss: () => resolve() },
       });
       modal.open();
