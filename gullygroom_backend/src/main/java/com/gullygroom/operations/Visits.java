@@ -1,6 +1,7 @@
 package com.gullygroom.operations;
 
 import java.util.*;
+import com.gullygroom.operations.Allocation.*;
 import java.time.*;
 import java.sql.Timestamp;
 import java.math.BigDecimal;
@@ -18,12 +19,12 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 @Transactional
 class Visits {
     private final SalonAccess a;
-    private final OperationalAvailabilityService availability;
+    private final Allocation availability;
     private final Clock clock;
     @Value("${GG_RZP_ID:}") private String key;
     @Value("${GG_RZP_SECRET:}") private String secret;
 
-    Visits(SalonAccess a, OperationalAvailabilityService availability, Clock clock) {
+    Visits(SalonAccess a, Allocation availability, Clock clock) {
         this.a=a;
         this.availability=availability;
         this.clock=clock;
@@ -58,70 +59,49 @@ class Visits {
             """,slug);
     }
 
-    record Pick(long shop,long staff,long service,long chair,Instant start) {}
-    record Hold(UUID id,Pick pick,BigDecimal price,Instant release,boolean instant,String notes,int token) {}
 
-    static int deposit(BigDecimal price) {
-        int tenth=price.min(BigDecimal.valueOf(100)).movePointRight(1).intValue();
-        return Math.max(100,tenth);
-    }
-
-    record Quote(Pick pick,BigDecimal price,int token,Instant completion,Instant release,String barber,int seat) {}
-
-    @PostMapping("/quote")
-    public Quote quote(@RequestBody Pick p) {
-        long user=customer();
-        var now=clock.instant();
-        require(p.start()!=null && p.start().isAfter(now.plusSeconds(1200))
-            && !p.start().isAfter(now.plusSeconds(7*86400L)));
-        var candidates=a.db.queryForList("""
-            select t.id staff,t.display_name,c.id chair,c.number seat
-            from shop_staff t join staff_services ss on ss.staff_id=t.id and ss.active
-            join shop_chairs c on c.shop_id=t.shop_id and c.status='ACTIVE'
-            where t.shop_id=? and t.status='ACTIVE' and t.bookable and ss.service_id=?
-            and (?=0 or t.id=?) and (?=0 or c.id=?)
-            order by t.id,c.number
-            """,p.shop(),p.service(),p.staff(),p.staff(),p.chair(),p.chair());
-        for(var candidate:candidates) {
-            long staff=(Long)candidate.get("staff"),chair=(Long)candidate.get("chair");
-            var r=availability.evaluate(p.shop(),new OperationalAvailabilityService.Proposal(
-                staff,chair,p.service(),p.start()));
-            if(!r.eligible() || r.terms().price().compareTo(BigDecimal.ONE)<0) continue;
-            if(a.exists("""
-                select 1 from gg_visits where (state in ('CONFIRMED','DONE') or
-                (state in ('REQUESTED','PAY') and deadline>clock_timestamp()))
-                and ((starts<? and released>? and (staff=? or chair=?))
-                or (starts<? and finishes>? and customer=?))
-                """,Timestamp.from(r.release()),Timestamp.from(p.start()),staff,chair,
-                Timestamp.from(r.completion()),Timestamp.from(p.start()),user)) continue;
-            var pick=new Pick(p.shop(),staff,p.service(),chair,p.start());
-            return new Quote(pick,r.terms().price(),deposit(r.terms().price()),r.completion(),
-                r.release(),(String)candidate.get("display_name"),(Integer)candidate.get("seat"));
-        }
-        throw new ResponseStatusException(HttpStatus.CONFLICT,"No slot available");
-    }
-
+ @Value("${BOOKING_PAYMENT_MINUTES:10}") int payMinutes;
+ @Value("${BOOKING_APPROVAL_MINUTES:10}") int approvalMinutes;
+ record Hold(UUID id,Pick pick,BigDecimal price,Instant release,boolean instant,String notes,int token,boolean additional){}
+ record Search(Pick pick,LocalDate date){}
+ @PostMapping("/slots")
+ public List<Quote> slots(@RequestBody Search search){return availability.find(search.pick,search.date,customer(),null,false);}
+ @PostMapping("/quote")
+ public Quote quote(@RequestBody Pick p){return availability.quote(p,customer(),null,false);}
+ static String hash(Object value){
+ try{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(value.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
+ catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+ }
+ void snapshot(UUID id,Quote q){
+ int index=0;
+ for(var item:q.items()){
+ var terms=item.terms();
+ a.db.update("insert into visit_items values(?,?,?,?,?,?,?)",id,index++,item.serviceId(),item.name(),terms.price(),terms.duration(),terms.buffer());
+ }
+ }
     @PostMapping
     public Object hold(@RequestBody Hold h) {
         long user=customer();
         Pick p=h.pick();
         require(p!=null && h.id()!=null && h.price()!=null && h.notes()!=null && h.notes().length()<=300);
         a.db.queryForMap("select id from users where id=? for update",user);
-        if(a.exists("select 1 from gg_visits where id=? and customer=?",h.id(),user))
+        if(a.exists("select 1 from gg_visits where id=? and customer=? and fingerprint=?",h.id(),user,hash(h)))
             return Map.of("id",h.id());
+        require(!a.exists("select 1 from gg_visits where id=?",h.id()));
         boolean instant=Boolean.TRUE.equals(a.db.queryForObject(
             "select instant_booking from shops where id=? for update",Boolean.class,p.shop()));
         expire();
         require(!a.exists("select 1 from gg_visits where customer=? and state in ('PAY','REQUESTED')",user));
         require(a.db.queryForObject("select count(*) from gg_visits where customer=? and state='CONFIRMED' and finishes>clock_timestamp()",Long.class,user)<3);
         var r=quote(p);
-        require(r.pick().equals(p) && h.token()==r.token() && r.price().compareTo(h.price())==0
+        require(r.additional()==h.additional() && r.pick().equals(p) && h.token()==r.token() && r.price().compareTo(h.price())==0
             && r.release().equals(h.release()) && h.instant()==instant);
         a.db.update("""
-            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline)
-            values(?,?,?,?,?,?,?,?,?,?,?,?,?,clock_timestamp()+? * interval '1 minute')
-            """,h.id(),user,p.shop(),p.staff(),p.chair(),p.service(),Timestamp.from(p.start()),
-            Timestamp.from(r.completion()),Timestamp.from(r.release()),r.price(),r.token(),h.notes(),instant?"PAY":"REQUESTED",instant?5:10);
+            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,actor,fingerprint,additional,deadline)
+            values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,least(?::timestamptz,clock_timestamp()+? * interval '1 minute'))
+            """,h.id(),user,p.shop(),p.staff(),p.chair(),p.services().getFirst(),Timestamp.from(p.start()),
+            Timestamp.from(r.completion()),Timestamp.from(r.release()),r.price(),r.token(),h.notes(),instant?"PAY":"REQUESTED",user,hash(h),r.additional(),Timestamp.from(p.start()),instant?payMinutes:approvalMinutes);
+        snapshot(h.id(),r);
         return Map.of("id",h.id());
     }
 
@@ -130,7 +110,7 @@ class Visits {
         long id=owner?a.actor():customer();
         String scope=owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"v.customer=?";
         var rows=a.db.queryForList("""
-            select v.id,s.name salon,t.display_name barber,x.name treatment,c.number seat,v.price,v.token,v.notes,
+            select v.id,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
             v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
             case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
             from gg_visits v join shops s on s.id=v.shop join shop_staff t on t.id=v.staff

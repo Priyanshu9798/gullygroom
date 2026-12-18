@@ -597,4 +597,23 @@ class OperationsTest {
         clear();
         mvc.perform(get(url)).andExpect(status().isNotFound());
     }
+
+ @Autowired Visits visits;
+ @Autowired Allocation allocator;
+ Instant bookingTime(){
+ return LocalDate.now(ZoneId.of("Asia/Kolkata")).with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY)).atTime(10,0).atZone(ZoneId.of("Asia/Kolkata")).toInstant();
+ }
+ Visits.Hold request(boolean instant){
+ var q=visits.quote(new Allocation.Pick(shop,0,0,List.of(sid),Allocation.Mode.AUTO,bookingTime()));
+ return new Visits.Hold(UUID.randomUUID(),q.pick(),q.price(),q.release(),instant,"notes",q.token(),q.additional());
+ }
+ @Test void bookingHold(){
+ prepare();
+ login(user(slug+"buyer@example.invalid","CUSTOMER"));
+ var h=request(false);
+ assertThat(h.token()).isEqualTo(500);
+ assertThat(visits.hold(h)).isEqualTo(visits.hold(h));
+ assertThat(db.queryForObject("select count(*) from visit_items where visit=?",Integer.class,h.id())).isOne();
+ assertThatThrownBy(()->request(false)).isInstanceOf(RuntimeException.class);
+ }
 }

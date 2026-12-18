@@ -5,12 +5,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VisitsTest {
-    @Test void depositIsInPaise() {
-        assertEquals(1000,Visits.deposit(new java.math.BigDecimal("200")));
-        assertEquals(500,Visits.deposit(new java.math.BigDecimal("50")));
-        assertEquals(100,Visits.deposit(new java.math.BigDecimal("5")));
-    }
-    @Test void onlyExactCapturedTestFeeMatches() {
+    @Test void retryDigestBindsPayload(){
+ assertNotEquals(Visits.hash("a"),Visits.hash("b"));
+ assertEquals(Visits.hash("a"),Visits.hash("a"));
+ }
+ @Test void onlyExactCapturedTestFeeMatches() {
         var payment=new HashMap<String,Object>();
         payment.put("id","pay_1");
         payment.put("order_id","order_1");

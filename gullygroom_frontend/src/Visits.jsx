@@ -42,7 +42,10 @@ export default function Visits({ book = false, owner = false }) {
   const [revision, reload] = useState(0);
   const [choice, select] = useState(0);
   const [notes, setNotes] = useState("");
-  const [time, setTime] = useState("");
+  const [date, setDate] = useState("");
+  const [mode, setMode] = useState("AUTO");
+  const [extra, setExtra] = useState([]);
+  const [slots, setSlots] = useState(null);
   const [review, setReview] = useState(null);
   useEffect(() => {
     let live = true;
@@ -85,11 +88,16 @@ export default function Visits({ book = false, owner = false }) {
   }
   const option = book && data?.[choice];
   async function check() {
-    const { staff, shop, service, instant } = option;
-    const pick = { staff, chair: 0, shop, service, start: new Date(time + "+05:30").toISOString() };
-    const q = await post("/quote", pick);
-
-    setReview({ id: crypto.randomUUID(), instant, ...q });
+    const { staff, shop, service } = option;
+    const pick = {
+      staff,
+      chair: 0,
+      shop,
+      services: [service, ...extra],
+      mode: staff ? "SPECIFIC" : mode,
+    };
+    setReview(null);
+    setSlots(await post("/slots", { pick, date }));
   }
   async function sync(id) {
     const result = await post("/" + id + "/sync");
@@ -118,7 +126,7 @@ export default function Visits({ book = false, owner = false }) {
       <h1 className="text-3xl font-bold">
         {book ? "Book an appointment" : owner ? "Appointment book" : "My appointments"}
       </h1>
-      <p className="text-sm">Test checkout · Your online token counts towards the service price.</p>
+      <p className="text-sm">Test checkout · Review your booking fee before reserving.</p>
       {error && (
         <p role="alert" className="text-red-800">
           {error}
@@ -138,6 +146,8 @@ export default function Visits({ book = false, owner = false }) {
               className="block w-full rounded-lg border p-3"
               onChange={(e) => {
                 select(Number(e.target.value));
+                setSlots(null);
+                setExtra([]);
                 setReview(null);
               }}
             >
@@ -148,22 +158,83 @@ export default function Visits({ book = false, owner = false }) {
               ))}
             </select>
           </label>
+          <fieldset disabled={busy}>
+            <legend>Additional services</legend>
+            {data
+              .filter((x) => !x.staff && x.service !== option.service)
+              .map((x) => (
+                <label key={x.service} className="block">
+                  <input
+                    type="checkbox"
+                    checked={extra.includes(x.service)}
+                    onChange={(e) => {
+                      setExtra(
+                        e.target.checked
+                          ? [...extra, x.service]
+                          : extra.filter((id) => id !== x.service),
+                      );
+                      setReview(null);
+                      setSlots(null);
+                    }}
+                  />{" "}
+                  {x.treatment}
+                </label>
+              ))}
+          </fieldset>
+          {!option.staff && (
+            <label>
+              Assignment{" "}
+              <select
+                disabled={busy}
+                value={mode}
+                onChange={(e) => {
+                  setMode(e.target.value);
+                  setReview(null);
+                  setSlots(null);
+                }}
+              >
+                <option value="AUTO">Balance workloads</option>
+                <option value="FASTEST">Earliest finish</option>
+                <option value="ANY">Any eligible barber</option>
+              </select>
+            </label>
+          )}
           <label>
-            Start time in India · 21 minutes to 7 days ahead
+            Date in India{" "}
             <input
               disabled={busy}
-              type="datetime-local"
-              className="block w-full rounded-lg border p-3"
-              value={time}
+              type="date"
+              value={date}
               onChange={(e) => {
-                setTime(e.target.value);
+                setDate(e.target.value);
+                setSlots(null);
                 setReview(null);
               }}
             />
           </label>
-          <button className={button} disabled={busy || !time} onClick={() => run(check)}>
-            Check availability
+          <button className={button} disabled={busy || !date} onClick={() => run(check)}>
+            Find times
           </button>
+          {busy && (
+            <div role="status" className="animate-pulse bg-stone-100 p-4">
+              Checking availability…
+            </div>
+          )}
+          {slots?.length === 0 && <p>No openings. Try another date or barber.</p>}
+          <div className="flex flex-wrap gap-2">
+            {slots?.map((q) => (
+              <button
+                key={q.pick.start}
+                className={button}
+                disabled={busy}
+                onClick={() =>
+                  setReview({ ...q, id: crypto.randomUUID(), instant: option.instant })
+                }
+              >
+                {when(q.pick.start)} · {q.barber} · ₹{q.price}
+              </button>
+            ))}
+          </div>
           {review && (
             <>
               <p>
@@ -173,8 +244,9 @@ export default function Visits({ book = false, owner = false }) {
                 {review.barber} · Chair {review.seat}
               </p>
               <p>
-                ₹{review.price} total · ₹{review.token / 100} online · ₹
-                {(review.price - review.token / 100).toFixed(2)} at salon
+                ₹{review.price} services · ₹{review.token / 100} online fee (
+                {review.additional ? "additional" : "credited"}) · ₹{review.atSalon.toFixed(2)} at
+                salon
               </p>
               <label>
                 Instructions (optional)
@@ -186,8 +258,8 @@ export default function Visits({ book = false, owner = false }) {
                 />
               </label>
               <p>
-                {review.instant ? "Instant approval." : "Owner has 10 minutes to respond."} Pay
-                within 5 minutes of approval.
+                {review.instant ? "Instant approval." : "Owner approval required."} Pay before the
+                displayed deadline.
               </p>
               <button
                 className={button}
@@ -202,6 +274,7 @@ export default function Visits({ book = false, owner = false }) {
                       release,
                       instant,
                       token: review.token,
+                      additional: review.additional,
                       notes,
                     });
                     go("/account/bookings");
@@ -254,7 +327,7 @@ export default function Visits({ book = false, owner = false }) {
               </p>
               {v.notes && <p>{v.notes}</p>}
               {v.state === "CONFIRMED" && (
-                <p>Due at salon ₹{(v.price - v.token / 100).toFixed(2)}</p>
+                <p>Due at salon ₹{(v.price - (v.additional ? 0 : v.token / 100)).toFixed(2)}</p>
               )}
               {pending && <p>Deadline {when(v.deadline)}</p>}
               {v.paid && (
