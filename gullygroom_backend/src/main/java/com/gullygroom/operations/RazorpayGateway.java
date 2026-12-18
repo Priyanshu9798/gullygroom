@@ -34,6 +34,9 @@ class RazorpayGateway {
  Map<?,?> create(UUID id,int amount){
  return client().post().uri("/orders").body(Map.of("amount",amount,"currency","INR","receipt",id.toString())).retrieve().body(Map.class);
  }
+ Map<?,?> refund(String payment,int amount){
+ return client().post().uri("/payments/{payment}/refund",payment).header("X-Refund-Idempotency",UUID.nameUUIDFromBytes(payment.getBytes(StandardCharsets.UTF_8)).toString()).body(Map.of("amount",amount)).retrieve().body(Map.class);
+ }
  Map<?,?> fetch(String pid){return client().get().uri("/payments/{pid}",pid).retrieve().body(Map.class);}
  List<?> payments(String order){return (List<?>)client().get().uri("/orders/{id}/payments",order).retrieve().body(Map.class).get("items");}
 }

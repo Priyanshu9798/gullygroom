@@ -109,7 +109,7 @@ class Visits {
         long id=owner||staff?a.actor():customer();
         String scope=staff?"t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')":owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"v.customer=?";
         var rows=a.db.queryForList("""
-            select v.id,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
+            select v.id,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
             v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
             case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
             from gg_visits v join shops s on s.id=v.shop join shop_staff t on t.id=v.staff
@@ -152,6 +152,17 @@ class Visits {
  require(reason.length()<=300);
  if(action.equals("order")){require(state.equals("PAY")&&fresh);return payments.order(v);}
  if(action.equals("sync"))return payments.sync(v);
+ if(action.equals("reschedule")||action.equals("acceptProposal")){
+ require(start.isAfter(now)&&(state.equals("CONFIRMED")||state.equals("REQUESTED")&&fresh));
+ Instant target=action.equals("acceptProposal")&&v.get("proposed") instanceof Timestamp proposed?proposed.toInstant():body==null?null:body.time;
+ require(target!=null&&(!action.equals("acceptProposal")||v.get("proposed")!=null));
+ a.one("select id from shops where id=? for update",shop);
+ var services=a.db.queryForList("select service from visit_items where visit=? order by position",Long.class,id);
+ var q=availability.quote(new Pick(shop,(long)v.get("staff"),0,services,Mode.SPECIFIC,target),actor,id,false);
+ require(q.price().compareTo((BigDecimal)v.get("price"))==0&&Duration.between(start,((Timestamp)v.get("released")).toInstant()).equals(Duration.between(target,q.release())));
+ a.db.update("update gg_visits set starts=?,finishes=?,released=?,chair=?,proposed=null,actor=?,reason=?,deadline=least(deadline,?) where id=?",Timestamp.from(target),Timestamp.from(q.completion()),Timestamp.from(q.release()),q.pick().chair(),actor,reason,Timestamp.from(target),id);
+ return Map.of("state",state);
+ }
  if(action.equals("propose")||action.equals("rejectProposal")){
  require(state.equals("CONFIRMED")||state.equals("REQUESTED")&&fresh);
  boolean propose=action.equals("propose");
@@ -170,6 +181,8 @@ class Visits {
  default -> throw new AccessDeniedException("Invalid action");
  };
  a.db.update("update gg_visits set state=?,actor=?,reason=?,proposed=null,deadline=case when ?='PAY' then least(starts,clock_timestamp()+? * interval '1 minute') else deadline end where id=?",next,actor,reason,next,payMinutes,id);
+ if(next.equals("CANCELLED")&&v.get("payment")!=null)
+ a.db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,?,'QUEUED',?) on conflict do nothing",v.get("payment"),id,v.get("token"),reason);
  return Map.of("state",next);
  }
 

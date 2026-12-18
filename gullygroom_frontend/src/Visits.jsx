@@ -42,6 +42,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   const [revision, reload] = useState(0);
   const [choice, select] = useState(0);
   const [notes, setNotes] = useState("");
+  const [move, setMove] = useState(null);
   const [date, setDate] = useState("");
   const [mode, setMode] = useState("AUTO");
   const [extra, setExtra] = useState([]);
@@ -376,7 +377,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                   action("cancel", "Cancel", () => {
                     if (
                       window.confirm(
-                        "Cancel appointment? Test payments are not automatically refunded.",
+                        "Cancel appointment? Captured fees will enter refund processing.",
                       )
                     )
                       return post("/" + v.id + (owner ? "/stop" : "/cancel"));
@@ -387,6 +388,50 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 {(owner || staff) &&
                   v.state === "IN_PROGRESS" &&
                   action("finish", "Complete service")}
+                {v.refund && <p>Refund · {v.refund}</p>}
+                {!staff && future && ["REQUESTED", "CONFIRMED"].includes(v.state) && (
+                  <>
+                    <button className={button} disabled={busy} onClick={() => setMove(v.id)}>
+                      {owner ? "Suggest another time" : "Reschedule"}
+                    </button>
+                    {move === v.id && (
+                      <dialog open className="relative rounded-lg p-3">
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const time = new Date(
+                              e.currentTarget.elements.targetTime.value + ":00+05:30",
+                            ).toISOString();
+                            run(async () => {
+                              await post("/" + v.id + (owner ? "/propose" : "/reschedule"), {
+                                time,
+                              });
+                              setMove(null);
+                            });
+                          }}
+                        >
+                          <label>
+                            New time (IST)
+                            <input required name="targetTime" type="datetime-local" />
+                          </label>
+                          <button disabled={busy} className={button}>
+                            Submit
+                          </button>
+                          <button type="button" onClick={() => setMove(null)}>
+                            Close
+                          </button>
+                        </form>
+                      </dialog>
+                    )}
+                    {v.proposed && <p>Suggested {when(v.proposed)}</p>}
+                    {v.proposed && !owner && (
+                      <>
+                        {action("acceptProposal", "Accept time")}
+                        {action("rejectProposal", "Keep original")}
+                      </>
+                    )}
+                  </>
+                )}
                 {v.reason && <p>{v.reason}</p>}
               </div>
             </article>

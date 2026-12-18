@@ -659,4 +659,22 @@ class OperationsTest {
  assertThat(payments.webhook(raw,sign(raw))).isEqualTo(Map.of("duplicate",true));
  assertThat(state(h.id())).isEqualTo("CONFIRMED");
  }
+
+ @Test void cancellationAndMove()throws Exception{
+ var h=ordered();String pid="pay_"+shop;
+ doReturn(payment("captured",500)).when(gateway).fetch(pid);
+ payments.verify(h.id(),new VisitPayments.Callback("order_"+shop,pid,sign(("order_"+shop+"|"+pid).getBytes())));
+ assertThatThrownBy(()->visits.action(h.id(),"reschedule",new Visits.Decision("break",bookingTime().plusSeconds(10800)))).isInstanceOf(RuntimeException.class);
+ visits.action(h.id(),"reschedule",new Visits.Decision("move",bookingTime().plusSeconds(3600)));
+ visits.action(h.id(),"cancel",null);
+ assertThat(db.queryForObject("select status from visit_refunds where payment=?",String.class,pid)).isEqualTo("QUEUED");
+ }
+ @Test void lateCapture()throws Exception{
+ var h=ordered();
+ db.update("update gg_visits set deadline=now()-interval '1 minute' where id=?",h.id());
+ doReturn(List.of(payment("captured",500))).when(gateway).payments("order_"+shop);
+ visits.action(h.id(),"sync",null);
+ assertThat(state(h.id())).isEqualTo("EXPIRED");
+ assertThat(db.queryForObject("select count(*) from visit_refunds where visit=?",Integer.class,h.id())).isOne();
+ }
 }
