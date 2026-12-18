@@ -5,7 +5,7 @@ Checkpoint 194590c in gg-booking builds on the staff workspace. The Spring appli
 Visits currently duplicates allocation in the form, accepts one service, trusts an unbound retry UUID, calculates a percentage, lacks signed callbacks and lists only owners and customers. Two unit tests exercise deposit arithmetic and captured fields. Existing operations integration tests cover calendar inputs, not a booking race. Avoid external I/O in tests.
 
 - [x] 1 Audit endpoints, data, tests and architecture.
-- [ ] 2 Snapshot service items, enforce lifecycle, history and restart-safe expiry. Verify Flyway with PostgreSQL.
+- [x] 2 Snapshot service items, enforce lifecycle, history and restart-safe expiry. Verify Flyway with PostgreSQL.
 - [ ] 3 Reuse operational eligibility, rank eligible pairs and generate bounded slots. Test boundaries.
 - [ ] 4 Requote locked holds, bind retries and display fee breakdown and slots. Build React.
 - [ ] 5 Restrict approval and attendance by owner and assignment. Verify transition rules.
