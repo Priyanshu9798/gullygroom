@@ -19,26 +19,18 @@ class Visits {
 
     private final SalonAccess a;
     private final Allocation availability;
-    private final Clock clock;
-    private final VisitPayments payments;
+    private final VisitActions actions;
 
-    Visits(SalonAccess a, Allocation availability, Clock clock, VisitPayments payments) {
-        this.payments = payments;
+    Visits(SalonAccess a, Allocation availability, VisitActions actions) {
         this.a = a;
         this.availability = availability;
-        this.clock = clock;
-    }
-
-    private long customer() {
-        long id = a.actor();
-        if (
-            !a.exists("select 1 from users where id=? and role='CUSTOMER' and account_status='ACTIVE'", id)
-        ) throw new AccessDeniedException("Customer account required");
-        return id;
+        this.actions = actions;
     }
 
     private void require(boolean ok) {
-        if (!ok) throw new ResponseStatusException(HttpStatus.CONFLICT, "Refresh and check this slot again");
+        if (!ok) throw new com.gullygroom.common.exception.ConflictException(
+            "Refresh and check this slot again"
+        );
     }
 
     private void expire() {
@@ -47,9 +39,32 @@ class Visits {
         );
     }
 
+    @PostMapping("/reception/{shop}/{staff}/{allowed}")
+    public void reception(@PathVariable long shop, @PathVariable long staff, @PathVariable boolean allowed) {
+        a.lock(shop);
+        SalonAccess.changed(
+            a.db.update(
+                "update shop_staff t set reception=? where shop_id=? and id=? and status='ACTIVE' and exists(select 1 from users u where u.id=t.user_id and u.role='STAFF' and u.account_status='ACTIVE')",
+                allowed,
+                shop,
+                staff
+            )
+        );
+    }
+
+    private void receptionAccess(long shop) {
+        if (
+            !a.exists(
+                "select 1 from shop_staff t join users u on u.id=t.user_id where t.shop_id=? and t.reception and t.status='ACTIVE' and u.id=? and u.role='STAFF' and u.account_status='ACTIVE'",
+                shop,
+                a.actor()
+            )
+        ) a.owner(shop);
+    }
+
     @GetMapping("/walk-menu/{shop}")
     public Object walkMenu(@PathVariable long shop) {
-        a.owner(shop);
+        receptionAccess(shop);
         return a.db.queryForList(
             "select t.id staff,t.display_name barber,x.id service,x.name treatment,c.id chair,c.number seat from staff_services f join shop_staff t on t.id=f.staff_id join shop_services x on x.id=f.service_id join shop_chairs c on c.shop_id=f.shop_id where f.shop_id=? and f.active and t.bookable and t.status='ACTIVE' and x.status='ACTIVE' and c.status='ACTIVE' order by x.name,t.display_name,c.number",
             shop
@@ -58,7 +73,7 @@ class Visits {
 
     @GetMapping("/menu")
     public Object menu(@RequestParam String slug) {
-        customer();
+        a.customer();
         return a.db.queryForList(
             """
             select s.id shop,s.name salon,s.instant_booking instant,t.id staff,t.display_name barber,
@@ -94,12 +109,12 @@ class Visits {
 
     @PostMapping("/slots")
     public List<Quote> slots(@RequestBody Search search) {
-        return availability.find(search.pick, search.date, customer(), null, false);
+        return availability.find(search.pick, search.date, a.customer(), null, false);
     }
 
     @PostMapping("/quote")
     public Quote quote(@RequestBody Pick p) {
-        return availability.quote(p, customer(), null, false);
+        return availability.quote(p, a.customer(), null, false);
     }
 
     static String hash(Object value) {
@@ -133,7 +148,7 @@ class Visits {
 
     @PostMapping
     public Object hold(@RequestBody Hold h) {
-        long user = customer();
+        long user = a.customer();
         Pick p = h.pick();
         require(
             p != null && h.id() != null && h.price() != null && h.notes() != null && h.notes().length() <= 300
@@ -219,7 +234,8 @@ class Visits {
                 Set.of("CASH", "CARD", "UPI", "UNPAID").contains(w.method)
         );
         long shop = w.pick.shop();
-        a.lock(shop);
+        a.one("select id from shops where id=? and status='ACTIVE' for update", shop);
+        receptionAccess(shop);
         if (
             a.exists("select 1 from gg_visits where id=? and shop=? and fingerprint=?", w.id, shop, hash(w))
         ) return Map.of("id", w.id);
@@ -257,7 +273,7 @@ class Visits {
     public Object group(@RequestBody Group g) {
         var h = g.primary;
         require(h != null && g.guests != null && !g.guests.isEmpty() && g.guests.size() <= 5);
-        long user = customer();
+        long user = a.customer();
         a.one("select id from users where id=? for update", user);
         String fingerprint = hash(g);
         if (
@@ -323,7 +339,7 @@ class Visits {
         @RequestParam(defaultValue = "false") boolean owner,
         @RequestParam(defaultValue = "false") boolean staff
     ) {
-        long id = owner || staff ? a.actor() : customer();
+        long id = owner || staff ? a.actor() : a.customer();
         String scope = staff
             ? "t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')"
             : owner
@@ -348,6 +364,22 @@ class Visits {
         return Map.of(
             "rows",
             rows,
+            "queueScope",
+            hash("actor-" + id),
+            "delegates",
+            owner
+                ? a.db.queryForList(
+                      "select t.shop_id,t.id,t.display_name,t.reception from shop_staff t join shops s on s.id=t.shop_id join users u on u.id=t.user_id where s.owner_user_id=? and t.status='ACTIVE' and u.role='STAFF' and u.account_status='ACTIVE'",
+                      id
+                  )
+                : List.of(),
+            "reception",
+            staff
+                ? a.db.queryForList(
+                      "select s.id,s.name from shop_staff t join shops s on s.id=t.shop_id join users u on u.id=t.user_id where t.user_id=? and t.status='ACTIVE' and t.reception and u.role='STAFF' and u.account_status='ACTIVE' and s.status='ACTIVE'",
+                      id
+                  )
+                : List.of(),
             "shops",
             owner
                 ? a.db.queryForList(
@@ -388,191 +420,7 @@ class Visits {
         @PathVariable String action,
         @RequestBody(required = false) Decision body
     ) {
-        var v = a.one("select * from gg_visits where id=? for update", id);
-        long shop = (long) v.get("shop");
-        long actor = a.actor();
-        boolean attendance = Set.of("checkin", "start", "finish", "delay").contains(action);
-        boolean assigned =
-            attendance &&
-            a.exists(
-                "select 1 from shop_staff t join users u on u.id=t.user_id where t.shop_id=? and t.id=? and u.id=? and u.account_status='ACTIVE' and t.status='ACTIVE'",
-                shop,
-                v.get("staff"),
-                actor
-            );
-        if (
-            !assigned &&
-            (attendance || Set.of("approve", "decline", "stop", "noshow", "propose").contains(action))
-        ) a.owner(shop);
-        else if (!assigned) require(Objects.equals(v.get("customer"), customer()));
-        String state = (String) v.get("state");
-        boolean pending = Set.of("REQUESTED", "PAY").contains(state);
-        Instant now = clock.instant(),
-            start = ((Timestamp) v.get("starts")).toInstant();
-        boolean fresh = ((Timestamp) v.get("deadline")).toInstant().isAfter(now);
-        String reason = body == null || body.reason == null ? action : body.reason.strip();
-        require(reason.length() <= 300);
-        if (!attendance && !action.equals("noshow")) require(v.get("group_id") == null);
-        if (Set.of("reschedule", "propose", "acceptProposal").contains(action)) require(
-            !a.exists("select 1 from gg_visits where group_id=?", id)
-        );
-        if (action.equals("order")) {
-            require(state.equals("PAY") && fresh);
-            return payments.order(v);
-        }
-        if (action.equals("delay")) {
-            require(
-                Set.of("CHECKED_IN", "IN_PROGRESS", "CONFIRMED").contains(state) &&
-                    body != null &&
-                    body.time != null &&
-                    body.time.isAfter(((Timestamp) v.get("finishes")).toInstant()) &&
-                    body.time.isBefore(start.plusSeconds(86400))
-            );
-            Timestamp estimate = Timestamp.from(body.time);
-            boolean impact = a.exists(
-                "select 1 from gg_visits where id<>? and (staff=? or chair=?) and starts>=? and starts<? and state not in ('EXPIRED','DONE','DECLINED','CANCELLED','NO_SHOW')",
-                id,
-                v.get("staff"),
-                v.get("chair"),
-                v.get("released"),
-                Timestamp.from(
-                    body.time.plus(
-                        Duration.between(
-                            ((Timestamp) v.get("finishes")).toInstant(),
-                            ((Timestamp) v.get("released")).toInstant()
-                        )
-                    )
-                )
-            );
-            a.db.update(
-                "update gg_visits set estimate=?,reason=?,actor=? where id=?",
-                estimate,
-                impact ? "Delay affects next appointment" : "Delay reported",
-                actor,
-                id
-            );
-            return Map.of("impact", impact);
-        }
-        if (action.equals("sync")) return payments.sync(v);
-        if (action.equals("reschedule") || action.equals("acceptProposal")) {
-            require(
-                start.isAfter(now) && (state.equals("CONFIRMED") || (state.equals("REQUESTED") && fresh))
-            );
-            Instant target =
-                action.equals("acceptProposal") && v.get("proposed") instanceof Timestamp proposed
-                    ? proposed.toInstant()
-                    : body == null
-                      ? null
-                      : body.time;
-            require(target != null && (!action.equals("acceptProposal") || v.get("proposed") != null));
-            a.one("select id from shops where id=? for update", shop);
-            var services = a.db.queryForList(
-                "select service from visit_items where visit=? order by position",
-                Long.class,
-                id
-            );
-            var q = availability.quote(
-                new Pick(shop, (long) v.get("staff"), 0, services, Mode.SPECIFIC, target),
-                actor,
-                id,
-                false
-            );
-            require(
-                q.price().compareTo((BigDecimal) v.get("price")) == 0 &&
-                    Duration.between(start, ((Timestamp) v.get("released")).toInstant()).equals(
-                        Duration.between(target, q.release())
-                    )
-            );
-            a.db.update(
-                "update gg_visits set starts=?,finishes=?,released=?,chair=?,proposed=null,actor=?,reason=?,deadline=least(deadline,?) where id=?",
-                Timestamp.from(target),
-                Timestamp.from(q.completion()),
-                Timestamp.from(q.release()),
-                q.pick().chair(),
-                actor,
-                reason,
-                Timestamp.from(target),
-                id
-            );
-            return Map.of("state", state);
-        }
-        if (action.equals("propose") || action.equals("rejectProposal")) {
-            require(state.equals("CONFIRMED") || (state.equals("REQUESTED") && fresh));
-            boolean propose = action.equals("propose");
-            require(
-                propose
-                    ? body != null && body.time != null && body.time.isAfter(now)
-                    : v.get("proposed") != null
-            );
-            a.db.update(
-                "update gg_visits set proposed=?,actor=?,reason=? where id=?",
-                propose ? Timestamp.from(body.time) : null,
-                actor,
-                reason,
-                id
-            );
-            return Map.of("state", state);
-        }
-        String next = switch (action) {
-            case "approve" -> {
-                require(state.equals("REQUESTED") && fresh);
-                yield "PAY";
-            }
-            case "decline" -> {
-                require(state.equals("REQUESTED") && fresh && !reason.isBlank());
-                yield "DECLINED";
-            }
-            case "stop", "cancel" -> {
-                require(((pending && fresh) || state.equals("CONFIRMED")) && start.isAfter(now));
-                yield "CANCELLED";
-            }
-            case "checkin" -> {
-                require(state.equals("CONFIRMED") && !now.isBefore(start.minusSeconds(1800)));
-                yield "CHECKED_IN";
-            }
-            case "start" -> {
-                require(state.equals("CHECKED_IN") && !now.isBefore(start));
-                yield "IN_PROGRESS";
-            }
-            case "finish" -> {
-                require(state.equals("IN_PROGRESS"));
-                yield "DONE";
-            }
-            case "noshow" -> {
-                require(
-                    state.equals("CONFIRMED") &&
-                        !now.isBefore(
-                            start.plusSeconds(
-                                60L *
-                                    a.db.queryForObject(
-                                        "select grace_minutes from shops where id=?",
-                                        Integer.class,
-                                        shop
-                                    )
-                            )
-                        )
-                );
-                yield "NO_SHOW";
-            }
-            default -> throw new AccessDeniedException("Invalid action");
-        };
-        a.db.update(
-            "update gg_visits set state=?,actor=?,reason=?,proposed=null,deadline=case when ?='PAY' then least(starts,clock_timestamp()+? * interval '1 minute') else deadline end where id=?",
-            next,
-            actor,
-            reason,
-            next,
-            payMinutes,
-            id
-        );
-        if (next.equals("CANCELLED") && v.get("payment") != null) a.db.update(
-            "insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,?,'QUEUED',?) on conflict do nothing",
-            v.get("payment"),
-            id,
-            v.get("token"),
-            reason
-        );
-        return Map.of("state", next);
+        return actions.apply(id, action, body, payMinutes);
     }
 
     static boolean captured(Map<?, ?> pay, String order, int token) {

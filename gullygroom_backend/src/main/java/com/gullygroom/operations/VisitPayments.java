@@ -48,7 +48,7 @@ class VisitPayments {
 
     @PostMapping("/{id}/verify")
     public Object verify(@PathVariable UUID id, @RequestBody Callback cb) {
-        var v = a.one("select * from gg_visits where id=? and customer=? for update", id, a.actor());
+        var v = a.one("select * from gg_visits where id=? and customer=? for update", id, a.customer());
         String order = (String) v.get("gateway_order");
         String pid = cb.razorpay_payment_id;
         check(
@@ -73,7 +73,10 @@ class VisitPayments {
         @RequestHeader("X-Razorpay-Signature") String signature
     ) throws NoSuchAlgorithmException {
         if (
-            raw.length > 262144 || !RazorpayGateway.valid(gateway.hook, raw, signature)
+            gateway.key == null ||
+            !gateway.key.startsWith("rzp_test_") ||
+            raw.length > 262144 ||
+            !RazorpayGateway.valid(gateway.hook, raw, signature)
         ) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var event = mapper.readTree(raw);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw));

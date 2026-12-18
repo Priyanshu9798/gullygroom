@@ -15,6 +15,6 @@ Visits currently duplicates allocation in the form, accepts one service, trusts 
 - [x] 9 Use the same allocator for local walk-ins, offline retry and delays. Check overlaps.
 - [x] 10 Deliver durable in-app events, reminders and role views. Verify rendering.
 - [x] 11 Exercise real PostgreSQL contention, cross-account isolation and payment replay.
-- [ ] 12 Run clean suites and document contracts, limitations and deferred sandbox steps.
+- [x] 12 Run clean suites and document contracts, limitations and deferred sandbox steps.
 
 Keep all checkpoints local. No hosted database, external payments, manual end-to-end testing or deployment.

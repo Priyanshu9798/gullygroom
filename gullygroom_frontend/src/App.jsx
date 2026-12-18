@@ -257,7 +257,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Notifications">
-                <Account view="notifications" />
+                {dataMode === "http" ? <Visits /> : <Account view="notifications" />}
               </TitledRoute>
             </RequireRole>
           }
@@ -302,7 +302,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Walk-in appointment">
-                <Owner view="walk-ins" />
+                {dataMode === "http" ? <Visits owner /> : <Owner view="walk-ins" />}
               </TitledRoute>
             </RequireRole>
           }

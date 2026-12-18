@@ -112,14 +112,11 @@ class Allocation {
         var windows = new HashMap<Long, List<ScheduleService.Window>>();
         for (var row : a.db.queryForList(
             """
-            select t.id,t.display_name,c.id chair,c.number,
-            (select count(*) from gg_visits v where v.staff=t.id and v.starts>=? and v.starts<? and state not in ('EXPIRED','DECLINED','CANCELLED')) load
+            select t.id,t.display_name,c.id chair,c.number
             from shop_staff t join shop_chairs c on c.shop_id=t.shop_id and c.status='ACTIVE'
             where t.shop_id=? and t.status='ACTIVE' and t.bookable and (?=0 or t.id=?) and (?=0 or c.id=?)
             order by case when ? then (select count(*) from gg_visits v where v.staff=t.id and v.starts>=? and v.starts<? and state not in ('EXPIRED','DECLINED','CANCELLED')) end,t.id,c.number
             """,
-            Timestamp.from(day),
-            Timestamp.from(end),
             shop,
             p.staff,
             p.staff,

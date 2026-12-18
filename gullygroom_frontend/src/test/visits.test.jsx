@@ -41,3 +41,22 @@ it.each(["customer", "owner", "staff"])(
     expect(!!screen.queryByText("Book again")).toBe(!owner && !staff);
   },
 );
+
+it("shows walk-in entry for delegated staff", async () => {
+  request
+    .mockResolvedValueOnce({
+      rows: [],
+      shops: [],
+      queueScope: "worker",
+      reception: [{ id: 2, name: "Studio" }],
+    })
+    .mockResolvedValue([]);
+  render(
+    <MemoryRouter>
+      <Visits staff />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/Register walk-in/)).toBeInTheDocument();
+  expect(request).toHaveBeenCalledWith("/visits/walk-menu/2");
+  expect(screen.queryByText("Booking rules")).not.toBeInTheDocument();
+});

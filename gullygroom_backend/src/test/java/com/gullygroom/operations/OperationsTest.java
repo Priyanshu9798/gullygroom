@@ -911,6 +911,7 @@ class OperationsTest {
 
     @Test
     void webhookWithoutSession() throws Exception {
+        gateway.key = "rzp_test_fixture";
         gateway.hook = "fixture";
         byte[] body = "{}".getBytes();
         mvc.perform(
@@ -1044,5 +1045,101 @@ class OperationsTest {
                 h.id()
             )
         ).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void duplicateCaptureNeedsRefund() {
+        var h = ordered();
+        var duplicate = new HashMap<>(payment("captured", 500));
+        duplicate.put("id", "pay_extra" + shop);
+        doReturn(List.of(payment("captured", 500), duplicate))
+            .when(gateway)
+            .payments("order_" + shop);
+        visits.action(h.id(), "sync", null);
+        visits.action(h.id(), "sync", null);
+        assertThat(state(h.id())).isEqualTo("CONFIRMED");
+        assertThat(
+            db.queryForObject("select count(*) from visit_refunds where visit=?", Integer.class, h.id())
+        ).isOne();
+    }
+
+    @Test
+    void alternateAndAssignment() {
+        prepare();
+        long buyer = user(slug + "buyer@example.invalid", "CUSTOMER");
+        login(buyer);
+        var h = request(false);
+        visits.hold(h);
+        login(owner);
+        var alternate = bookingTime().plusSeconds(3600);
+        visits.action(h.id(), "propose", new Visits.Decision("Try later", alternate));
+        login(buyer);
+        visits.action(h.id(), "acceptProposal", null);
+        assertThat(
+            db
+                .queryForObject("select starts from gg_visits where id=?", java.sql.Timestamp.class, h.id())
+                .toInstant()
+        ).isEqualTo(alternate);
+        login(customer);
+        assertThatThrownBy(() -> visits.action(h.id(), "checkin", null)).isInstanceOf(
+            AccessDeniedException.class
+        );
+    }
+
+    @Test
+    void serviceLifecycle() {
+        prepare();
+        var w = new Visits.Walk(
+            UUID.randomUUID(),
+            new Allocation.Pick(shop, staff, cid, List.of(sid), Allocation.Mode.SPECIFIC, bookingTime()),
+            "Guest",
+            null,
+            "CASH",
+            false
+        );
+        visits.walk(w);
+        db.update(
+            "update gg_visits set starts=now()-interval '1 minute',finishes=now()+interval '29 minutes',released=now()+interval '35 minutes' where id=?",
+            w.id()
+        );
+        visits.action(w.id(), "checkin", null);
+        visits.action(w.id(), "start", null);
+        visits.action(w.id(), "finish", null);
+        assertThat(state(w.id())).isEqualTo("DONE");
+        assertThatThrownBy(() -> visits.action(w.id(), "stop", null)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void receptionistIsExplicitAndRevocable() {
+        prepare();
+        long worker = db.queryForObject(
+            "insert into shop_staff(shop_id,user_id,display_name,bookable) values(?,?,'Desk',false) returning id",
+            Long.class,
+            shop,
+            customer
+        );
+        login(customer);
+        assertThatThrownBy(() -> visits.walkMenu(shop)).isInstanceOf(AccessDeniedException.class);
+        login(owner);
+        visits.reception(shop, worker, true);
+        login(customer);
+        assertThat(visits.list(false, true).toString()).contains("Studio");
+        var w = new Visits.Walk(
+            UUID.randomUUID(),
+            new Allocation.Pick(shop, staff, cid, List.of(sid), Allocation.Mode.SPECIFIC, bookingTime()),
+            "Guest",
+            null,
+            "UPI",
+            false
+        );
+        visits.walk(w);
+        assertThat(visits.list(false, true).toString()).doesNotContain(w.id().toString());
+        assertThatThrownBy(() -> visits.action(w.id(), "stop", null)).isInstanceOf(
+            AccessDeniedException.class
+        );
+        login(owner);
+        visits.reception(shop, worker, false);
+        login(customer);
+        assertThatThrownBy(() -> visits.walk(w)).isInstanceOf(AccessDeniedException.class);
     }
 }

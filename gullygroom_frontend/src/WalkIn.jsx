@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef } from "react";
 import { request } from "@/lib/api/client";
 
-export default function WalkIn({ shop, refresh }) {
-  const key = "visitQueue." + shop;
+export default function WalkIn({ shop, scope, refresh }) {
+  const key = "visitQueue." + scope + "." + shop;
   const [menu, setMenu] = useState([]);
   const [pending, setPending] = useState(() => JSON.parse(localStorage.getItem(key) || "[]"));
   const [message, setMessage] = useState("");

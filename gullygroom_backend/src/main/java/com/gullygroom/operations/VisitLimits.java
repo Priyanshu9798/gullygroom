@@ -2,6 +2,7 @@ package com.gullygroom.operations;
 
 import com.gullygroom.security.RedisRateLimiter;
 import jakarta.servlet.http.*;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.*;
@@ -9,10 +10,10 @@ import org.springframework.web.servlet.config.annotation.*;
 @Configuration
 class VisitLimits implements WebMvcConfigurer {
 
-    final SalonAccess a;
-    final RedisRateLimiter limiter;
+    final ObjectProvider<SalonAccess> a;
+    final ObjectProvider<RedisRateLimiter> limiter;
 
-    VisitLimits(SalonAccess a, RedisRateLimiter limiter) {
+    VisitLimits(ObjectProvider<SalonAccess> a, ObjectProvider<RedisRateLimiter> limiter) {
         this.a = a;
         this.limiter = limiter;
     }
@@ -27,10 +28,9 @@ class VisitLimits implements WebMvcConfigurer {
                         HttpServletResponse response,
                         Object handler
                     ) {
-                        if ("POST".equals(request.getMethod())) limiter.checkLimit(
-                            "booking",
-                            "user-" + a.actor()
-                        );
+                        if ("POST".equals(request.getMethod())) limiter
+                            .getObject()
+                            .checkLimit("booking", "user-" + a.getObject().actor());
                         return true;
                     }
                 }

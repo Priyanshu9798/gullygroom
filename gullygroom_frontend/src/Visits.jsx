@@ -427,6 +427,13 @@ export default function Visits({ book = false, owner = false, staff = false }) {
         </section>
       )}
       {!book &&
+        data?.reception?.map((s) => (
+          <section className={card} key={s.id}>
+            <strong>{s.name}</strong>
+            <WalkIn scope={data.queueScope} shop={s.id} refresh={() => reload((n) => n + 1)} />
+          </section>
+        ))}
+      {!book &&
         data?.shops?.map((s) => (
           <section className={card} key={s.id}>
             <strong>{s.name}</strong>
@@ -457,7 +464,26 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 <button disabled={busy}>Save rules</button>
               </form>
             </details>
-            <WalkIn shop={s.id} refresh={() => reload((n) => n + 1)} />
+            <details>
+              <summary>Reception access</summary>
+              <p>Allow selected staff to register walk-ins for this salon.</p>
+              {data.delegates
+                ?.filter((x) => x.shop_id === s.id)
+                .map((x) => (
+                  <label className="block" key={x.id}>
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={x.reception}
+                      onChange={() =>
+                        run(() => post("/reception/" + s.id + "/" + x.id + "/" + !x.reception))
+                      }
+                    />{" "}
+                    {x.display_name}
+                  </label>
+                ))}
+            </details>
+            <WalkIn scope={data.queueScope} shop={s.id} refresh={() => reload((n) => n + 1)} />
             <label>
               <input
                 type="checkbox"
@@ -517,11 +543,12 @@ export default function Visits({ book = false, owner = false, staff = false }) {
             </button>
           );
           const pending = ["PAY", "REQUESTED"].includes(v.state);
+          const expired = pending && Date.parse(v.deadline) <= now;
           const future = Date.parse(v.starts) > Date.now();
           return (
             <article key={v.id} className={card}>
               <strong>
-                {v.salon} · {labels[v.state] || v.state}
+                {v.salon} · {expired ? "Expired" : labels[v.state] || v.state}
               </strong>
               <p>
                 {v.treatment} · ₹{v.price} · {v.barber} · Chair {v.seat}
@@ -553,7 +580,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
-                {owner && !v.group_id && v.state === "REQUESTED" && (
+                {owner && !expired && !v.group_id && v.state === "REQUESTED" && (
                   <>
                     {action("approve", "Approve")}
                     {action("decline", "Decline", () => {
@@ -565,6 +592,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 {!owner &&
                   !staff &&
                   !v.group_id &&
+                  !expired &&
                   v.state === "PAY" &&
                   action("order", "Pay ₹" + v.token / 100 + " · Test", () => pay(v.id))}
                 {!owner &&

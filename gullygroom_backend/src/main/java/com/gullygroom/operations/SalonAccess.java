@@ -25,6 +25,14 @@ class SalonAccess {
         return Long.parseLong(token.getSubject());
     }
 
+    long customer() {
+        long id = actor();
+        if (
+            !exists("select 1 from users where id=? and role='CUSTOMER' and account_status='ACTIVE'", id)
+        ) throw new AccessDeniedException("Customer account required");
+        return id;
+    }
+
     long owner(long shop) {
         long user = actor();
         if (
