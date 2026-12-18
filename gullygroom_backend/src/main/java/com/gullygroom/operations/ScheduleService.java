@@ -150,6 +150,8 @@ class ScheduleService {
     void replace(long shop, long staff, Week week) {
         access.lock(shop);
         validate(week.windows);
+ if(access.exists("select 1 from gg_visits where shop=? and staff=? and released>clock_timestamp() and state in ('REQUESTED','PAY','CONFIRMED','CHECKED_IN','IN_PROGRESS')",shop,staff))
+ throw new BusinessRuleException("Resolve scheduled appointments before replacing this schedule.");
         Map<String, List<Window>> days = new HashMap<>();
         for (var w : week.windows) {
             if (

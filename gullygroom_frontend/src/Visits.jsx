@@ -33,7 +33,7 @@ async function checkout() {
   });
 }
 
-export default function Visits({ book = false, owner = false }) {
+export default function Visits({ book = false, owner = false, staff = false }) {
   const { shopId } = useParams();
   const go = useNavigate();
   const [data, setData] = useState(null);
@@ -49,7 +49,9 @@ export default function Visits({ book = false, owner = false }) {
   const [review, setReview] = useState(null);
   useEffect(() => {
     let live = true;
-    const url = book ? "/visits/menu?slug=" + encodeURIComponent(shopId) : "/visits?owner=" + owner;
+    const url = book
+      ? "/visits/menu?slug=" + encodeURIComponent(shopId)
+      : "/visits?owner=" + owner + "&staff=" + staff;
     async function load() {
       try {
         const result = await request(url, { cache: "no-store" });
@@ -71,7 +73,7 @@ export default function Visits({ book = false, owner = false }) {
       live = false;
       clearInterval(timer);
     };
-  }, [book, shopId, owner, revision]);
+  }, [book, shopId, owner, staff, revision]);
 
   async function run(fn) {
     if (busy) return;
@@ -124,7 +126,13 @@ export default function Visits({ book = false, owner = false }) {
         ← {owner ? "Owner dashboard" : "Salons"}
       </Link>
       <h1 className="text-3xl font-bold">
-        {book ? "Book an appointment" : owner ? "Appointment book" : "My appointments"}
+        {book
+          ? "Book an appointment"
+          : staff
+            ? "My agenda"
+            : owner
+              ? "Appointment book"
+              : "My appointments"}
       </h1>
       <p className="text-sm">Test checkout · Review your booking fee before reserving.</p>
       {error && (
@@ -315,7 +323,7 @@ export default function Visits({ book = false, owner = false }) {
           return (
             <article key={v.id} className={card}>
               <strong>
-                {v.salon} · {labels[v.state]}
+                {v.salon} · {labels[v.state] || v.state}
               </strong>
               <p>
                 {v.treatment} · ₹{v.price} · {v.barber} · Chair {v.seat}
@@ -340,17 +348,23 @@ export default function Visits({ book = false, owner = false }) {
                 {owner && v.state === "REQUESTED" && (
                   <>
                     {action("approve", "Approve")}
-                    {action("decline", "Decline")}
+                    {action("decline", "Decline", () => {
+                      const reason = window.prompt("Reason for declining");
+                      if (reason) return post("/" + v.id + "/decline", { reason });
+                    })}
                   </>
                 )}
                 {!owner &&
+                  !staff &&
                   v.state === "PAY" &&
                   action("order", "Pay ₹" + v.token / 100 + " · Test", () => pay(v.id))}
                 {!owner &&
+                  !staff &&
                   v.ordered &&
                   !v.paid &&
                   action("sync", "Check payment", () => sync(v.id))}
-                {future &&
+                {!staff &&
+                  future &&
                   (pending || v.state === "CONFIRMED") &&
                   action("cancel", "Cancel", () => {
                     if (
@@ -360,10 +374,13 @@ export default function Visits({ book = false, owner = false }) {
                     )
                       return post("/" + v.id + (owner ? "/stop" : "/cancel"));
                   })}
-                {owner &&
-                  v.state === "CONFIRMED" &&
-                  Date.parse(v.finishes) <= Date.now() &&
-                  action("finish", "Mark completed")}
+                {(owner || staff) && v.state === "CONFIRMED" && action("checkin", "Check in")}
+                {owner && v.state === "CONFIRMED" && !future && action("noshow", "No show")}
+                {(owner || staff) && v.state === "CHECKED_IN" && action("start", "Start service")}
+                {(owner || staff) &&
+                  v.state === "IN_PROGRESS" &&
+                  action("finish", "Complete service")}
+                {v.reason && <p>{v.reason}</p>}
               </div>
             </article>
           );

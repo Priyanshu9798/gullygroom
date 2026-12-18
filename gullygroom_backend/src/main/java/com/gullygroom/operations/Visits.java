@@ -106,11 +106,11 @@ class Visits {
     }
 
     @GetMapping
-    public Object list(@RequestParam(defaultValue="false") boolean owner) {
-        long id=owner?a.actor():customer();
-        String scope=owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"v.customer=?";
+    public Object list(@RequestParam(defaultValue="false") boolean owner,@RequestParam(defaultValue="false") boolean staff) {
+        long id=owner||staff?a.actor():customer();
+        String scope=staff?"t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')":owner?"s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')":"v.customer=?";
         var rows=a.db.queryForList("""
-            select v.id,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
+            select v.id,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
             v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
             case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
             from gg_visits v join shops s on s.id=v.shop join shop_staff t on t.id=v.staff
@@ -129,35 +129,51 @@ class Visits {
         a.db.update("update shops set instant_booking=? where id=?",instant,shop);
     }
 
-    @PostMapping("/{id}/{action}")
-    public Object action(@PathVariable UUID id,@PathVariable String action) {
-        var v=a.db.queryForMap("select * from gg_visits where id=? for update",id);
-        boolean own=Set.of("approve","decline","finish","stop").contains(action);
-        if(own) a.owner((Long)v.get("shop"));
-        else require(Objects.equals(v.get("customer"),customer()));
-        String state=(String)v.get("state");
-        boolean pending=Set.of("REQUESTED","PAY").contains(state);
-        boolean fresh=((Timestamp)v.get("deadline")).toInstant().isAfter(clock.instant());
-        if(action.equals("order") || action.equals("sync")) return payment(id,v,state,fresh,action);
-        String next=switch(action) {
-            case "approve" -> { require(state.equals("REQUESTED") && fresh); yield "PAY"; }
-            case "decline" -> { require(state.equals("REQUESTED") && fresh); yield "DECLINED"; }
-            case "stop","cancel" -> {
-                require((pending && fresh || state.equals("CONFIRMED")) &&
-                    ((Timestamp)v.get("starts")).toInstant().isAfter(clock.instant()));
-                yield "CANCELLED";
-            }
-            case "finish" -> {
-                require(state.equals("CONFIRMED") && !((Timestamp)v.get("finishes")).toInstant().isAfter(clock.instant()));
-                yield "DONE";
-            }
-            default -> throw new AccessDeniedException("Invalid action");
-        };
-        a.db.update("update gg_visits set state=?,deadline=clock_timestamp()+interval '5 minutes' where id=?",next,id);
-        return Map.of("state",next);
+    record Decision(String reason,Instant time){}
+    record Rules(int step,int notice,int days,int grace){}
+    @PostMapping("/rules/{shop}")
+    public void rules(@PathVariable long shop,@RequestBody Rules r){
+      a.lock(shop);
+      a.db.update("update shops set slot_minutes=?,notice_minutes=?,advance_days=?,grace_minutes=? where id=?",r.step,r.notice,r.days,r.grace,shop);
     }
+    @PostMapping("/{id}/{action}")
+    public Object action(@PathVariable UUID id,@PathVariable String action,@RequestBody(required=false) Decision body) {
+ var v=a.one("select * from gg_visits where id=? for update",id);
+ long shop=(long)v.get("shop");
+ long actor=a.actor();
+ boolean attendance=Set.of("checkin","start","finish","delay").contains(action);
+ if(attendance && a.exists("select 1 from shop_staff t join users u on u.id=t.user_id where t.shop_id=? and t.id=? and u.id=? and u.account_status='ACTIVE' and t.status='ACTIVE'",shop,v.get("staff"),actor)){}
+ else if(attendance||Set.of("approve","decline","stop","noshow","propose").contains(action)) a.owner(shop);
+ else require(Objects.equals(v.get("customer"),customer()));
+ String state=(String)v.get("state");
+ boolean pending=Set.of("REQUESTED","PAY").contains(state);
+ Instant now=clock.instant(),start=((Timestamp)v.get("starts")).toInstant();
+ boolean fresh=((Timestamp)v.get("deadline")).toInstant().isAfter(now);
+ String reason=body==null||body.reason==null?action:body.reason.strip();
+ require(reason.length()<=300);
+ if(action.equals("order")||action.equals("sync"))return payment(id,v,state,fresh,action);
+ if(action.equals("propose")||action.equals("rejectProposal")){
+ require(state.equals("CONFIRMED")||state.equals("REQUESTED")&&fresh);
+ boolean propose=action.equals("propose");
+ require(propose?body!=null&&body.time!=null&&body.time.isAfter(now):v.get("proposed")!=null);
+ a.db.update("update gg_visits set proposed=?,actor=?,reason=? where id=?",propose?Timestamp.from(body.time):null,actor,reason,id);
+ return Map.of("state",state);
+ }
+ String next=switch(action){
+ case "approve" -> {require(state.equals("REQUESTED")&&fresh);yield "PAY";}
+ case "decline" -> {require(state.equals("REQUESTED")&&fresh&&!reason.isBlank());yield "DECLINED";}
+ case "stop","cancel" -> {require((pending&&fresh||state.equals("CONFIRMED"))&&start.isAfter(now));yield "CANCELLED";}
+ case "checkin" -> {require(state.equals("CONFIRMED")&&!now.isBefore(start.minusSeconds(1800)));yield "CHECKED_IN";}
+ case "start" -> {require(state.equals("CHECKED_IN")&&!now.isBefore(start));yield "IN_PROGRESS";}
+ case "finish" -> {require(state.equals("IN_PROGRESS"));yield "DONE";}
+ case "noshow" -> {require(state.equals("CONFIRMED")&&!now.isBefore(start.plusSeconds(60L*a.db.queryForObject("select grace_minutes from shops where id=?",Integer.class,shop))));yield "NO_SHOW";}
+ default -> throw new AccessDeniedException("Invalid action");
+ };
+ a.db.update("update gg_visits set state=?,actor=?,reason=?,proposed=null,deadline=case when ?='PAY' then least(starts,clock_timestamp()+? * interval '1 minute') else deadline end where id=?",next,actor,reason,next,payMinutes,id);
+ return Map.of("state",next);
+ }
 
-    private Object payment(UUID id,Map<String,Object> v,String state,boolean fresh,String action) {
+     private Object payment(UUID id,Map<String,Object> v,String state,boolean fresh,String action) {
         require(key.startsWith("rzp_test_") && !secret.isBlank());
         var factory=new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);

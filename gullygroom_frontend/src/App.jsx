@@ -444,7 +444,10 @@ export function AppRoutes() {
           element={
             <RequireRole role="STAFF">
               <TitledRoute title="My agenda">
-                <StaffPage view="dashboard" />
+                <>
+                  <StaffPage view="dashboard" />
+                  {dataMode === "http" && <Visits staff />}
+                </>
               </TitledRoute>
             </RequireRole>
           }

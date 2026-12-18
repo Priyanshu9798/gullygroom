@@ -616,4 +616,13 @@ class OperationsTest {
  assertThat(db.queryForObject("select count(*) from visit_items where visit=?",Integer.class,h.id())).isOne();
  assertThatThrownBy(()->request(false)).isInstanceOf(RuntimeException.class);
  }
+
+ @Test void manualApproval(){
+ prepare();long buyer=user(slug+"buyer@example.invalid","CUSTOMER");login(buyer);
+ var h=request(false);visits.hold(h);
+ assertThatThrownBy(()->visits.action(h.id(),"approve",null)).isInstanceOf(AccessDeniedException.class);
+ login(owner);
+ assertThat(visits.action(h.id(),"approve",null)).isEqualTo(Map.of("state","PAY"));
+ assertThatThrownBy(()->visits.action(h.id(),"finish",null)).isInstanceOf(RuntimeException.class);
+ }
 }
