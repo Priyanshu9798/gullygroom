@@ -1,3 +1,4 @@
+import Visits from "./Visits";
 // Root React Router application with all public, booking, auth, workspace, and status routes.
 
 import { Component, Suspense, lazy, useEffect, useState } from "react";
@@ -104,7 +105,13 @@ export function AppRoutes() {
           path="/booking/:shopId/services"
           element={
             <TitledRoute title="Choose services">
-              <Wizard step="services" />
+              {dataMode === "http" ? (
+                <RequireRole role="CUSTOMER">
+                  <Visits book />
+                </RequireRole>
+              ) : (
+                <Wizard step="services" />
+              )}
             </TitledRoute>
           }
         />
@@ -113,7 +120,13 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Pick a date & time">
-                <Wizard step="slot" />
+                {dataMode === "http" ? (
+                  <RequireRole role="CUSTOMER">
+                    <Visits book />
+                  </RequireRole>
+                ) : (
+                  <Wizard step="slot" />
+                )}
               </TitledRoute>
             </RequireRole>
           }
@@ -123,7 +136,13 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Review & confirm">
-                <Wizard step="review" />
+                {dataMode === "http" ? (
+                  <RequireRole role="CUSTOMER">
+                    <Visits book />
+                  </RequireRole>
+                ) : (
+                  <Wizard step="review" />
+                )}
               </TitledRoute>
             </RequireRole>
           }
@@ -198,7 +217,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="My appointments">
-                <Account view="bookings" />
+                {dataMode === "http" ? <Visits /> : <Account view="bookings" />}
               </TitledRoute>
             </RequireRole>
           }
@@ -270,7 +289,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Appointment book">
-                <Owner view="calendar" />
+                {dataMode === "http" ? <Visits owner /> : <Owner view="calendar" />}
               </TitledRoute>
             </RequireRole>
           }

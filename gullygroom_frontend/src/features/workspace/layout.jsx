@@ -54,7 +54,11 @@ const customerLinks = [
 ];
 
 const staffLinks = [
-  { to: "/staff/dashboard", name: dataMode === "http" ? "My workplace" : "My agenda", icon: CalendarDays },
+  {
+    to: "/staff/dashboard",
+    name: dataMode === "http" ? "My workplace" : "My agenda",
+    icon: CalendarDays,
+  },
   { to: "/staff/leave", name: "Leave requests", icon: CalendarOff },
   { to: "/staff/profile", name: "My profile", icon: User },
 ];
@@ -83,8 +87,9 @@ export function Workspace({ children }) {
   }
 
   const barber = path === "/owner/barber" && u.role === "OWNER";
-  const links = barber ? [{ to: "/owner/dashboard", name: "Back to owner", icon: LayoutDashboard }] :
-    u.role === "OWNER"
+  const links = barber
+    ? [{ to: "/owner/dashboard", name: "Back to owner", icon: LayoutDashboard }]
+    : u.role === "OWNER"
       ? ownerLinks
       : u.role === "STAFF"
         ? staffLinks

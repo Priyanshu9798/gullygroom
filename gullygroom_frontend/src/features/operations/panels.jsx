@@ -322,12 +322,13 @@ function Member({ person, view }) {
   const root = "/staff/shops/" + person.shop_id + "/" + person.id;
   const query = useResource(view === "leave" || view === "profile" ? null : root + "/services");
   if (view === "leave") return <Leaves root={root} zone={person.timezone} mine />;
-  if (view === "profile") return (
-    <Card title={person.display_name}>
-      <p>{[person.title, person.level, person.specialization].filter(Boolean).join(" · ")}</p>
-      <p>{person.bio}</p>
-    </Card>
-  );
+  if (view === "profile")
+    return (
+      <Card title={person.display_name}>
+        <p>{[person.title, person.level, person.specialization].filter(Boolean).join(" · ")}</p>
+        <p>{person.bio}</p>
+      </Card>
+    );
   return (
     <>
       <Card title={person.display_name}>
@@ -361,30 +362,38 @@ function Inbox() {
   return (
     <Card title="Salon invitations">
       <Load query={inbox}>
-        {(rows) => rows.length ? rows.map((r) => (
-          <p key={r.id}>{r.salon} · Expires {new Date(r.expires_at).toLocaleString()}</p>
-        )) : <p>No pending invitations. Ask your owner to invite your verified email.</p>}
+        {(rows) =>
+          rows.length ? (
+            rows.map((r) => (
+              <p key={r.id}>
+                {r.salon} · Expires {new Date(r.expires_at).toLocaleString()}
+              </p>
+            ))
+          ) : (
+            <p>No pending invitations. Ask your owner to invite your verified email.</p>
+          )
+        }
       </Load>
       <p>Joining one salon cancels all other pending invitations. Use the latest emailed code.</p>
-          <Field
-            label="Invitation response"
-            name="action"
-            options={[
-              ["accept", "Accept"],
-              ["decline", "Decline"],
-            ]}
-            onChange={(e) => setAction(e.target.value)}
-          />
-          <Form
-            path={"/staff/invitations/" + action}
-            label={action === "accept" ? "Join salon" : "Decline invitation"}
-            confirm={action === "decline" ? "Decline this invitation?" : null}
-          >
-            <Field type="password" label="Invitation code" autoComplete="off" name="token" />
-            {action === "accept" && (
-              <Field name="displayName" label="Public display name" maxLength={100} />
-            )}
-          </Form>
+      <Field
+        label="Invitation response"
+        name="action"
+        options={[
+          ["accept", "Accept"],
+          ["decline", "Decline"],
+        ]}
+        onChange={(e) => setAction(e.target.value)}
+      />
+      <Form
+        path={"/staff/invitations/" + action}
+        label={action === "accept" ? "Join salon" : "Decline invitation"}
+        confirm={action === "decline" ? "Decline this invitation?" : null}
+      >
+        <Field type="password" label="Invitation code" autoComplete="off" name="token" />
+        {action === "accept" && (
+          <Field name="displayName" label="Public display name" maxLength={100} />
+        )}
+      </Form>
     </Card>
   );
 }
@@ -394,13 +403,24 @@ export function MyTeam({ view = "dashboard", barber = false }) {
   return (
     <Workspace>
       <div className="space-y-4">
-        <h1>{barber ? "My barber workspace" : view === "leave" ? "My leave" : view === "profile" ? "My profile" : "My workplace"}</h1>
+        <h1>
+          {barber
+            ? "My barber workspace"
+            : view === "leave"
+              ? "My leave"
+              : view === "profile"
+                ? "My profile"
+                : "My workplace"}
+        </h1>
         <Load query={query}>
           {(rows) => {
             if (rows.length > 1) return <p>Multiple workplaces found. Contact support.</p>;
-            if (!rows.length) return barber
-              ? <p>In Owner → Staff, choose “I also provide services” to set up your profile.</p>
-              : <Inbox />;
+            if (!rows.length)
+              return barber ? (
+                <p>In Owner → Staff, choose “I also provide services” to set up your profile.</p>
+              ) : (
+                <Inbox />
+              );
             const person = rows[0];
             return (
               <>

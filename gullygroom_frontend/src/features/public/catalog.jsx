@@ -454,7 +454,7 @@ export function Discovery() {
           </>
         )}
         <p className="notice-box mt-5">
-          Open a salon to view its service menu. Online booking is unavailable.
+          Open a salon to view its service menu. Choose a salon to request an appointment.
         </p>
       </section>
     );
@@ -1121,7 +1121,12 @@ export function ShopDetail({ id: propId }) {
             ) : (
               <p>Hours unavailable</p>
             )}
-            <p className="notice-box mt-5">Online booking and reviews are unavailable.</p>
+            <Link
+              className="inline-block rounded-xl bg-orange-600 text-white px-5 py-3"
+              to={buildBookingUrl(shop.slug, "services")}
+            >
+              Book appointment
+            </Link>
           </div>
         </div>
         <Directory slug={shop.slug || id} />

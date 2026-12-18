@@ -358,21 +358,27 @@ export function AuthPage({ mode = "login", owner = false, staff = false }) {
         {mode === "register" ? "Make a little time for yourself" : "Welcome back"}
       </div>
       <h1>
-        {staff ? "Create a staff account" : mode === "register"
-          ? owner
-            ? "Your salon, online"
-            : "Find your next fresh start"
-          : "Good to see you again"}
+        {staff
+          ? "Create a staff account"
+          : mode === "register"
+            ? owner
+              ? "Your salon, online"
+              : "Find your next fresh start"
+            : "Good to see you again"}
       </h1>
       <p className="intro">
-        {staff ? "Verify the address your salon invited. Staff accounts are for work only." : mode === "register"
-          ? owner
-            ? "Create an owner profile and submit your salon."
-            : "Create an account to book your next appointment."
-          : "Sign in to book, manage your appointments, or look after your salon."}
+        {staff
+          ? "Verify the address your salon invited. Staff accounts are for work only."
+          : mode === "register"
+            ? owner
+              ? "Create an owner profile and submit your salon."
+              : "Create an account to book your next appointment."
+            : "Sign in to book, manage your appointments, or look after your salon."}
       </p>
       {dataMode === "http" && !staff && !owner && (
-        <Link className="font-semibold text-primary" to="/register/staff">Register as staff</Link>
+        <Link className="font-semibold text-primary" to="/register/staff">
+          Register as staff
+        </Link>
       )}
       {dataMode === "mock" && mode === "login" && (
         <div className="demo-accounts-top">

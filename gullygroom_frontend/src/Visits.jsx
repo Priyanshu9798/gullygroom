@@ -1,0 +1,300 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { request } from "@/lib/api/client";
+
+const post = (path, body = {}) =>
+  request("/visits" + path, { method: "POST", body: JSON.stringify(body) });
+const when = (value) =>
+  new Date(value).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  }) + " IST";
+const button = "rounded-xl bg-orange-700 px-4 py-2 text-white font-semibold disabled:opacity-50";
+const card = "grid gap-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm";
+const labels = {
+  REQUESTED: "Waiting for owner",
+  PAY: "Approved · payment due",
+  CONFIRMED: "Confirmed",
+  DONE: "Completed",
+  CANCELLED: "Cancelled",
+  EXPIRED: "Expired",
+  DECLINED: "Declined",
+};
+
+async function checkout() {
+  if (window.Razorpay) return;
+  await new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Checkout unavailable. Please retry."));
+    document.head.appendChild(script);
+  });
+}
+
+export default function Visits({ book = false, owner = false }) {
+  const { shopId } = useParams();
+  const go = useNavigate();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [revision, reload] = useState(0);
+  const [choice, select] = useState(0);
+  const [notes, setNotes] = useState("");
+  const [time, setTime] = useState("");
+  const [review, setReview] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const url = book ? "/visits/menu?slug=" + encodeURIComponent(shopId) : "/visits?owner=" + owner;
+    async function load() {
+      try {
+        const result = await request(url, { cache: "no-store" });
+        if (live && book) {
+          const unique = new Map();
+          for (const row of result) {
+            unique.set(row.service + "-any", { ...row, staff: 0, barber: "Any available" });
+            unique.set(row.service + "-" + row.staff, row);
+          }
+          setData([...unique.values()]);
+        } else if (live) setData(result);
+      } catch (e) {
+        if (live) setError(e.message);
+      }
+    }
+    load();
+    const timer = book ? null : setInterval(load, 15000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [book, shopId, owner, revision]);
+
+  async function run(fn) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(e.message || "Please refresh and try again.");
+    } finally {
+      setBusy(false);
+      reload((n) => n + 1);
+    }
+  }
+  const option = book && data?.[choice];
+  async function check() {
+    const { staff, shop, service, instant } = option;
+    const pick = { staff, chair: 0, shop, service, start: new Date(time + "+05:30").toISOString() };
+    const q = await post("/quote", pick);
+
+    setReview({ id: crypto.randomUUID(), instant, ...q });
+  }
+  async function sync(id) {
+    const result = await post("/" + id + "/sync");
+    if (result.received === false)
+      throw new Error("Payment not captured yet. Check payment again before retrying.");
+  }
+  async function pay(id) {
+    await checkout();
+    const order = await post("/" + id + "/order");
+    await new Promise((resolve, reject) => {
+      const modal = new window.Razorpay({
+        ...order,
+        name: "GullyGroom",
+        description: "Test deposit",
+        handler: () => sync(id).then(resolve, reject),
+        modal: { ondismiss: () => resolve() },
+      });
+      modal.open();
+    });
+  }
+  return (
+    <main className="mx-auto grid max-w-2xl gap-5 px-4 py-8 text-stone-900">
+      <Link to={owner ? "/owner/dashboard" : "/shops"}>
+        ← {owner ? "Owner dashboard" : "Salons"}
+      </Link>
+      <h1 className="text-3xl font-bold">
+        {book ? "Book an appointment" : owner ? "Appointment book" : "My appointments"}
+      </h1>
+      <p className="text-sm">Test checkout · Your online token counts towards the service price.</p>
+      {error && (
+        <p role="alert" className="text-red-800">
+          {error}
+        </p>
+      )}
+      {!data && !error && <p>Loading…</p>}
+      {book && <Link to="/account/bookings">My appointments →</Link>}
+      {book && data && !option && <p>No bookable staff, chairs or services here yet.</p>}
+      {option && (
+        <section className={card}>
+          <h2 className="text-xl font-bold">{option.salon}</h2>
+          <label>
+            Service · barber
+            <select
+              disabled={busy}
+              value={choice}
+              className="block w-full rounded-lg border p-3"
+              onChange={(e) => {
+                select(Number(e.target.value));
+                setReview(null);
+              }}
+            >
+              {data.map((o, i) => (
+                <option key={i} value={i}>
+                  {o.treatment} · {o.barber}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Start time in India · 21 minutes to 7 days ahead
+            <input
+              disabled={busy}
+              type="datetime-local"
+              className="block w-full rounded-lg border p-3"
+              value={time}
+              onChange={(e) => {
+                setTime(e.target.value);
+                setReview(null);
+              }}
+            />
+          </label>
+          <button className={button} disabled={busy || !time} onClick={() => run(check)}>
+            Check availability
+          </button>
+          {review && (
+            <>
+              <p>
+                {when(review.pick.start)} – {when(review.completion)}
+              </p>
+              <p>
+                {review.barber} · Chair {review.seat}
+              </p>
+              <p>
+                ₹{review.price} total · ₹{review.token / 100} online · ₹
+                {(review.price - review.token / 100).toFixed(2)} at salon
+              </p>
+              <label>
+                Instructions (optional)
+                <textarea
+                  className="block w-full rounded-lg border p-3"
+                  maxLength={300}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </label>
+              <p>
+                {review.instant ? "Instant approval." : "Owner has 10 minutes to respond."} Pay
+                within 5 minutes of approval.
+              </p>
+              <button
+                className={button}
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    const { id, pick, price, release, instant } = review;
+                    await post("", {
+                      id,
+                      pick,
+                      price,
+                      release,
+                      instant,
+                      token: review.token,
+                      notes,
+                    });
+                    go("/account/bookings");
+                  })
+                }
+              >
+                {review.instant ? "Hold & continue" : "Request appointment"}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {!book &&
+        data?.shops?.map((s) => (
+          <section className={card} key={s.id}>
+            <strong>{s.name}</strong>
+            <label>
+              <input
+                type="checkbox"
+                checked={s.instant}
+                disabled={busy}
+                onChange={() => run(() => post("/policy/" + s.id + "/" + !s.instant))}
+              />{" "}
+              Automatically approve new bookings
+            </label>
+          </section>
+        ))}
+      {!book && data?.rows?.length === 0 && <p>No appointments yet.</p>}
+      {!book &&
+        data?.rows?.map((v) => {
+          const action = (key, title, fn = () => post("/" + v.id + "/" + key)) => (
+            <button disabled={busy} className={button} onClick={() => run(fn)}>
+              {title}
+            </button>
+          );
+          const pending = ["PAY", "REQUESTED"].includes(v.state);
+          const future = Date.parse(v.starts) > Date.now();
+          return (
+            <article key={v.id} className={card}>
+              <strong>
+                {v.salon} · {labels[v.state]}
+              </strong>
+              <p>
+                {v.treatment} · ₹{v.price} · {v.barber} · Chair {v.seat}
+              </p>
+              <p>
+                {when(v.starts)}
+                <br />
+                Ref {v.id.slice(0, 8)}
+              </p>
+              {v.notes && <p>{v.notes}</p>}
+              {v.state === "CONFIRMED" && (
+                <p>Due at salon ₹{(v.price - v.token / 100).toFixed(2)}</p>
+              )}
+              {pending && <p>Deadline {when(v.deadline)}</p>}
+              {v.paid && (
+                <p>
+                  ₹{v.token / 100} test payment captured{" "}
+                  {["EXPIRED", "CANCELLED"].includes(v.state) && "· Refund review required"}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {owner && v.state === "REQUESTED" && (
+                  <>
+                    {action("approve", "Approve")}
+                    {action("decline", "Decline")}
+                  </>
+                )}
+                {!owner &&
+                  v.state === "PAY" &&
+                  action("order", "Pay ₹" + v.token / 100 + " · Test", () => pay(v.id))}
+                {!owner &&
+                  v.ordered &&
+                  !v.paid &&
+                  action("sync", "Check payment", () => sync(v.id))}
+                {future &&
+                  (pending || v.state === "CONFIRMED") &&
+                  action("cancel", "Cancel", () => {
+                    if (
+                      window.confirm(
+                        "Cancel appointment? Test payments are not automatically refunded.",
+                      )
+                    )
+                      return post("/" + v.id + (owner ? "/stop" : "/cancel"));
+                  })}
+                {owner &&
+                  v.state === "CONFIRMED" &&
+                  Date.parse(v.finishes) <= Date.now() &&
+                  action("finish", "Mark completed")}
+              </div>
+            </article>
+          );
+        })}
+    </main>
+  );
+}
