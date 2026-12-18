@@ -25,7 +25,7 @@ class InvitationController {
     @PostMapping(ROOT)
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void send(@PathVariable long shop, @RequestBody @Valid InvitationService.Invite p) {
-        invitations.send(shop, p.email(), null, null);
+        invitations.send(shop, p.email(), null, null, p.name());
     }
 
     @PostMapping(ROOT + "/{id}/resend")
@@ -38,6 +38,11 @@ class InvitationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void revoke(@PathVariable long shop, @PathVariable UUID id, @RequestParam long version) {
         invitations.revoke(shop, id, version);
+    }
+
+    @GetMapping("/staff/invitations")
+    List<Map<String, Object>> inbox() {
+        return invitations.inbox();
     }
 
     @PostMapping("/staff/invitations/accept")

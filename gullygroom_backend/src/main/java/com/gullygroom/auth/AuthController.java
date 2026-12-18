@@ -49,7 +49,7 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Register a CUSTOMER or OWNER account")
+    @Operation(summary = "Register a CUSTOMER, STAFF or OWNER account")
     public AuthDtos.RegisterResponse register(
             @Valid @RequestBody AuthDtos.RegisterRequest body,
             HttpServletRequest request

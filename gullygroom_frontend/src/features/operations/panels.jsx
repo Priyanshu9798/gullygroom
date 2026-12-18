@@ -13,8 +13,9 @@ function Invites({ path, zone }) {
   return (
     <>
       <Card title="Invite by email">
-        <p>Invite an existing user or someone who will register with this address.</p>
+        <p>Invite a staff member using their work email.</p>
         <Form label="Send invitation" path={path}>
+          <Field name="name" label="Staff name" maxLength={100} />
           <Field type="email" label="Team member email" name="email" />
         </Form>
       </Card>
@@ -317,9 +318,16 @@ export function Operations({ shops, view, staffId }) {
     </Workspace>
   );
 }
-function Member({ person }) {
+function Member({ person, view }) {
   const root = "/staff/shops/" + person.shop_id + "/" + person.id;
-  const query = useResource(root + "/services");
+  const query = useResource(view === "leave" || view === "profile" ? null : root + "/services");
+  if (view === "leave") return <Leaves root={root} zone={person.timezone} mine />;
+  if (view === "profile") return (
+    <Card title={person.display_name}>
+      <p>{[person.title, person.level, person.specialization].filter(Boolean).join(" · ")}</p>
+      <p>{person.bio}</p>
+    </Card>
+  );
   return (
     <>
       <Card title={person.display_name}>
@@ -343,20 +351,21 @@ function Member({ person }) {
         </Load>
       </Card>
       <Schedule path={root + "/schedule"} readOnly />
-      <Leaves root={root} zone={person.timezone} mine />
+      {view === "barber" && <Leaves root={root} zone={person.timezone} mine />}
     </>
   );
 }
-export function MyTeam() {
-  const query = useResource("/staff/memberships");
-  const [id, setId] = useState();
+function Inbox() {
+  const inbox = useResource("/staff/invitations");
   const [action, setAction] = useState("accept");
   return (
-    <Workspace>
-      <div className="space-y-4">
-        <h1>My team</h1>
-        <Card title="Salon invitation">
-          <p>Use the code sent to your verified email address.</p>
+    <Card title="Salon invitations">
+      <Load query={inbox}>
+        {(rows) => rows.length ? rows.map((r) => (
+          <p key={r.id}>{r.salon} · Expires {new Date(r.expires_at).toLocaleString()}</p>
+        )) : <p>No pending invitations. Ask your owner to invite your verified email.</p>}
+      </Load>
+      <p>Joining one salon cancels all other pending invitations. Use the latest emailed code.</p>
           <Field
             label="Invitation response"
             name="action"
@@ -376,21 +385,27 @@ export function MyTeam() {
               <Field name="displayName" label="Public display name" maxLength={100} />
             )}
           </Form>
-        </Card>
+    </Card>
+  );
+}
+
+export function MyTeam({ view = "dashboard", barber = false }) {
+  const query = useResource("/staff/memberships");
+  return (
+    <Workspace>
+      <div className="space-y-4">
+        <h1>{barber ? "My barber workspace" : view === "leave" ? "My leave" : view === "profile" ? "My profile" : "My workplace"}</h1>
         <Load query={query}>
           {(rows) => {
-            if (!rows.length) return <p>No active salon memberships.</p>;
-            const person = rows.find((r) => r.id === id) ?? rows[0];
+            if (rows.length > 1) return <p>Multiple workplaces found. Contact support.</p>;
+            if (!rows.length) return barber
+              ? <p>In Owner → Staff, choose “I also provide services” to set up your profile.</p>
+              : <Inbox />;
+            const person = rows[0];
             return (
               <>
-                <Field
-                  name="salon"
-                  label="My salon"
-                  value={person.id}
-                  options={rows.map((r) => [r.id, r.shop_name])}
-                  onChange={(e) => setId(+e.target.value)}
-                />
-                <Member key={person.id} person={person} />
+                <h2>{person.shop_name}</h2>
+                <Member key={person.id} person={person} view={barber ? "barber" : view} />
               </>
             );
           }}

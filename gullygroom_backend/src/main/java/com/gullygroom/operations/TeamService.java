@@ -58,6 +58,7 @@ class TeamService {
     Map<String, Object> save(long shop, Long staff, Profile p) {
         access.lock(shop);
         if (staff == null) {
+            if (!p.self) throw new BusinessRuleException("Invite a registered staff account instead.");
             staff = access.db.queryForObject(
                 """
                 insert into shop_staff(shop_id,user_id,display_name,title,bio,experience,level,specialization,bookable)
@@ -65,7 +66,7 @@ class TeamService {
                 """,
                 Long.class,
                 shop,
-                p.self ? access.actor() : null,
+                access.actor(),
                 p.displayName.strip(),
                 p.title,
                 p.bio,

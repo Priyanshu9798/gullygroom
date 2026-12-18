@@ -89,7 +89,7 @@ class OperationsTest {
         slug = UUID.randomUUID().toString();
         owner = user(slug + "@example.org", "OWNER");
         address = slug + "-team@example.org";
-        customer = user(address, "CUSTOMER");
+        customer = user(address, "STAFF");
         login(owner);
         shop = db.queryForObject(
             "insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Studio',?,'GENTS','ACTIVE') returning id",
@@ -159,6 +159,38 @@ class OperationsTest {
         );
     }
 
+    @Test
+    void customerCannotJoinStaff() {
+        String other = slug + "-other@example.org";
+        long id = user(other, "CUSTOMER");
+        invites.send(shop, other, null, null);
+        login(id);
+        assertThat(invites.inbox()).isEmpty();
+        assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(team.mine()).isEmpty();
+    }
+
+    @Test
+    void joiningRevokesOtherSalons() {
+        invites.send(shop, address, null, null);
+        var first = answer();
+        long other = user(slug+"-new@example.org", "OWNER");
+        long second = db.queryForObject(
+            "insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Studio B',?,'GENTS','ACTIVE') returning id",
+            Long.class, other, slug+"b");
+        login(other);
+        invites.send(second, address, null, null);
+        var last = answer();
+        login(customer);
+        assertThat(invites.inbox()).hasSize(2);
+        invites.answer(first, true);
+        assertThat(invites.inbox()).isEmpty();
+        assertThatThrownBy(() -> invites.answer(last, true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(team.mine()).hasSize(1);
+        login(other);
+        assertThat(invites.list(second).getFirst()).containsEntry("status", "REVOKED");
+    }
+
     int race(long actor, Runnable task) throws Exception {
         CyclicBarrier barrier = new CyclicBarrier(2);
         Callable<Integer> op = () -> {
@@ -190,7 +222,7 @@ class OperationsTest {
             ResourceNotFoundException.class
         );
         assertThat(db.queryForObject("select role from users where id=?", String.class, customer)).isEqualTo(
-            "CUSTOMER"
+            "STAFF"
         );
     }
 

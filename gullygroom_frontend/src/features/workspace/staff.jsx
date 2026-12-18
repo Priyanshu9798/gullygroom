@@ -24,7 +24,7 @@ export function StaffPage({ view }) {
   const u = s ? currentUser(s) : null;
   if (!s || !u) return null;
 
-  if (dataMode === "http") return <MyTeam />;
+  if (dataMode === "http") return <MyTeam view={view} />;
   const person = s.staff.find((x) => x.id === u.staffId);
   const shop = s.shops.find((x) => x.id === person?.shopId);
   const bookings = visibleBookings(s);

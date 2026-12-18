@@ -54,7 +54,7 @@ const customerLinks = [
 ];
 
 const staffLinks = [
-  { to: "/staff/dashboard", name: "My agenda", icon: CalendarDays },
+  { to: "/staff/dashboard", name: dataMode === "http" ? "My workplace" : "My agenda", icon: CalendarDays },
   { to: "/staff/leave", name: "Leave requests", icon: CalendarOff },
   { to: "/staff/profile", name: "My profile", icon: User },
 ];
@@ -82,7 +82,8 @@ export function Workspace({ children }) {
     );
   }
 
-  const links =
+  const barber = path === "/owner/barber" && u.role === "OWNER";
+  const links = barber ? [{ to: "/owner/dashboard", name: "Back to owner", icon: LayoutDashboard }] :
     u.role === "OWNER"
       ? ownerLinks
       : u.role === "STAFF"
@@ -117,12 +118,12 @@ export function Workspace({ children }) {
   return (
     <div className="workspace">
       <aside className="workspace-sidebar">
-        <p className="workspace-label">{u.role.toLowerCase()} workspace</p>
+        <p className="workspace-label">{barber ? "barber" : u.role.toLowerCase()} workspace</p>
         <nav className="workspace-links" aria-label="Workspace navigation">
-          {dataMode === "http" && (
-            <Link to="/account/team" className={path === "/account/team" ? "active" : ""}>
+          {dataMode === "http" && u.role === "OWNER" && !barber && (
+            <Link to="/owner/barber">
               <Users />
-              My team
+              Switch to barber
             </Link>
           )}
           {links.map((x) => {

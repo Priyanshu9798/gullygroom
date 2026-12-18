@@ -96,7 +96,7 @@ const schema = z.object({
 });
 
 // One component for all the sign-in related screens; `mode` picks which one.
-export function AuthPage({ mode = "login", owner = false }) {
+export function AuthPage({ mode = "login", owner = false, staff = false }) {
   const workspace = useStore();
   const nav = useNavigate();
   const location = useLocation();
@@ -358,19 +358,22 @@ export function AuthPage({ mode = "login", owner = false }) {
         {mode === "register" ? "Make a little time for yourself" : "Welcome back"}
       </div>
       <h1>
-        {mode === "register"
+        {staff ? "Create a staff account" : mode === "register"
           ? owner
             ? "Your salon, online"
             : "Find your next fresh start"
           : "Good to see you again"}
       </h1>
       <p className="intro">
-        {mode === "register"
+        {staff ? "Verify the address your salon invited. Staff accounts are for work only." : mode === "register"
           ? owner
             ? "Create an owner profile and submit your salon."
             : "Create an account to book your next appointment."
           : "Sign in to book, manage your appointments, or look after your salon."}
       </p>
+      {dataMode === "http" && !staff && !owner && (
+        <Link className="font-semibold text-primary" to="/register/staff">Register as staff</Link>
+      )}
       {dataMode === "mock" && mode === "login" && (
         <div className="demo-accounts-top">
           <div className="flex items-center justify-between gap-2 mb-3">
@@ -414,7 +417,7 @@ export function AuthPage({ mode = "login", owner = false }) {
                 name: value.name,
                 email,
                 password: value.password,
-                role: owner ? "OWNER" : "CUSTOMER",
+                role: staff ? "STAFF" : owner ? "OWNER" : "CUSTOMER",
               });
               nav("/verify-email", { state: { email } });
             } else {
@@ -425,7 +428,7 @@ export function AuthPage({ mode = "login", owner = false }) {
               });
               const user = state ? currentUser(state) : null;
               if (user) {
-                const dest = safeNext(next);
+                const dest = user.role === "STAFF" ? null : safeNext(next);
                 nav(dest || roleHome[user.role]);
               }
             }

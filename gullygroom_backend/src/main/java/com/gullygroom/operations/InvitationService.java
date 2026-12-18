@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 class InvitationService {
 
-    record Invite(@NotBlank @Email @Size(max = 255) String email) {}
+    record Invite(@NotBlank @Email @Size(max = 255) String email, @NotBlank @Size(max = 100) String name) {}
 
     record Answer(@NotBlank @Size(max = 256) String token, @Size(max = 100) String displayName) {}
 
@@ -84,6 +84,21 @@ class InvitationService {
     }
 
     void send(long shop, String address, UUID previous, Long version) {
+        send(shop, address, previous, version, null);
+    }
+
+    List<Map<String, Object>> inbox() {
+        return access.db.queryForList("""
+            select i.id, s.name as salon, i.invited_name, i.expires_at
+            from users u join staff_invitations i on lower(u.email)=i.email
+            join shops s on s.id=i.shop_id
+            where u.id=? and u.role='STAFF' and u.email_verified and u.account_status='ACTIVE'
+            and i.membership and i.status='PENDING' and i.expires_at>?
+            and s.status not in ('ARCHIVED','SUSPENDED') order by i.created_at desc
+            """, access.actor(), Timestamp.from(clock.instant()));
+    }
+
+    void send(long shop, String address, UUID previous, Long version, String name) {
         access.owner(shop);
         limit();
         String token = crypto.generateOpaqueToken();
@@ -120,20 +135,21 @@ class InvitationService {
             ) throw new ConflictException("Already on this team.");
             access.db.update(
                 """
-                insert into staff_invitations(id,membership,shop_id,email,invited_by_user_id,token_hash,status,expires_at)
-                values(?,true,?,?,?,?,'PENDING',?)
+                insert into staff_invitations(id,membership,shop_id,email,invited_by_user_id,token_hash,status,expires_at,invited_name)
+                values(?,true,?,?,?,?,'PENDING',?,?)
                 """,
                 UUID.randomUUID(),
                 shop,
                 normalized,
                 access.actor(),
                 hash,
-                expiry
+                expiry,
+                name == null ? null : name.strip()
             );
             return normalized;
         });
         String text =
-            "Register or sign in with this email on GullyGroom. Open My team and enter this invitation code: " +
+            "Register or sign in with this email as Staff on GullyGroom. Open Staff dashboard and enter this invitation code: " +
             token;
         try {
             if (
@@ -171,6 +187,11 @@ class InvitationService {
         String hash = "membership:" + crypto.sha256Hex(answer.token.strip());
         long actor = access.actor();
         tx.executeWithoutResult(transaction -> {
+            // Serialize accepts across shops before locking any invitation.
+            var user = access.one("""
+                select lower(email) as address from users where id=? and role='STAFF'
+                and email_verified and account_status='ACTIVE' for update
+                """, actor);
             var row = access.one(
                 """
                 select i.id,i.shop_id from staff_invitations i join users u on lower(u.email)=i.email
@@ -184,6 +205,8 @@ class InvitationService {
                 actor
             );
             if (accept) {
+                if (access.exists("select 1 from shop_staff where user_id=? and status<>'ARCHIVED'", actor))
+                    throw new ConflictException("Leave your current salon before joining another.");
                 if (
                     answer.displayName == null || answer.displayName.isBlank()
                 ) throw new BusinessRuleException("Display name required.");
@@ -193,6 +216,11 @@ class InvitationService {
                     actor,
                     answer.displayName.strip()
                 );
+                access.db.update("""
+                    update staff_invitations set status='REVOKED', revoked_at=now(),
+                    updated_at=now(), version=version+1 where membership and status='PENDING'
+                    and email=? and id<>?
+                    """, user.get("address"), row.get("id"));
             }
             access.db.update(
                 """

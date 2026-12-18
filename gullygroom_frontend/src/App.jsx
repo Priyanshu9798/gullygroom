@@ -156,6 +156,9 @@ export function AppRoutes() {
             </TitledRoute>
           }
         />
+        {dataMode === "http" && (
+          <Route path="/register/staff" element={<AuthPage mode="register" staff />} />
+        )}
         <Route
           path="/register/owner"
           element={
@@ -397,10 +400,10 @@ export function AppRoutes() {
         {dataMode === "http" && (
           <>
             <Route
-              path="/account/team"
+              path="/owner/barber"
               element={
-                <RequireRole role="AUTHENTICATED">
-                  <MyTeam />
+                <RequireRole role="OWNER">
+                  <MyTeam barber />
                 </RequireRole>
               }
             />

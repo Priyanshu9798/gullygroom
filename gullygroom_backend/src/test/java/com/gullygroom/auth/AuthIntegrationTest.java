@@ -250,7 +250,7 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void rejectsPublicAdminAndStaffRegistrationAndEnforcesCsrf() throws Exception {
+    void rejectsAdminAllowsStaffRegistrationAndEnforcesCsrf() throws Exception {
         // Missing CSRF on POST /register -> 403 Forbidden
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -282,18 +282,22 @@ class AuthIntegrationTest {
 
         // Public STAFF registration -> 403 Forbidden
         mockMvc.perform(post("/api/v1/auth/register")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "fullName": "Fake Staff",
-                                  "email": "fakestaff@gullygroom.in",
-                                  "password": "StrongPassword123!",
-                                  "role": "STAFF",
-                                  "termsAccepted": true
-                                }
-                                """))
-                .andExpect(status().isForbidden());
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "fullName": "Test Staff",
+                          "email": "fakestaff@gullygroom.in",
+                          "password": "StrongPassword123!",
+                          "role": "STAFF",
+                          "termsAccepted": true
+                        }
+                        """))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.role").value("STAFF"))
+        .andExpect(jsonPath("$.accountStatus")
+                .value("PENDING_VERIFICATION"))
+        .andExpect(jsonPath("$.emailVerified").value(false));
     }
 
     @Test

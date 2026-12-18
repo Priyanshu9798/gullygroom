@@ -68,13 +68,14 @@ it("submits null inheritance without converting an explicit zero price to null",
 it("does not duplicate a pending staff submission", async () => {
   request.mockImplementation(() => new Promise(() => {}));
   show(<Resources kind="staff" root="/owner/shops/4" rows={[]} />);
-  fireEvent.click(screen.getByText("Add staff member"));
+  fireEvent.click(screen.getByText("I also provide services"));
   fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Stylist" } });
   const form = screen.getByText("Save").closest("form");
   fireEvent.submit(form);
   fireEvent.submit(form);
   await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   expect(request.mock.calls[0][0]).toBe("/owner/shops/4/staff");
+  expect(JSON.parse(request.mock.calls[0][1].body).self).toBe(true);
 });
 it("loads the public directory and never offers booking", async () => {
   request.mockImplementation(async (path) =>

@@ -16,7 +16,7 @@ function Editor({ kind, path, record: r = {}, people, close }) {
       return {
         ...d,
         version,
-        self: !!d.self,
+        self: !r.id,
         bookable: !!d.bookable,
         experience: d.experience ? +d.experience : null,
       };
@@ -80,7 +80,7 @@ function Editor({ kind, path, record: r = {}, people, close }) {
             <Toggle name="bookable" value={r.bookable}>
               Include in operational checks
             </Toggle>
-            {!r.id && <Toggle name="self">Use my owner account</Toggle>}
+            {!r.id && <p>This profile will use your own owner account.</p>}
           </>
         ) : (
           <>
@@ -280,13 +280,12 @@ export function Resources({ kind, root, rows, people = [], links = [], zone }) {
           disabled={kind === "chairs" && rows.filter((r) => r.status !== "ARCHIVED").length >= 4}
           onClick={() => setEdit({})}
         >
-          Add {names[kind]}
+          {kind === "staff" ? "I also provide services" : "Add " + names[kind]}
         </Button>
       </div>
       {kind === "staff" && (
         <p className="text-sm">
-          Add an offline profile or yourself here. For a team member who needs sign-in access, use
-          Invitations instead.
+          Use Invitations to add employees. Each employee must verify a staff account.
         </p>
       )}
       {last > 0 && (
