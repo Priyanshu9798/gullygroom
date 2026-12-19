@@ -27,6 +27,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -963,6 +965,51 @@ class OperationsTest {
         db.update("update gg_visits set deadline=now()-interval '1 second' where id=?", next.id());
         new VisitExpiry(new SalonAccess(db)).release();
         assertThat(state(next.id())).isEqualTo("EXPIRED");
+    }
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Test
+    void holdDoesNotWaitForAnotherSalonsExpiredRow() throws Exception {
+        prepare();
+        login(user(slug + "-other-buyer@example.invalid", "CUSTOMER"));
+        var unrelated = request(false);
+        visits.hold(unrelated);
+
+        // Set up a new salon using the existing independent fixture, then reserve its slot.
+        setup();
+        prepare();
+        long previous = user(slug + "-previous@example.invalid", "CUSTOMER");
+        login(previous);
+        var stale = request(false);
+        visits.hold(stale);
+        db.update("update gg_visits set deadline=now()-interval '1 second' where id=?", stale.id());
+
+        login(user(slug + "-buyer@example.invalid", "CUSTOMER"));
+        var replacement = request(false);
+        db.update("update gg_visits set deadline=now()+interval '3 seconds' where id=?", unrelated.id());
+        try (var connection = Objects.requireNonNull(db.getDataSource()).getConnection()) {
+            connection.setAutoCommit(false);
+            try (var lock = connection.prepareStatement("select state from gg_visits where id=? for update")) {
+                lock.setObject(1, unrelated.id());
+                try (var row = lock.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                    assertThat(row.getString(1)).isEqualTo("REQUESTED");
+                }
+                try (var wait = connection.createStatement()) {
+                    wait.execute("select pg_sleep(3)");
+                }
+                new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    db.execute("set local lock_timeout='500ms'");
+                    visits.hold(replacement);
+                });
+                assertThat(state(replacement.id())).isEqualTo("REQUESTED");
+                assertThat(state(stale.id())).isEqualTo("EXPIRED");
+            } finally {
+                connection.rollback();
+            }
+        }
     }
 
     @Test
