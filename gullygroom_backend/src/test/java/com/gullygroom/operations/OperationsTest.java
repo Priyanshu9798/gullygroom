@@ -1155,4 +1155,38 @@ class OperationsTest {
  assertThat(options.options(slug+"-unknown").missing()).contains("Salon temporarily unavailable.");
  assertThatThrownBy(()->options.readiness(shop)).isInstanceOf(AccessDeniedException.class);
  }
+
+ @Autowired BookingInbox inbox;
+ long unread(){return ((Number)((Map<?,?>)inbox.count()).get("unread")).longValue();}
+ @Test void confirmationFanout()throws Exception{
+ var h=ordered();
+ long buyer=db.queryForObject("select customer from gg_visits where id=?",Long.class,h.id());
+ db.update("update shop_staff set user_id=? where id=?",customer,staff);
+ long unrelated=user(slug+"unrelated@example.invalid","STAFF");
+ db.update("insert into shop_staff(shop_id,user_id,display_name) values(?,?,'Unrelated')",shop,unrelated);
+ inbox.all();
+ var bytes=new tools.jackson.databind.ObjectMapper().writeValueAsBytes(Map.of("event","payment.captured","payload",Map.of("payment",Map.of("entity",payment("captured",500)))));
+ payments.webhook(bytes,sign(bytes));payments.webhook(bytes,sign(bytes));
+ assertThat(state(h.id())).isEqualTo("CONFIRMED");
+ assertThat(unread()).isOne();
+ assertThat(inbox.page(0).toString()).contains("/account/bookings/"+h.id());
+ long notice=db.queryForObject("select id from booking_inbox where recipient=? and visit=? and event='CONFIRMED'",Long.class,buyer,h.id());
+ login(unrelated);assertThat(unread()).isZero();
+ assertThatThrownBy(()->inbox.mark(notice)).isInstanceOf(AccessDeniedException.class);
+ login(owner);assertThat(unread()).isOne();assertThat(visits.list(true,false).toString()).contains(h.id().toString());
+ inbox.all();assertThat(unread()).isZero();
+ login(customer);assertThat(unread()).isOne();assertThat(visits.list(false,true).toString()).contains(h.id().toString());
+ login(buyer);inbox.mark(notice);assertThat(unread()).isZero();
+ visits.action(h.id(),"reschedule",new Visits.Decision("move",bookingTime().plusSeconds(3600)));
+ visits.action(h.id(),"cancel",null);
+ for(long recipient:List.of(buyer,owner,customer)){
+ login(recipient);assertThat(inbox.page(0).toString()).contains("RESCHEDULED","CANCELLED");
+ }
+ }
+ @Test void manualAudience(){
+ prepare();long buyer=user(slug+"buyer@example.invalid","CUSTOMER");login(buyer);
+ var h=request(false);visits.hold(h);assertThat(unread()).isOne();
+ login(owner);assertThat(unread()).isOne();visits.action(h.id(),"approve",null);assertThat(unread()).isOne();
+ login(buyer);assertThat(inbox.page(0).toString()).contains("APPROVED","PAYMENT_REQUIRED");
+ }
 }
