@@ -1,4 +1,4 @@
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { it, expect, vi, afterEach } from "vitest";
 import Visits from "../Visits";
@@ -59,4 +59,44 @@ it("shows walk-in entry for delegated staff", async () => {
   expect(await screen.findByText(/Register walk-in/)).toBeInTheDocument();
   expect(request).toHaveBeenCalledWith("/visits/walk-menu/2");
   expect(screen.queryByText("Booking rules")).not.toBeInTheDocument();
+});
+
+it("limits multiple services to shared staff and requests server slots", async () => {
+  const base = {
+    shop: 5,
+    staff: 7,
+    barber: "Ari",
+    service: 2,
+    treatment: "Trim",
+    price: 80,
+    duration: 15,
+  };
+  request
+    .mockResolvedValueOnce({
+      missing: [],
+      offers: [
+        base,
+        { ...base, service: 3, treatment: "Wash" },
+        { ...base, service: 4, staff: 8, treatment: "Colour" },
+      ],
+    })
+    .mockResolvedValueOnce([]);
+  render(
+    <MemoryRouter initialEntries={["/booking/demo/services?services=3"]}>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("checkbox", { name: /Wash/ })).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Trim/ }));
+  expect(screen.getByRole("checkbox", { name: /Colour/ })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/Barber preference/), { target: { value: "staff-7" } });
+  fireEvent.change(screen.getByLabelText(/Date in India/), { target: { value: "2030-01-01" } });
+  fireEvent.click(screen.getByText("Find times"));
+  await waitFor(() => expect(request.mock.calls[1][0]).toBe("/visits/slots"));
+  expect(JSON.parse(request.mock.calls[1][1].body).pick).toMatchObject({
+    services: [3, 2],
+    staff: 7,
+    mode: "SPECIFIC",
+  });
+  expect(await screen.findByText(/No openings/)).toBeVisible();
 });

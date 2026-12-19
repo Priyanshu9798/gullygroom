@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, it, expect, vi } from "vitest";
@@ -77,13 +78,20 @@ it("does not duplicate a pending staff submission", async () => {
   expect(request.mock.calls[0][0]).toBe("/owner/shops/4/staff");
   expect(JSON.parse(request.mock.calls[0][1].body).self).toBe(true);
 });
-it("loads the public directory and never offers booking", async () => {
+it("loads the public directory and links the chosen service to booking", async () => {
   request.mockImplementation(async (path) =>
     path.endsWith("/services") ? [{ id: 3, name: "Haircut", price: 150, duration: 30 }] : [],
   );
-  show(<Directory slug="studio" />);
+  show(
+    <MemoryRouter>
+      <Directory slug="studio" />
+    </MemoryRouter>,
+  );
   expect(await screen.findByText(/Haircut/)).toBeVisible();
   expect(await screen.findByText(/No operational chairs/)).toBeVisible();
-  expect(screen.queryByRole("button", { name: /book/i })).toBeNull();
+  expect(screen.getByRole("link", { name: "Choose this service" })).toHaveAttribute(
+    "href",
+    "/booking/studio/services?services=3",
+  );
   expect(request.mock.calls.every(([, opts]) => opts.skipAuth)).toBe(true);
 });

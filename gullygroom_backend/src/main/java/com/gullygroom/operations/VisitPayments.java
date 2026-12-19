@@ -88,10 +88,10 @@ class VisitPayments {
         if (event.path("event").asString("").startsWith("refund.")) {
             var refund = payload.path("refund").path("entity");
             a.db.update(
-                "update visit_refunds set status=?,updated=now() where reference=? and payment=? and status<>'PROCESSED' and amount=? and ? in ('PROCESSED','FAILED')",
+                "update visit_refunds set status=?,updated=now() where reference=? and payment=? and status<>'PROCESSED' and status<>? and amount=? and ? in ('PROCESSED','FAILED')",
                 refund.path("status").asString("").toUpperCase(Locale.ROOT),
                 refund.path("id").asString(""),
-                refund.path("payment_id").asString(""),
+                refund.path("payment_id").asString(""),refund.path("status").asString("").toUpperCase(Locale.ROOT),
                 refund.path("amount").asInt(),
                 refund.path("status").asString("").toUpperCase(Locale.ROOT)
             );

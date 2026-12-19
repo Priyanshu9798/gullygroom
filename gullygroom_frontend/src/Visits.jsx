@@ -1,6 +1,6 @@
 import WalkIn from "./WalkIn";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useSearchParams, Link, useNavigate, useParams } from "react-router-dom";
 import { request } from "@/lib/api/client";
 
 const post = (path, body = {}) =>
@@ -34,6 +34,34 @@ async function checkout() {
   });
 }
 
+function Readiness({ shop }) {
+  const [issues, setIssues] = useState(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    request("/visits/readiness/" + shop, { signal: abort.signal })
+      .then(setIssues)
+      .catch(() => {
+        if (!abort.signal.aborted) setIssues(["Could not check readiness."]);
+      });
+    return () => abort.abort();
+  }, [shop]);
+  return (
+    <div role="status">
+      {!issues ? (
+        "Checking configuration…"
+      ) : issues.length ? (
+        <>
+          <strong>Online booking needs attention</strong>
+          {issues.map((issue) => (
+            <p key={issue}>{issue}</p>
+          ))}
+        </>
+      ) : (
+        "Booking configured · times depend on daily availability"
+      )}
+    </div>
+  );
+}
 export default function Visits({ book = false, owner = false, staff = false }) {
   const { shopId, bookingId } = useParams();
   const go = useNavigate();
@@ -50,7 +78,10 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, reload] = useState(0);
-  const [choice, select] = useState(0);
+  const [params] = useSearchParams();
+  const wanted = Number(params.get("services"));
+  const [choice, select] = useState(null);
+  const [missing, setMissing] = useState([]);
   const [notes, setNotes] = useState("");
   const [guests, setGuests] = useState([]);
   const [parallel, setParallel] = useState(false);
@@ -64,18 +95,14 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   useEffect(() => {
     let live = true;
     const url = book
-      ? "/visits/menu?slug=" + encodeURIComponent(shopId)
+      ? "/visits/options?slug=" + encodeURIComponent(shopId)
       : "/visits?owner=" + owner + "&staff=" + staff;
     async function load() {
       try {
         const result = await request(url, { cache: "no-store" });
         if (live && book) {
-          const unique = new Map();
-          for (const row of result) {
-            unique.set(row.service + "-any", { ...row, staff: 0, barber: "Any available" });
-            unique.set(row.service + "-" + row.staff, row);
-          }
-          setData([...unique.values()]);
+          setData(result.offers);
+          setMissing(result.missing);
         } else if (live) setData(result);
       } catch (e) {
         if (live) setError(e.message);
@@ -96,7 +123,11 @@ export default function Visits({ book = false, owner = false, staff = false }) {
     try {
       await fn();
     } catch (e) {
-      setError(e.message || "Please refresh and try again.");
+      if (book && e.status === 409) {
+        setSlots(null);
+        setReview(null);
+        setError("That slot is no longer available. Find times again.");
+      } else setError(e.message || "Please refresh and try again.");
     } finally {
       setBusy(false);
       reload((n) => n + 1);
@@ -121,9 +152,26 @@ export default function Visits({ book = false, owner = false, staff = false }) {
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
-  const option = book && data?.[choice];
+  const offers = book && Array.isArray(data) ? data : [];
+  const services = [...new Map(offers.map((x) => [x.service, x])).values()];
+  const selected = choice ?? (wanted || services[0]?.service);
+  const [barber, setBarber] = useState(0);
+  const option = services.find((x) => x.service === selected);
+  const team = offers.filter(
+    (x) =>
+      x.service === selected &&
+      extra.every((id) => offers.some((y) => y.staff === x.staff && y.service === id)),
+  );
+  function resetSelection() {
+    setSlots(null);
+    setReview(null);
+    setGuests([]);
+    setBarber(0);
+  }
+
   async function check() {
-    const { staff, shop, service } = option;
+    const { shop, service } = option;
+    const staff = barber;
     const pick = {
       staff,
       chair: 0,
@@ -132,6 +180,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
       mode: staff ? "SPECIFIC" : mode,
     };
     setReview(null);
+    setSlots(null);
     setSlots(await post("/slots", { pick, date }));
   }
   async function sync(id) {
@@ -155,7 +204,13 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 : reject(new Error("Capture pending. Check payment again.")),
             reject,
           ),
-        modal: { ondismiss: () => resolve() },
+        modal: {
+          ondismiss: () => reject(new Error("Checkout closed. Check payment before retrying.")),
+        },
+      });
+      modal.on?.("payment.failed", () => {
+        reject(new Error("Payment failed. Check payment before retrying."));
+        modal.close?.();
       });
       modal.open();
     });
@@ -177,76 +232,92 @@ export default function Visits({ book = false, owner = false, staff = false }) {
       <p className="text-sm">Test checkout · Review your booking fee before reserving.</p>
       {error && (
         <p role="alert" className="text-red-800">
-          {error}
+          {error}{" "}
+          <button
+            className="underline"
+            onClick={() => {
+              setError("");
+              reload((n) => n + 1);
+            }}
+          >
+            Retry
+          </button>
         </p>
       )}
       {!data && !error && <p>Loading…</p>}
       {book && <Link to="/account/bookings">My appointments →</Link>}
-      {book && data && !option && <p>No bookable staff, chairs or services here yet.</p>}
-      {option && (
+      {book && data && missing.length > 0 && (
+        <div role="status" className={card}>
+          {missing.map((x) => (
+            <p key={x}>{x}</p>
+          ))}
+        </div>
+      )}
+      {book && data && services.length > 0 && (
         <section className={card}>
-          <h2 className="text-xl font-bold">{option.salon}</h2>
+          <h2 className="text-xl font-bold">{services[0].salon}</h2>
+          {!option && (
+            <p role="status">No eligible barber for that service. Choose another service.</p>
+          )}
+          <fieldset disabled={busy}>
+            <legend className="font-bold">Select services</legend>
+            {services.map((x) => {
+              const prices = offers.filter((y) => y.service === x.service);
+              const primary = x.service === selected;
+              const checked = primary || extra.includes(x.service);
+              const compatible =
+                !option || checked || team.some((y) => prices.some((z) => z.staff === y.staff));
+              return (
+                <label key={x.service} className="block border-b py-3">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={!compatible}
+                    onChange={(e) => {
+                      resetSelection();
+                      if (!option) select(x.service);
+                      else if (primary) {
+                        select(extra[0] ?? -1);
+                        setExtra(extra.slice(1));
+                      } else
+                        setExtra(
+                          e.target.checked
+                            ? [...extra, x.service]
+                            : extra.filter((id) => id !== x.service),
+                        );
+                    }}
+                  />{" "}
+                  {x.treatment} · from ₹{Math.min(...prices.map((y) => y.price))} ·{" "}
+                  {Math.min(...prices.map((y) => y.duration))} min minimum{" "}
+                  {!compatible && "· No shared barber"}
+                </label>
+              );
+            })}
+          </fieldset>
           <label>
-            Service · barber
+            Barber preference
             <select
-              disabled={busy}
-              value={choice}
               className="block w-full rounded-lg border p-3"
+              disabled={busy || !option}
+              value={barber ? "staff-" + barber : mode}
               onChange={(e) => {
-                select(Number(e.target.value));
+                const val = e.target.value;
                 setSlots(null);
-                setExtra([]);
                 setReview(null);
+                setBarber(val.startsWith("staff-") ? Number(val.slice(6)) : 0);
+                if (!val.startsWith("staff-")) setMode(val);
               }}
             >
-              {data.map((o, i) => (
-                <option key={i} value={i}>
-                  {o.treatment} · {o.barber}
+              <option value="AUTO">Balance workloads</option>
+              <option value="ANY">Any available barber</option>
+              <option value="FASTEST">Earliest finish</option>
+              {team.map((x) => (
+                <option key={x.staff} value={"staff-" + x.staff}>
+                  {x.barber}
                 </option>
               ))}
             </select>
           </label>
-          <fieldset disabled={busy}>
-            <legend>Additional services</legend>
-            {data
-              .filter((x) => !x.staff && x.service !== option.service)
-              .map((x) => (
-                <label key={x.service} className="block">
-                  <input
-                    type="checkbox"
-                    checked={extra.includes(x.service)}
-                    onChange={(e) => {
-                      setExtra(
-                        e.target.checked
-                          ? [...extra, x.service]
-                          : extra.filter((id) => id !== x.service),
-                      );
-                      setReview(null);
-                      setSlots(null);
-                    }}
-                  />{" "}
-                  {x.treatment}
-                </label>
-              ))}
-          </fieldset>
-          {!option.staff && (
-            <label>
-              Assignment{" "}
-              <select
-                disabled={busy}
-                value={mode}
-                onChange={(e) => {
-                  setMode(e.target.value);
-                  setReview(null);
-                  setSlots(null);
-                }}
-              >
-                <option value="AUTO">Balance workloads</option>
-                <option value="FASTEST">Earliest finish</option>
-                <option value="ANY">Any eligible barber</option>
-              </select>
-            </label>
-          )}
           <label>
             Date in India{" "}
             <input
@@ -260,7 +331,11 @@ export default function Visits({ book = false, owner = false, staff = false }) {
               }}
             />
           </label>
-          <button className={button} disabled={busy || !date} onClick={() => run(check)}>
+          <button
+            className={button}
+            disabled={busy || !date || !option || !team.length}
+            onClick={() => run(check)}
+          >
             Find times
           </button>
           {busy && (
@@ -311,31 +386,29 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                         )
                       }
                     />
-                    {data
-                      .filter((x) => !x.staff)
-                      .map((x) => (
-                        <label className="block" key={x.service}>
-                          <input
-                            type="checkbox"
-                            checked={g.services.includes(x.service)}
-                            onChange={(e) =>
-                              setGuests(
-                                guests.map((y, i) =>
-                                  i === index
-                                    ? {
-                                        ...y,
-                                        services: e.target.checked
-                                          ? [...g.services, x.service]
-                                          : g.services.filter((id) => id !== x.service),
-                                      }
-                                    : y,
-                                ),
-                              )
-                            }
-                          />
-                          {x.treatment}
-                        </label>
-                      ))}
+                    {services.map((x) => (
+                      <label className="block" key={x.service}>
+                        <input
+                          type="checkbox"
+                          checked={g.services.includes(x.service)}
+                          onChange={(e) =>
+                            setGuests(
+                              guests.map((y, i) =>
+                                i === index
+                                  ? {
+                                      ...y,
+                                      services: e.target.checked
+                                        ? [...g.services, x.service]
+                                        : g.services.filter((id) => id !== x.service),
+                                    }
+                                  : y,
+                              ),
+                            )
+                          }
+                        />
+                        {x.treatment}
+                      </label>
+                    ))}
                     <button onClick={() => setGuests(guests.filter((_, i) => i !== index))}>
                       Remove guest
                     </button>
@@ -437,6 +510,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
         data?.shops?.map((s) => (
           <section className={card} key={s.id}>
             <strong>{s.name}</strong>
+            <Readiness shop={s.id} />
             <details>
               <summary>Booking rules</summary>
               <form

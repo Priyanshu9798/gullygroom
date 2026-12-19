@@ -298,7 +298,11 @@ export function ShopCard({ shop, eager = false }) {
             <Link to={`/shops/${shop.id}`} className="py-2">
               View <ArrowUpRight size={14} />
             </Link>
-            {dataMode === "mock" && (
+            {dataMode === "http" ? (
+              <Button asChild size="sm">
+                <Link to={buildBookingUrl(shop.slug || shop.id, "services")}>Book</Link>
+              </Button>
+            ) : (
               <Button asChild size="sm" className="min-h-[40px]">
                 <Link to={buildBookingUrl(shop.id, "services")}>
                   {shop.operational === "PAUSED" ? "Hours" : "Book"}
@@ -1101,6 +1105,9 @@ export function ShopDetail({ id: propId }) {
           </div>
           <div>
             <h1>{shop.name}</h1>
+            <a href="#service-menu" className="inline-block py-3 font-bold underline">
+              Choose services
+            </a>
             <p>{shop.description}</p>
             <p>{shop.address || "Address unavailable"}</p>
             {shop.phone && <p>{shop.phone}</p>}
@@ -1123,7 +1130,7 @@ export function ShopDetail({ id: propId }) {
             )}
             <Link
               className="inline-block rounded-xl bg-orange-600 text-white px-5 py-3"
-              to={buildBookingUrl(shop.slug, "services")}
+              to={buildBookingUrl(shop.slug || id, "services")}
             >
               Book appointment
             </Link>

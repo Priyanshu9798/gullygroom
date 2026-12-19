@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { apiBaseUrl } from "@/config/brand";
 import { Card, Load } from "./common";
 import { rupees, useResource } from "./api";
@@ -7,7 +8,7 @@ export function Directory({ slug }) {
   const team = useResource(root + "/staff");
   const chairs = useResource(root + "/chairs");
   return (
-    <div className="grid gap-4 mt-6">
+    <div id="service-menu" className="grid gap-4 mt-6">
       <Card title="Service menu">
         <Load query={services}>
           {(rows) =>
@@ -29,6 +30,12 @@ export function Directory({ slug }) {
                       {s.duration} minutes · {s.category} {s.featured ? " · Featured" : ""}
                     </p>
                     <p>{s.description}</p>
+                    <Link
+                      className="inline-block font-semibold py-3 underline"
+                      to={"/booking/" + encodeURIComponent(slug) + "/services?services=" + s.id}
+                    >
+                      Choose this service
+                    </Link>
                   </div>
                 </div>
               ))

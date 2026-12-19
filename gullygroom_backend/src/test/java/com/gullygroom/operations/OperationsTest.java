@@ -1142,4 +1142,17 @@ class OperationsTest {
         login(customer);
         assertThatThrownBy(() -> visits.walk(w)).isInstanceOf(AccessDeniedException.class);
     }
+
+ @Autowired BookingOptions options;
+ @Test void optionsRequireSetup(){
+ assertThat(options.readiness(shop)).contains("No active services configured.","No active chair available.");
+ prepare();
+ assertThat(options.readiness(shop)).isEmpty();
+ login(user(slug+"select@example.invalid","CUSTOMER"));
+ var result=options.options(slug);
+ assertThat(result.offers()).hasSize(1);
+ assertThat(result.offers().getFirst()).containsEntry("service",sid).containsEntry("staff",staff).containsKeys("price","duration");
+ assertThat(options.options(slug+"-unknown").missing()).contains("Salon temporarily unavailable.");
+ assertThatThrownBy(()->options.readiness(shop)).isInstanceOf(AccessDeniedException.class);
+ }
 }
