@@ -40,6 +40,7 @@ class ChairService {
 
     Map<String, Object> save(long shop, Long id, Chair p) {
         access.lock(shop);
+        if (id != null && !"ACTIVE".equals(p.status)) access.protectVisits(shop, null, id, null);
         if (p.preferredStaffId != null) access.one(
             "select id from shop_staff where shop_id=? and id=? and status='ACTIVE'",
             shop,
@@ -82,6 +83,7 @@ class ChairService {
 
     void archive(long shop, long id, long version) {
         access.lock(shop);
+        access.protectVisits(shop, null, id, null);
         SalonAccess.changed(
             access.db.update(
                 """

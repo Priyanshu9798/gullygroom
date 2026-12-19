@@ -28,7 +28,8 @@ final class Responses {
         Boolean bookable,
         String status,
         Long version,
-        boolean linked
+        boolean linked,
+        boolean self
     ) {
         static Member from(Map<String, Object> row) {
             return new Member(
@@ -45,7 +46,8 @@ final class Responses {
                 (Boolean) row.get("bookable"),
                 (String) row.get("status"),
                 (Long) row.get("version"),
-                row.get("user_id") != null
+                row.get("user_id") != null,
+                Boolean.TRUE.equals(row.get("self"))
             );
         }
     }
@@ -184,9 +186,10 @@ final class Responses {
         Integer duration,
         Integer buffer,
         Boolean featured,
-        Boolean has_image
+        Boolean has_image,
+        String unavailableReason
     ) {
-        static PublicService from(Map<String, Object> row) {
+        static PublicService from(Map<String, Object> row, String reason) {
             return new PublicService(
                 (Long) row.get("id"),
                 (String) row.get("name"),
@@ -196,7 +199,7 @@ final class Responses {
                 (Integer) row.get("duration"),
                 (Integer) row.get("buffer"),
                 (Boolean) row.get("featured"),
-                (Boolean) row.get("has_image")
+                (Boolean) row.get("has_image"), reason
             );
         }
     }

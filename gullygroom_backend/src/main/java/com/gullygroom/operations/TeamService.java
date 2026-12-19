@@ -36,7 +36,8 @@ class TeamService {
 
     List<Map<String, Object>> team(long shop) {
         access.owner(shop);
-        return access.db.queryForList("select * from shop_staff where shop_id=? order by id", shop);
+        return access.db.queryForList(
+            "select *,user_id=? as self from shop_staff where shop_id=? order by id", access.actor(), shop);
     }
 
     Map<String, Object> detail(long shop, long staff) {
@@ -57,6 +58,7 @@ class TeamService {
 
     Map<String, Object> save(long shop, Long staff, Profile p) {
         access.lock(shop);
+        if (staff != null && !p.bookable) access.protectVisits(shop, staff, null, null);
         if (staff == null) {
             if (!p.self) throw new BusinessRuleException("Invite a registered staff account instead.");
             staff = access.db.queryForObject(
@@ -100,6 +102,7 @@ class TeamService {
 
     void status(long shop, long staff, Status p) {
         access.lock(shop);
+        if (!"ACTIVE".equals(p.status)) access.protectVisits(shop, staff, null, null);
         SalonAccess.changed(
             access.db.update(
                 """

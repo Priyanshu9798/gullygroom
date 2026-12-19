@@ -38,6 +38,7 @@ class AssignmentService {
             staff,
             service
         );
+        if (!link.active) access.protectVisits(shop, staff, null, service);
         if (link.version == null) {
             access.db.update(
                 """

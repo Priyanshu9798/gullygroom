@@ -65,6 +65,20 @@ class SalonAccess {
         );
     }
 
+    // Called with the same salon row locked as the reservation writer.
+    void protectVisits(long shop, Long staff, Long chair, Long service) {
+        if (exists("""
+            select 1 from gg_visits v where v.shop=? and v.released>clock_timestamp()
+            and (v.state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS')
+                 or (v.state in ('PAY','REQUESTED') and v.deadline>clock_timestamp()))
+            and v.staff=coalesce(?,v.staff) and v.chair=coalesce(?,v.chair)
+            and (cast(? as bigint) is null or v.service=? or exists(
+                select from visit_items i where i.visit=v.id and i.service=?))
+            limit 1
+            """, shop, staff, chair, service, service, service))
+            throw new ConflictException("Reschedule or cancel affected appointments before disabling this resource.");
+    }
+
     boolean exists(String sql, Object... args) {
         return !db.queryForList(sql, args).isEmpty();
     }
