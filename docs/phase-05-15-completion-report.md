@@ -1,5 +1,8 @@
 # GullyGroom 05.14 and 05.15 local release review
 
+> Historical 626920a behavior. [05.15.13](phase-05-15-13-cloudinary-acceptance.md) supersedes the browser grant, upload protocol, provider controls and deployment gates below. Do not enable the old direct upload path.
+
+
 Branch feature/phase-05-booking. No provider account, push, merge, hosted database operation, real payment or deployment was performed.
 
 | Revision | Scope |

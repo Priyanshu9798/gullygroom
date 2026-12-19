@@ -1,5 +1,8 @@
 # Cloudinary release gates
 
+> Historical 626920a behavior. [05.15.13](phase-05-15-13-cloudinary-acceptance.md) supersedes the browser grant, upload protocol, provider controls and deployment gates below. Do not enable the old direct upload path.
+
+
 No real account was connected. Leave MEDIA_CLOUD, MEDIA_API_KEY, MEDIA_API_SECRET and MEDIA_SIGNED_PRESET unset until separately approved. Supply all four only to the backend using protected environment settings. Use separate staging and production environments. Never use VITE variables for them.
 
 1. Create a signed-only image preset in the approved environment. Disable unsigned access. Require authenticated originals, no overwrite, exact issued public IDs, no folder prefixes, no eager transformations, no client-selected callbacks or arbitrary remote fetches where configurable. Require JPEG, PNG or WebP and enforce byte, decoded pixel, animation/frame and edge limits at ingestion. Verify provider enforcement with hostile inputs before enabling uploads. If limits or resource-type restrictions cannot be enforced, keep uploads disabled until a suitable ingestion control exists.

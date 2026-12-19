@@ -1,5 +1,8 @@
 # Media API
 
+> Historical 626920a behavior. [05.15.13](phase-05-15-13-cloudinary-acceptance.md) supersedes the browser grant, upload protocol, provider controls and deployment gates below. Do not enable the old direct upload path.
+
+
 All paths use /api/v1. Use the existing authenticated API client and normal CSRF rules. Never cache management responses or log grant bodies.
 
 | Destination | kind | shop | target |

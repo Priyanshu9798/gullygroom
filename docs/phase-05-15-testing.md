@@ -1,5 +1,8 @@
 # Phase 05.15 test protocol
 
+> Historical 626920a behavior. [05.15.13](phase-05-15-13-cloudinary-acceptance.md) supersedes the browser grant, upload protocol, provider controls and deployment gates below. Do not enable the old direct upload path.
+
+
 Use isolated Docker Desktop, Java 21, Node, Edge and an out-of-tree playwright-core 1.66.0 installation. Clear inherited provider and production settings. Build the frontend first per the [combined plan](phase-05-14-15-combined-deployment.md). Do not point this suite at hosted infrastructure.
 
 ~~~powershell

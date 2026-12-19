@@ -1,5 +1,8 @@
 # Combined staging release, approval required
 
+> Superseded artifact. Do not release the old archive or build from the old SHA. Use the [05.15.13 revision and security gates](phase-05-15-13-cloudinary-acceptance.md) before following the deployment procedure. Keep uploads off until separate acceptance and release approval.
+
+
 Use a clean checkout of 4e2fbc1a256f1389e701c57f93d39f35a934ffe7. Backend runtime inputs match 0180119750476a6fb71c2f239ece227d7ab9bc74. Keep this release local until explicit approval for each external action.
 
 ## Preconditions

@@ -1,5 +1,8 @@
 # Managed photo architecture
 
+> Historical 626920a behavior. [05.15.13](phase-05-15-13-cloudinary-acceptance.md) supersedes the browser grant, upload protocol, provider controls and deployment gates below. Do not enable the old direct upload path.
+
+
 React requests an authenticated grant, sends multipart data straight to Cloudinary and asks Spring to verify the resulting object. No upload bytes pass through Spring or into new database rows. V16 adds media_assets, including the actor, shop, target, UUID, provider namespace, version, dimensions, bytes, order, state and retry timestamps. Legacy service image reads remain available. The former HTTP binary write endpoint returns 410. Existing salons can continue using presets.
 
 MediaProvider isolates grants, inspection, rendition URLs, private reads and deletion. CloudinaryMedia creates its HTTP client on first use. Connect and request limits are 3 and 8 seconds. The delayed cleanup worker runs separately. Neither startup nor booking readiness queries the provider. Missing configuration disables uploads and leaves booking intact. An outage with configured credentials can still cause broken thumbnails or failed uploads.
