@@ -1143,79 +1143,169 @@ class OperationsTest {
         assertThatThrownBy(() -> visits.walk(w)).isInstanceOf(AccessDeniedException.class);
     }
 
- @Autowired BookingOptions options;
- @Test void optionsRequireSetup(){
- assertThat(options.readiness(shop)).contains("No active services configured.","No active chair available.");
- prepare();
- assertThat(options.readiness(shop)).isEmpty();
- login(user(slug+"select@example.invalid","CUSTOMER"));
- var result=options.options(slug);
- assertThat(result.offers()).hasSize(1);
- assertThat(result.offers().getFirst()).containsEntry("service",sid).containsEntry("staff",staff).containsKeys("price","duration");
- assertThat(options.options(slug+"-unknown").missing()).contains("Salon temporarily unavailable.");
- assertThatThrownBy(()->options.readiness(shop)).isInstanceOf(AccessDeniedException.class);
- }
+    @Autowired
+    BookingOptions options;
 
- @Autowired BookingInbox inbox;
- long unread(){return ((Number)((Map<?,?>)inbox.count()).get("unread")).longValue();}
- @Test void confirmationFanout()throws Exception{
- var h=ordered();
- long buyer=db.queryForObject("select customer from gg_visits where id=?",Long.class,h.id());
- db.update("update shop_staff set user_id=? where id=?",customer,staff);
- long unrelated=user(slug+"unrelated@example.invalid","STAFF");
- db.update("insert into shop_staff(shop_id,user_id,display_name) values(?,?,'Unrelated')",shop,unrelated);
- inbox.all();
- var bytes=new tools.jackson.databind.ObjectMapper().writeValueAsBytes(Map.of("event","payment.captured","payload",Map.of("payment",Map.of("entity",payment("captured",500)))));
- payments.webhook(bytes,sign(bytes));payments.webhook(bytes,sign(bytes));
- assertThat(state(h.id())).isEqualTo("CONFIRMED");
- assertThat(unread()).isOne();
- assertThat(inbox.page(0).toString()).contains("/account/bookings/"+h.id());
- long notice=db.queryForObject("select id from booking_inbox where recipient=? and visit=? and event='CONFIRMED'",Long.class,buyer,h.id());
- login(unrelated);assertThat(unread()).isZero();
- assertThatThrownBy(()->inbox.mark(notice)).isInstanceOf(AccessDeniedException.class);
- login(owner);assertThat(unread()).isOne();assertThat(visits.list(true,false).toString()).contains(h.id().toString());
- inbox.all();assertThat(unread()).isZero();
- login(customer);assertThat(unread()).isOne();assertThat(visits.list(false,true).toString()).contains(h.id().toString());
- login(buyer);inbox.mark(notice);assertThat(unread()).isZero();
- visits.action(h.id(),"reschedule",new Visits.Decision("move",bookingTime().plusSeconds(3600)));
- visits.action(h.id(),"cancel",null);
- for(long recipient:List.of(buyer,owner,customer)){
- login(recipient);assertThat(inbox.page(0).toString()).contains("RESCHEDULED","CANCELLED");
- }
- }
- @Test void manualAudience(){
- prepare();long buyer=user(slug+"buyer@example.invalid","CUSTOMER");login(buyer);
- var h=request(false);visits.hold(h);assertThat(unread()).isOne();
- login(owner);assertThat(unread()).isOne();visits.action(h.id(),"approve",null);assertThat(unread()).isOne();
- login(buyer);assertThat(inbox.page(0).toString()).contains("APPROVED","PAYMENT_REQUIRED");
- }
+    @Test
+    void optionsRequireSetup() {
+        assertThat(options.readiness(shop)).contains(
+            "No active services configured.",
+            "No active chair available."
+        );
+        prepare();
+        assertThat(options.readiness(shop)).isEmpty();
+        login(user(slug + "select@example.invalid", "CUSTOMER"));
+        var result = options.options(slug);
+        assertThat(result.offers()).hasSize(1);
+        assertThat(result.offers().getFirst())
+            .containsEntry("service", sid)
+            .containsEntry("staff", staff)
+            .containsKeys("price", "duration");
+        assertThat(options.options(slug + "-unknown").missing()).contains("Salon temporarily unavailable.");
+        assertThatThrownBy(() -> options.readiness(shop)).isInstanceOf(AccessDeniedException.class);
+    }
 
- @Test void emailRetryIsIndependent(){
- var h=ordered();
- db.update("update shop_staff set user_id=? where id=?",customer,staff);
- doReturn(List.of(payment("captured",500))).when(gateway).payments("order_"+shop);
- visits.action(h.id(),"sync",null);
- db.update("update booking_inbox set retry_at=now()+interval '1 day' where visit<>? or event<>'CONFIRMED'",h.id());
- var worker=new VisitNotifications(new SalonAccess(db),mail);worker.site="https://example.invalid";
- doThrow(new RuntimeException("provider unavailable")).doReturn(new DeliveryResult(true,"accepted","test")).when(mail).send(any());
- assertThat(worker.deliver()).isTrue();
- assertThat(worker.deliver()).isTrue();
- assertThat(worker.deliver()).isTrue();
- assertThat(worker.deliver()).isFalse();
- assertThat(state(h.id())).isEqualTo("CONFIRMED");
- db.update("update booking_inbox set retry_at=now() where visit=? and event='CONFIRMED' and delivery='PENDING'",h.id());
- assertThat(worker.deliver()).isTrue();
- assertThat(db.queryForList("select attempts from booking_inbox where visit=? and event='CONFIRMED' and delivery='ACCEPTED' and read_at is null",Integer.class,h.id())).containsExactlyInAnyOrder(2,1,1);
- }
- @Test void remindersFollowChanges(){
- var h=ordered();
- doReturn(List.of(payment("captured",500))).when(gateway).payments("order_"+shop);
- visits.action(h.id(),"sync",null);
- db.update("update gg_visits set starts=now()+interval '30 minutes',finishes=now()+interval '60 minutes',released=now()+interval '65 minutes' where id=?",h.id());
- var worker=new VisitNotifications(new SalonAccess(db),mail);
- worker.send();worker.send();
- assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REMINDER' and not obsolete",Integer.class,h.id())).isEqualTo(2);
- visits.action(h.id(),"cancel",null);
- assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REMINDER' and not obsolete",Integer.class,h.id())).isZero();
- }
+    @Autowired
+    BookingInbox inbox;
+
+    long unread() {
+        return ((Number) ((Map<?, ?>) inbox.count()).get("unread")).longValue();
+    }
+
+    @Test
+    void confirmationFanout() throws Exception {
+        var h = ordered();
+        long buyer = db.queryForObject("select customer from gg_visits where id=?", Long.class, h.id());
+        db.update("update shop_staff set user_id=? where id=?", customer, staff);
+        long unrelated = user(slug + "unrelated@example.invalid", "STAFF");
+        db.update(
+            "insert into shop_staff(shop_id,user_id,display_name) values(?,?,'Unrelated')",
+            shop,
+            unrelated
+        );
+        inbox.all();
+        var bytes = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
+            Map.of(
+                "event",
+                "payment.captured",
+                "payload",
+                Map.of("payment", Map.of("entity", payment("captured", 500)))
+            )
+        );
+        payments.webhook(bytes, sign(bytes));
+        payments.webhook(bytes, sign(bytes));
+        assertThat(state(h.id())).isEqualTo("CONFIRMED");
+        assertThat(unread()).isOne();
+        assertThat(inbox.page(0).toString()).contains("/account/bookings/" + h.id());
+        long notice = db.queryForObject(
+            "select id from booking_inbox where recipient=? and visit=? and event='CONFIRMED'",
+            Long.class,
+            buyer,
+            h.id()
+        );
+        login(unrelated);
+        assertThat(unread()).isZero();
+        assertThatThrownBy(() -> inbox.mark(notice)).isInstanceOf(AccessDeniedException.class);
+        login(owner);
+        assertThat(unread()).isOne();
+        assertThat(visits.list(true, false).toString()).contains(h.id().toString());
+        inbox.all();
+        assertThat(unread()).isZero();
+        login(customer);
+        assertThat(unread()).isOne();
+        assertThat(visits.list(false, true).toString()).contains(h.id().toString());
+        login(buyer);
+        inbox.mark(notice);
+        assertThat(unread()).isZero();
+        visits.action(h.id(), "reschedule", new Visits.Decision("move", bookingTime().plusSeconds(3600)));
+        visits.action(h.id(), "cancel", null);
+        for (long recipient : List.of(buyer, owner, customer)) {
+            login(recipient);
+            assertThat(inbox.page(0).toString()).contains("RESCHEDULED", "CANCELLED");
+        }
+    }
+
+    @Test
+    void manualAudience() {
+        prepare();
+        long buyer = user(slug + "buyer@example.invalid", "CUSTOMER");
+        login(buyer);
+        var h = request(false);
+        visits.hold(h);
+        assertThat(unread()).isOne();
+        login(owner);
+        assertThat(unread()).isOne();
+        visits.action(h.id(), "approve", null);
+        assertThat(unread()).isOne();
+        login(buyer);
+        assertThat(inbox.page(0).toString()).contains("APPROVED", "PAYMENT_REQUIRED");
+    }
+
+    @Test
+    void emailRetryIsIndependent() {
+        var h = ordered();
+        db.update("update shop_staff set user_id=? where id=?", customer, staff);
+        doReturn(List.of(payment("captured", 500)))
+            .when(gateway)
+            .payments("order_" + shop);
+        visits.action(h.id(), "sync", null);
+        db.update(
+            "update booking_inbox set retry_at=now()+interval '1 day' where visit<>? or event<>'CONFIRMED'",
+            h.id()
+        );
+        var worker = new VisitNotifications(new SalonAccess(db), mail);
+        worker.site = "https://example.invalid";
+        doThrow(new RuntimeException("provider unavailable"))
+            .doReturn(new DeliveryResult(true, "accepted", "test"))
+            .when(mail)
+            .send(any());
+        assertThat(worker.deliver()).isTrue();
+        assertThat(worker.deliver()).isTrue();
+        assertThat(worker.deliver()).isTrue();
+        assertThat(worker.deliver()).isFalse();
+        assertThat(state(h.id())).isEqualTo("CONFIRMED");
+        db.update(
+            "update booking_inbox set retry_at=now() where visit=? and event='CONFIRMED' and delivery='PENDING'",
+            h.id()
+        );
+        assertThat(worker.deliver()).isTrue();
+        assertThat(
+            db.queryForList(
+                "select attempts from booking_inbox where visit=? and event='CONFIRMED' and delivery='ACCEPTED' and read_at is null",
+                Integer.class,
+                h.id()
+            )
+        ).containsExactlyInAnyOrder(2, 1, 1);
+    }
+
+    @Test
+    void remindersFollowChanges() {
+        var h = ordered();
+        doReturn(List.of(payment("captured", 500)))
+            .when(gateway)
+            .payments("order_" + shop);
+        visits.action(h.id(), "sync", null);
+        db.update(
+            "update gg_visits set starts=now()+interval '30 minutes',finishes=now()+interval '60 minutes',released=now()+interval '65 minutes' where id=?",
+            h.id()
+        );
+        var worker = new VisitNotifications(new SalonAccess(db), mail);
+        worker.send();
+        worker.send();
+        assertThat(
+            db.queryForObject(
+                "select count(*) from booking_inbox where visit=? and event='REMINDER' and not obsolete",
+                Integer.class,
+                h.id()
+            )
+        ).isEqualTo(2);
+        visits.action(h.id(), "cancel", null);
+        assertThat(
+            db.queryForObject(
+                "select count(*) from booking_inbox where visit=? and event='REMINDER' and not obsolete",
+                Integer.class,
+                h.id()
+            )
+        ).isZero();
+    }
 }
