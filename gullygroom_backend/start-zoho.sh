@@ -5,20 +5,14 @@ log() {
     printf '%s startup %s\n' "$(date -u +%FT%TZ)" "$*" >&2
 }
 
-# Allow only numeric counters from known controller files.
-sample() {
-    for file in $counters; do
-        [ -r "$file" ] || continue
-        awk -v name="${file##*/}" '
-            NF==1 && $1 ~ /^(max|-?[0-9]+)$/ {print name "=" $1}
-            name=="cpu.max" && $1 ~ /^(max|[0-9]+)$/ && $2 ~ /^[0-9]+$/ {print "quota=" $1, "period=" $2}
-            $1 ~ /^(usage_usec|nr_periods|nr_throttled|throttled_usec|throttled_time|low|high|max|oom|oom_kill|oom_group_kill|under_oom)$/ && $2 ~ /^[0-9]+$/ {print name "." $1 "=" $2}
-        ' "$file" 2>/dev/null || :
-    done
-}
-
 snapshot() {
-    log "cgroup=$version $(sample | tr '\n' ' ')"
+    metrics=$(awk -v proc="/proc/$JAVA_PID" -f /app/metrics.awk 2>/dev/null) || metrics="metrics=unavailable"
+    observer=unavailable
+    if [ -r "$dir/observer" ]; then
+        read -r observer < "$dir/observer" || observer=unavailable
+    fi
+    # Separate stdout witness for stderr-only JVM dump transport.
+    printf '%s startup elapsed_s=%s observer=%s %s\n' "$(date -u +%FT%TZ)" "$elapsed" "$observer" "${metrics:-metrics=unavailable}"
     # Aggregate bounded JVM logs without forwarding arbitrary lines.
     awk '
         /GC\(.*Pause/ && $NF ~ /^[0-9.]+ms$/ {gc++; if ($NF+0>g) g=$NF+0}
@@ -29,14 +23,18 @@ snapshot() {
 
 LISTEN_PORT="${X_ZOHO_CATALYST_LISTEN_PORT:-9000}"
 case "$LISTEN_PORT" in *[!0-9]*) exit 2;; esac
+# A bind deadline is for already migrated services only. Zero disables it.
+deadline=${GG_BIND_TIMEOUT_SECONDS:-0}
+case "$deadline" in *[!0-9]*|??????*) log "invalid bind timeout"; exit 2;; esac
 sed "s/__LISTEN_PORT__/${LISTEN_PORT}/g" /etc/nginx/nginx-zoho.conf > /tmp/nginx-zoho.conf
 nginx -e stderr -t -c /tmp/nginx-zoho.conf
 nginx -e stderr -c /tmp/nginx-zoho.conf -g 'daemon off;' &
 NGINX_PID=$!
 log "nginx pid=$NGINX_PID port=$LISTEN_PORT"
-
 export SERVER_PORT=8080 SERVER_ADDRESS=127.0.0.1
-set -- -XX:MaxRAMPercentage=70.0 -XX:TieredStopAtLevel=1
+
+# Cap the sizing input even if the JVM sees the host instead of AppSail's 1 GiB.
+set -- -XX:MaxRAM=1024m -XX:MaxRAMPercentage=70.0 -XX:TieredStopAtLevel=1
 watch=0
 if [ "${GG_STARTUP_DIAGNOSTICS:-false}" = true ]; then
     dir=$(mktemp -d /tmp/gg-startup.XXXXXX)
@@ -44,29 +42,26 @@ if [ "${GG_STARTUP_DIAGNOSTICS:-false}" = true ]; then
     watch=1
     set -- "$@" "-javaagent:/app/observer.jar=$dir" \
         "-Xlog:gc,safepoint:file=$dir/vm.log:time,uptime,tags:filecount=2,filesize=256K"
-    root=/sys/fs/cgroup
-    if [ -f "$root/cgroup.controllers" ]; then
-        version=2
-        counters="$root/cpu.max $root/cpu.stat $root/memory.max $root/memory.current $root/memory.peak $root/memory.events"
-    else
-        version=1
-        cpu=$root/cpu
-        [ -d "$cpu" ] || cpu=$root/cpu,cpuacct
-        mem=$root/memory
-        counters="$cpu/cpu.cfs_quota_us $cpu/cpu.cfs_period_us $cpu/cpu.stat $root/cpuacct/cpuacct.usage
-            $mem/memory.limit_in_bytes $mem/memory.usage_in_bytes $mem/memory.max_usage_in_bytes
-            $mem/memory.failcnt $mem/memory.oom_control"
-    fi
 fi
 
 /opt/java/openjdk/bin/java "$@" -jar /app/app.jar &
 JAVA_PID=$!
-log "java pid=$JAVA_PID port=8080 diagnostics=$watch"
+log "java pid=$JAVA_PID port=$SERVER_PORT diagnostics=$watch"
 
 cleanup() {
     trap '' TERM INT
     if [ "$watch" = 1 ]; then rm -f "$dir/watch"; fi
     kill -TERM "$JAVA_PID" "$NGINX_PID" 2>/dev/null || :
+    # A stalled JVM may not run shutdown hooks. Bound cleanup as well.
+    grace=30
+    while [ "$grace" -gt 0 ] && { kill -0 "$JAVA_PID" 2>/dev/null || kill -0 "$NGINX_PID" 2>/dev/null; }; do
+        sleep 1
+        grace=$((grace - 1))
+    done
+    if [ "$grace" -eq 0 ]; then
+        log "shutdown grace expired"
+        kill -KILL "$JAVA_PID" "$NGINX_PID" 2>/dev/null || :
+    fi
     wait "$JAVA_PID" "$NGINX_PID" 2>/dev/null || :
     log "supervisor shutdown complete"
 }
@@ -77,20 +72,34 @@ read -r start _ < /proc/uptime
 start=${start%.*}
 next=0
 while kill -0 "$JAVA_PID" 2>/dev/null && kill -0 "$NGINX_PID" 2>/dev/null; do
-    if [ "$watch" = 1 ]; then
+    if [ "$watch" = 1 ] || [ "$deadline" -gt 0 ]; then
         read -r now _ < /proc/uptime
         elapsed=$((${now%.*} - start))
+    fi
+    # Stop checking forever after the first bind. A later DB or Redis outage
+    # should affect readiness without restarting a running application.
+    if [ "$deadline" -gt 0 ]; then
+        if nc -z -w 1 127.0.0.1 "$SERVER_PORT" 2>/dev/null; then
+            log "tomcat listening elapsed_s=$elapsed"
+            deadline=0
+        elif [ "$elapsed" -ge "$deadline" ]; then
+            log "startup bind deadline expired elapsed_s=$elapsed exit=124"
+            if [ "$watch" = 1 ]; then snapshot; fi
+            exit 124
+        fi
+    fi
+    if [ "$watch" = 1 ]; then
         reason=
         if [ "$elapsed" -ge 180 ]; then
             reason=timeout
-        elif wget -Y off -q -T 1 -O - http://127.0.0.1:8080/actuator/health/readiness 2>/dev/null |
+        elif wget -Y off -q -T 1 -O - http://127.0.0.1:$SERVER_PORT/actuator/health/readiness 2>/dev/null |
             grep -q '"status"[[:space:]]*:[[:space:]]*"UP"'; then
             reason=ready
         fi
         if [ -n "$reason" ]; then
             rm -f "$dir/watch"
             watch=0
-            log "watchdog=$reason elapsed_s=$elapsed"
+            log "watchdog=$reason elapsed_s=$elapsed action=stop_sampling java_pid=$JAVA_PID"
             snapshot
         elif [ "$elapsed" -ge "$next" ]; then
             snapshot

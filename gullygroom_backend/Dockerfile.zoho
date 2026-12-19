@@ -1,3 +1,4 @@
+# Build only the GullyGroom AppSail runtime from a freshly verified Maven artifact.
 FROM maven:3.9-eclipse-temurin-21 AS observer
 WORKDIR /observer
 COPY StartupDiagnostics.java .
@@ -5,11 +6,19 @@ RUN javac --release 21 StartupDiagnostics.java \
     && echo 'Premain-Class: StartupDiagnostics' > manifest \
     && jar cfm observer.jar manifest StartupDiagnostics.class
 
+# Keep the known Alpine JRE, nginx and unprivileged user. Replace the inherited JAR.
 FROM gullygroom-backend:zoho-v5
 USER root
-COPY --from=observer /observer/observer.jar /app/observer.jar
-COPY start-zoho.sh /app/start-zoho.sh
-RUN sed -i 's/\r$//' /app/start-zoho.sh && chmod 755 /app/start-zoho.sh
+ARG APP_SHA256
+COPY --chmod=0444 target/gullygroom-backend-*.jar /app/app.jar
+RUN test -n "$APP_SHA256" && echo "$APP_SHA256  /app/app.jar" | sha256sum -c -
+COPY --from=observer /observer/observer.jar /app/
+COPY nginx-zoho.conf /etc/nginx/nginx-zoho.conf
+COPY start-zoho.sh diagnostics/metrics.awk /app/
+RUN sed -i 's/\r$//' /app/start-zoho.sh /app/metrics.awk /etc/nginx/nginx-zoho.conf \
+    && chmod 0555 /app/start-zoho.sh && sh -n /app/start-zoho.sh && command -v nc
+LABEL com.gullygroom.jar.sha256=$APP_SHA256
 USER gullygroom
+ENV SPRING_PROFILES_ACTIVE=prod
 EXPOSE 9000
 ENTRYPOINT ["/bin/sh", "/app/start-zoho.sh"]

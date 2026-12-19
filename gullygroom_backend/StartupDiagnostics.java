@@ -10,7 +10,16 @@ public final class StartupDiagnostics {
         System.err.println(Instant.now() + " startup " + message);
     }
 
+    // Independent breadcrumb for PID 1 even when the agent's stderr is dropped.
+    private static void mark(Path directory, String phase) {
+        try {
+            Files.writeString(directory.resolve("observer"), phase + "\n");
+        } catch (java.io.IOException ignored) { /* shell reports missing marker */ }
+    }
+
     public static void premain(String directory, Instrumentation unused) {
+        Path dir = Path.of(directory);
+        mark(dir, "armed");
         log("availableProcessors=" + Runtime.getRuntime().availableProcessors());
         Thread observer = new Thread(() -> {
             try {
@@ -18,6 +27,7 @@ public final class StartupDiagnostics {
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             } catch (RuntimeException failure) {
+                mark(dir, "failed");
                 log("thread observer unavailable");
             }
         }, "startup-observer");
@@ -32,9 +42,14 @@ public final class StartupDiagnostics {
             while (Files.exists(marker) && runtime.getUptime() < deadline) {
                 Thread.sleep(Math.clamp(deadline - runtime.getUptime(), 1, 1000));
             }
-            if (!Files.exists(marker) || runtime.getUptime() >= 180_000) return;
+            if (!Files.exists(marker) || runtime.getUptime() >= 180_000) {
+                mark(marker.getParent(), "cancelled");
+                return;
+            }
             deadline = runtime.getUptime() + 10_000;
+            mark(marker.getParent(), "capturing_" + number);
             dump(number, runtime.getUptime());
+            mark(marker.getParent(), "complete_" + number);
         }
     }
 
@@ -54,7 +69,9 @@ public final class StartupDiagnostics {
             long cpu = threads.isThreadCpuTimeSupported() ? threads.getThreadCpuTime(id) : -1;
             log("thread=" + id + " role=" + role + " state=" + info.getThreadState()
                     + " cpu_ns=" + cpu + " lock_owner=" + info.getLockOwnerId());
+            int depth = 0;
             for (StackTraceElement frame : info.getStackTrace()) {
+                if (++depth > (role.equals("main") ? 96 : 6)) break;
                 System.err.println("  at " + frame.getClassName() + "." + frame.getMethodName()
                         + ":" + frame.getLineNumber());
             }
