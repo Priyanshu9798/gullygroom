@@ -1189,4 +1189,33 @@ class OperationsTest {
  login(owner);assertThat(unread()).isOne();visits.action(h.id(),"approve",null);assertThat(unread()).isOne();
  login(buyer);assertThat(inbox.page(0).toString()).contains("APPROVED","PAYMENT_REQUIRED");
  }
+
+ @Test void emailRetryIsIndependent(){
+ var h=ordered();
+ db.update("update shop_staff set user_id=? where id=?",customer,staff);
+ doReturn(List.of(payment("captured",500))).when(gateway).payments("order_"+shop);
+ visits.action(h.id(),"sync",null);
+ db.update("update booking_inbox set retry_at=now()+interval '1 day' where visit<>? or event<>'CONFIRMED'",h.id());
+ var worker=new VisitNotifications(new SalonAccess(db),mail);worker.site="https://example.invalid";
+ doThrow(new RuntimeException("provider unavailable")).doReturn(new DeliveryResult(true,"accepted","test")).when(mail).send(any());
+ assertThat(worker.deliver()).isTrue();
+ assertThat(worker.deliver()).isTrue();
+ assertThat(worker.deliver()).isTrue();
+ assertThat(worker.deliver()).isFalse();
+ assertThat(state(h.id())).isEqualTo("CONFIRMED");
+ db.update("update booking_inbox set retry_at=now() where visit=? and event='CONFIRMED' and delivery='PENDING'",h.id());
+ assertThat(worker.deliver()).isTrue();
+ assertThat(db.queryForList("select attempts from booking_inbox where visit=? and event='CONFIRMED' and delivery='ACCEPTED' and read_at is null",Integer.class,h.id())).containsExactlyInAnyOrder(2,1,1);
+ }
+ @Test void remindersFollowChanges(){
+ var h=ordered();
+ doReturn(List.of(payment("captured",500))).when(gateway).payments("order_"+shop);
+ visits.action(h.id(),"sync",null);
+ db.update("update gg_visits set starts=now()+interval '30 minutes',finishes=now()+interval '60 minutes',released=now()+interval '65 minutes' where id=?",h.id());
+ var worker=new VisitNotifications(new SalonAccess(db),mail);
+ worker.send();worker.send();
+ assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REMINDER' and not obsolete",Integer.class,h.id())).isEqualTo(2);
+ visits.action(h.id(),"cancel",null);
+ assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REMINDER' and not obsolete",Integer.class,h.id())).isZero();
+ }
 }
