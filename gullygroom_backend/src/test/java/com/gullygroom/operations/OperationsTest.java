@@ -1439,6 +1439,10 @@ class OperationsTest {
         return media.authorize(target,34000,"jpg",null);
     }
 
+    private static MediaLibrary.Item publicPhoto(MediaLibrary.Item item) {
+        return new MediaLibrary.Item(item.id(),item.kind(),0,item.width(),item.height(),item.sources());
+    }
+
     @Test
     void mediaGalleryIsScopedAndOrdered() {
         mockMedia();
@@ -1450,7 +1454,7 @@ class OperationsTest {
         var two=media.finish(ticket(gallery).id());
         media.order(gallery,List.of(two.id(),one.id()));
         assertThat(media.list(gallery).items()).containsExactly(two,one);
-        assertThat(media.directory(slug)).containsExactly(two,one);
+        assertThat(media.directory(slug)).containsExactly(publicPhoto(two),publicPhoto(one));
         assertThatThrownBy(()->media.order(gallery,List.of(one.id(),one.id()))).isInstanceOf(ConflictException.class);
         login(user(slug+"other@example.org","OWNER"));
         assertThatThrownBy(()->ticket(gallery)).isInstanceOf(AccessDeniedException.class);
@@ -1458,7 +1462,7 @@ class OperationsTest {
         assertThatThrownBy(()->media.finish(two.id())).isInstanceOf(ResourceNotFoundException.class);
         login(owner);
         media.remove(two.id());
-        assertThat(media.directory(slug)).containsExactly(one);
+        assertThat(media.directory(slug)).containsExactly(publicPhoto(one));
     }
 
     @Test
@@ -1470,9 +1474,9 @@ class OperationsTest {
         doThrow(new ServiceUnavailableException("offline")).doAnswer(call->
             new MediaProvider.Verified(call.getArgument(0),"png",640,480,12000,2)).when(storage).inspect(any());
         assertThatThrownBy(()->media.finish(next.id())).isInstanceOf(ServiceUnavailableException.class);
-        assertThat(media.directory(slug)).containsExactly(old);
+        assertThat(media.directory(slug)).containsExactly(publicPhoto(old));
         var replacement=media.finish(next.id());
-        assertThat(media.directory(slug)).containsExactly(replacement);
+        assertThat(media.directory(slug)).containsExactly(publicPhoto(replacement));
         String key="gg_"+old.id();
         doThrow(new ServiceUnavailableException("offline")).doNothing().when(storage).delete(key);
         for (String state : List.of("DELETING","DELETED")) {
