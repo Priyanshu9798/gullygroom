@@ -1,3 +1,4 @@
+import Notifications from "./Notifications";
 import Visits from "./Visits";
 // Root React Router application with all public, booking, auth, workspace, and status routes.
 
@@ -255,9 +256,9 @@ export function AppRoutes() {
         <Route
           path="/account/notifications"
           element={
-            <RequireRole role="CUSTOMER">
+            <RequireRole role={dataMode === "http" ? "AUTHENTICATED" : "CUSTOMER"}>
               <TitledRoute title="Notifications">
-                {dataMode === "http" ? <Visits /> : <Account view="notifications" />}
+                {dataMode === "http" ? <Notifications /> : <Account view="notifications" />}
               </TitledRoute>
             </RequireRole>
           }

@@ -1,3 +1,4 @@
+import { useInbox } from "@/lib/api/useInbox";
 // The frame around every page: top bar, demo-mode bar, mobile menu and footer.
 
 import { useState } from "react";
@@ -42,8 +43,15 @@ export function Shell({ children }) {
   const workspace = /^\/(owner|staff|admin|account)\//.test(path);
 
   // Live unread notification count for the signed-in user.
+  const canNotify =
+    user?.role === "CUSTOMER" || (dataMode === "http" && ["OWNER", "STAFF"].includes(user?.role));
+  const liveCount = useInbox(dataMode === "http" && canNotify ? user.id : null);
   const unreadCount =
-    state && user ? state.notices.filter((n) => n.userId === user.id && !n.read).length : 0;
+    dataMode === "http"
+      ? liveCount
+      : state && user
+        ? state.notices.filter((n) => n.userId === user.id && !n.read).length
+        : 0;
 
   const favoritesPath = user?.role === "CUSTOMER" ? "/account/favorites" : "/shops?saved=true";
 
@@ -85,7 +93,7 @@ export function Shell({ children }) {
                 {favorites.length > 0 && <span className="live-count">{favorites.length}</span>}
               </Link>
             )}
-            {user?.role === "CUSTOMER" && (
+            {canNotify && (
               <Link
                 to="/account/notifications"
                 className="mobile-icon-btn"
@@ -135,7 +143,7 @@ export function Shell({ children }) {
             </Link>
             {user ? (
               <>
-                {user.role === "CUSTOMER" && (
+                {canNotify && (
                   <Button
                     asChild
                     variant="ghost"

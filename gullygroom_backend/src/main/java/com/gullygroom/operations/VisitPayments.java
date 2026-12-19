@@ -91,7 +91,8 @@ class VisitPayments {
                 "update visit_refunds set status=?,updated=now() where reference=? and payment=? and status<>'PROCESSED' and status<>? and amount=? and ? in ('PROCESSED','FAILED')",
                 refund.path("status").asString("").toUpperCase(Locale.ROOT),
                 refund.path("id").asString(""),
-                refund.path("payment_id").asString(""),refund.path("status").asString("").toUpperCase(Locale.ROOT),
+                refund.path("payment_id").asString(""),
+                refund.path("status").asString("").toUpperCase(Locale.ROOT),
                 refund.path("amount").asInt(),
                 refund.path("status").asString("").toUpperCase(Locale.ROOT)
             );

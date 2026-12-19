@@ -71,7 +71,9 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (book) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => {
+      if (!document.hidden) setNow(Date.now());
+    }, 10000);
     return () => clearInterval(timer);
   }, [book]);
   const [data, setData] = useState(null);
@@ -93,13 +95,18 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   const [slots, setSlots] = useState(null);
   const [review, setReview] = useState(null);
   useEffect(() => {
+    const controller = new AbortController();
     let live = true;
     const url = book
       ? "/visits/options?slug=" + encodeURIComponent(shopId)
-      : "/visits?owner=" + owner + "&staff=" + staff;
+      : "/visits?owner=" +
+        owner +
+        "&staff=" +
+        staff +
+        (bookingId ? "&visit=" + encodeURIComponent(bookingId) : "");
     async function load() {
       try {
-        const result = await request(url, { cache: "no-store" });
+        const result = await request(url, { cache: "no-store", signal: controller.signal });
         if (live && book) {
           setData(result.offers);
           setMissing(result.missing);
@@ -109,12 +116,16 @@ export default function Visits({ book = false, owner = false, staff = false }) {
       }
     }
     load();
-    const timer = book ? null : setInterval(load, 15000);
+    const changed = () => {
+      if (!book) reload((n) => n + 1);
+    };
+    window.addEventListener("appointments-changed", changed);
     return () => {
       live = false;
-      clearInterval(timer);
+      controller.abort();
+      window.removeEventListener("appointments-changed", changed);
     };
-  }, [book, shopId, owner, staff, revision]);
+  }, [book, shopId, bookingId, owner, staff, revision]);
 
   async function run(fn) {
     if (busy) return;
@@ -122,6 +133,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
     setError("");
     try {
       await fn();
+      window.dispatchEvent(new Event("appointment-action"));
     } catch (e) {
       if (book && e.status === 409) {
         setSlots(null);
@@ -130,7 +142,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
       } else setError(e.message || "Please refresh and try again.");
     } finally {
       setBusy(false);
-      reload((n) => n + 1);
+      if (!book) reload((n) => n + 1);
     }
   }
   const groupKey = JSON.stringify([guests, parallel, review?.id, notes]);
@@ -625,10 +637,11 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 {v.salon} · {expired ? "Expired" : labels[v.state] || v.state}
               </strong>
               <p>
+                {v.customer_name && v.customer_name + " · "}
                 {v.treatment} · ₹{v.price} · {v.barber} · Chair {v.seat}
               </p>
               <p>
-                {when(v.starts)}
+                {when(v.starts)} – {when(v.finishes)}
                 <br />
                 Ref {v.id.slice(0, 8)}
               </p>

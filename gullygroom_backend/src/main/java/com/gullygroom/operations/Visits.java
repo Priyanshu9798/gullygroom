@@ -334,10 +334,15 @@ class Visits {
         return Map.of("id", h.id);
     }
 
+    public Object list(boolean owner, boolean staff) {
+        return list(owner, staff, null);
+    }
+
     @GetMapping
     public Object list(
         @RequestParam(defaultValue = "false") boolean owner,
-        @RequestParam(defaultValue = "false") boolean staff
+        @RequestParam(defaultValue = "false") boolean staff,
+        @RequestParam(required = false) UUID visit
     ) {
         long id = owner || staff ? a.actor() : a.customer();
         String scope = staff
@@ -347,16 +352,18 @@ class Visits {
               : "coalesce(v.customer,(select g.customer from gg_visits g where g.id=v.group_id))=?";
         var rows = a.db.queryForList(
             """
-                       select v.id,(select string_agg(to_char(n.created at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' '||n.event,' → ' order by n.id) from visit_notifications n where n.visit=v.id) timeline,
+                       select v.id,split_part(trim(profile.full_name),' ',1) customer_name,(select string_agg(to_char(n.created at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' '||n.event,' → ' order by n.id) from visit_notifications n where n.visit=v.id) timeline,
             (select status from visit_attempts where visit=v.id order by updated desc limit 1) payment_status,v.source,v.method,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
                        v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
                        case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
-                       from gg_visits v join shops s on s.id=v.shop join shop_staff t on t.id=v.staff
+                       from gg_visits v left join user_profiles profile on profile.user_id=v.customer join shops s on s.id=v.shop join shop_staff t on t.id=v.staff
                        join shop_services x on x.id=v.service join shop_chairs c on c.id=v.chair where
                        """ +
                 scope +
-                " order by case when v.finishes>=now() then 0 else 1 end,abs(extract(epoch from v.starts-now())) limit 300",
-            id
+                " and (?::uuid is null or v.id=?) order by case when v.finishes>=now() then 0 else 1 end,abs(extract(epoch from v.starts-now())) limit 300",
+            id,
+            visit,
+            visit
         );
         for (var row : rows)
             for (String k : List.of("starts", "finishes", "deadline"))
