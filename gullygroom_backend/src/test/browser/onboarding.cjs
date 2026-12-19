@@ -1,0 +1,333 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { request } = require("playwright-core");
+
+module.exports = async function onboarding(browser, origin, checkout) {
+  const password = process.env.TEST_LOGIN;
+  const address = (role) => role + "@example.invalid";
+  const mail = (role) =>
+    fs.readFileSync(path.join(process.env.TEST_MAILBOX, address(role)), "utf8");
+  async function account(role) {
+    const context = await request.newContext({ baseURL: origin });
+    let token;
+    async function api(url, method = "GET", data, expected) {
+      const headers = {};
+      if (method !== "GET") {
+        const csrf = await (await context.get("/api/v1/auth/csrf")).json();
+        headers[csrf.headerName] = csrf.token;
+      }
+      if (token) headers.Authorization = "Bearer " + token;
+      const res = await context.fetch("/api/v1" + url, {
+        method,
+        data,
+        headers,
+      });
+      const body = await res.text();
+      if (expected ? res.status() !== expected : !res.ok())
+        throw Error(
+          method +
+            " " +
+            url +
+            " HTTP " +
+            res.status() +
+            " " +
+            body.slice(0, 210),
+        );
+      return body ? JSON.parse(body) : null;
+    }
+    const email = address(role);
+    if (role !== "admin") {
+      await api("/auth/register", "POST", {
+        email,
+        fullName: "Salon " + role,
+        password,
+        role: role === "another" ? "OWNER" : role.toUpperCase(),
+        termsAccepted: true,
+      });
+      const otp = mail(role).match(/code is (\d{6})/)[1];
+      await api("/auth/verify-email", "POST", { email, otp });
+    }
+    token = (await api("/auth/login", "POST", { identifier: email, password }))
+      .accessToken;
+    return api;
+  }
+  async function login(role, width) {
+    const page = await browser.newPage({ viewport: { width, height: 850 } });
+    page.setDefaultTimeout(12500);
+    await checkout(page, origin);
+    page.on("response", (res) => {
+      if (res.status() >= 400)
+        console.log("UI HTTP", res.status(), new URL(res.url()).pathname);
+    });
+    await page.goto(origin + "/login");
+    await page.locator("input[type=email]").fill(address(role));
+    await page.locator("input[type=password]").fill(password);
+    await page.locator("button[type=submit]").first().click();
+    await page.waitForURL(
+      role === "customer" ? "**/account/bookings" : "**/owner/dashboard",
+    );
+    return page;
+  }
+  async function fits(page) {
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      "Mobile overflow at " + page.url(),
+    );
+  }
+  const owner = await account("owner");
+  const { id, slug } = await owner("/owner/shops", "POST", {
+    name: "Papermind Test",
+    shopType: "GENTS",
+    contactEmail: address("owner"),
+  });
+  const root = "/owner/shops/" + id;
+  const hours = {
+    days: Array.from({ length: 7 }, (_, i) => ({
+      dayOfWeek: i + 1,
+      closed: false,
+      intervals: [{ startTime: "09:00", endTime: "18:00" }],
+    })),
+  };
+  const report = () => owner("/visits/readiness/" + id + "/details");
+  const missing = async (code) =>
+    assert.ok(
+      (await report()).checks.some((c) => c.code === code && !c.ready),
+      code,
+    );
+  await owner(root + "/address", "PUT", {
+    addressLine1: "12 Main Road",
+    locality: "Wright Town",
+    city: "Jabalpur",
+    state: "Madhya Pradesh",
+    postalCode: "482001",
+    timezone: "Asia/Kolkata",
+  });
+  await owner(root + "/business-hours", "PUT", hours);
+  await owner(root + "/submit", "POST", {});
+  await missing("PUBLICATION");
+  const admin = await account("admin");
+  await admin("/admin/shops/" + id + "/approve", "POST", {
+    reason: "Fixture review complete",
+  });
+  assert.equal((await report()).published, true);
+  await missing("BOOKABLE_STAFF");
+  console.log("Verified registration, OTP, publication and incomplete setup");
+  const panel = await login("owner", 390);
+  const button = (page, name) =>
+    page.getByRole("button", { name, exact: true }).first();
+  await panel.getByText("Yes, add me as a barber", { exact: true }).click();
+  await panel.getByLabel("Display name").fill("Owner Barber");
+  await panel.getByLabel("Accept online bookings as a barber").check();
+  await button(panel, "Save").click();
+  await panel.getByText("Owner Barber", { exact: true }).first().waitFor();
+  const [self] = await owner(root + "/staff");
+  assert.ok(self.bookable);
+  const service = {
+    name: "Signature cut",
+    category: "HAIR",
+    featured: false,
+    displayOrder: 0,
+    price: 200,
+    duration: 30,
+    buffer: 5,
+    status: "ACTIVE",
+  };
+  const item = await owner(root + "/services", "POST", service);
+  const chair = { number: 1, name: "Front", status: "ACTIVE" };
+  const seat = await owner(root + "/chairs", "POST", chair);
+  const link = (who) => root + "/staff/" + who + "/services/" + item.id;
+  const schedule = (who) => root + "/staff/" + who + "/schedule";
+  await owner(link(self.id), "PUT", { active: false });
+  await missing("ASSIGNMENTS");
+  await button(panel, "Assignments").click();
+  await panel.getByLabel("Offer this service").selectOption("yes");
+  await button(panel, "Save assignment").click();
+  await panel.getByText(/Assigned · Save each/).waitFor();
+  await missing("SHIFTS");
+  await button(panel, "Schedule").click();
+  await button(panel, "Copy salon business hours").click();
+  const save = panel.waitForResponse(
+    (r) =>
+      r.url().endsWith(schedule(self.id)) && r.request().method() === "PUT",
+  );
+  await button(panel, "Save schedule").click();
+  const saved = await save;
+  if (!saved.ok())
+    throw Error(
+      JSON.stringify(saved.request().postDataJSON().windows[0]) +
+        " " +
+        (await saved.text()).slice(0, 180),
+    );
+  assert.equal((await owner(schedule(self.id))).windows.length, 7);
+  assert.ok((await report()).ready);
+  await panel.goto(origin + "/owner/dashboard");
+  await panel.getByText("7 of 7 steps complete").waitFor();
+  await fits(panel);
+  console.log(
+    "Verified owner-only setup, assignment, copied shifts and mobile checklist",
+  );
+  await panel.close();
+  const staff = await account("staff");
+  await owner(root + "/invitations", "POST", {
+    name: "Second Barber",
+    email: address("staff"),
+  });
+  await staff("/staff/invitations/accept", "POST", {
+    displayName: "Second Barber",
+    token: mail("staff").split("code: ")[1].trim(),
+  });
+  const second = (await owner(root + "/staff")).find((s) => s.id !== self.id);
+  const profile = {
+    displayName: "Second Barber",
+    level: "SENIOR",
+    self: false,
+    bookable: true,
+  };
+  await owner(root + "/staff/" + second.id, "PATCH", {
+    ...profile,
+    version: second.version,
+  });
+  await owner(link(second.id), "PUT", { active: true });
+  const week = await owner(schedule(second.id));
+  await owner(schedule(second.id), "PUT", {
+    version: week.version,
+    windows: (await owner(schedule(self.id))).windows,
+  });
+  assert.equal((await report()).options.offers.length, 2);
+  const other = await owner(root + "/services", "POST", {
+    ...service,
+    name: "Unassigned trim",
+  });
+  await owner("/visits/policy/" + id + "/true", "POST", {});
+  const customer = await account("customer");
+  await customer("/visits/readiness/" + id + "/details", "GET", undefined, 403);
+  await staff(root + "/staff", "GET", undefined, 403);
+  const date = process.env.TEST_DATE;
+  const slots = () =>
+    customer("/visits/slots", "POST", {
+      pick: {
+        shop: id,
+        mode: "SPECIFIC",
+        chair: 0,
+        staff: second.id,
+        services: [item.id],
+      },
+      date,
+    });
+  const disable = async (active) => {
+    const current = await owner(root + "/staff/" + second.id);
+    await owner(root + "/staff/" + second.id, "PATCH", {
+      ...profile,
+      bookable: active,
+      version: current.version,
+    });
+  };
+  const outsider = await account("another");
+  await outsider("/visits/readiness/" + id + "/details", "GET", undefined, 403);
+  await outsider(link(second.id), "PUT", { version: 0, active: false }, 403);
+  const [quote] = await slots();
+  assert.ok(quote);
+  await disable(false);
+  assert.equal((await report()).options.offers.length, 1);
+  assert.equal((await slots()).length, 0);
+  await customer(
+    "/visits",
+    "POST",
+    {
+      id: require("node:crypto").randomUUID(),
+      pick: quote.pick,
+      price: quote.price,
+      release: quote.release,
+      instant: true,
+      notes: "",
+      token: quote.token,
+      additional: quote.additional,
+    },
+    409,
+  );
+  await disable(true);
+  assert.ok((await slots()).length);
+  const page = await login("customer", 390);
+  await page.goto(origin + "/shops");
+  await page.getByText("Papermind Test", { exact: true }).first().click();
+  await page.getByText(/Unavailable · No bookable barber/).waitFor();
+  await page.getByText("Choose this service", { exact: true }).click();
+  await page.getByText("Unassigned trim", { exact: true }).waitFor();
+  await page.getByLabel("Barber preference").selectOption("staff-" + second.id);
+  await page.getByLabel("Date in India").fill(date);
+  await button(page, "Find times").click();
+  await page
+    .getByRole("button", { name: /IST.*₹/ })
+    .first()
+    .click();
+  await fits(page);
+  await button(page, "Hold & continue").click();
+  await page
+    .getByRole("button", { name: /Pay ₹5/ })
+    .first()
+    .click();
+  await page
+    .getByText(/Papermind Test.*Confirmed/)
+    .first()
+    .waitFor();
+  for (const [api, audience] of [
+    [owner, "OWNER"],
+    [staff, "STAFF"],
+    [customer, "CUSTOMER"],
+  ]) {
+    const events = (await api("/notifications")).rows;
+    assert.ok(
+      events.some((e) => e.event === "CONFIRMED" && e.audience === audience),
+      audience,
+    );
+  }
+  console.log(
+    "Verified second barber, customer checkout, mocked capture and three inboxes",
+  );
+  const current = await owner(root + "/staff/" + second.id);
+  await owner(
+    root + "/staff/" + second.id,
+    "PATCH",
+    { ...profile, version: current.version, bookable: false },
+    409,
+  );
+  await owner(link(second.id), "PUT", { version: 0, active: false }, 409);
+  await owner(
+    root + "/chairs/" + seat.id,
+    "PATCH",
+    { ...chair, status: "INACTIVE", version: seat.version },
+    409,
+  );
+  await owner(
+    root + "/services/" + item.id,
+    "PATCH",
+    { ...service, status: "INACTIVE", version: item.version },
+    409,
+  );
+  await owner(
+    root + "/holidays",
+    "POST",
+    { startDate: date, endDate: date, closed: true, reason: "Closed" },
+    409,
+  );
+  await owner(
+    root + "/business-hours",
+    "PUT",
+    { days: hours.days.map((d) => ({ ...d, closed: true, intervals: [] })) },
+    409,
+  );
+  const after = await owner(schedule(second.id));
+  await owner(
+    schedule(second.id),
+    "PUT",
+    { version: after.version, windows: [] },
+    422,
+  );
+  assert.ok((await report()).ready);
+  assert.equal((await report()).options.unavailable[0].service, other.id);
+  await page.close();
+  console.log("Verified reserved resource and calendar protections");
+};
