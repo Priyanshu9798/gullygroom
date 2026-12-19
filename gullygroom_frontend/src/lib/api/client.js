@@ -132,6 +132,25 @@ async function waitForRetry(delay, signal) {
 }
 
 async function fetchWithAvailabilityRetry(url, options, attempts = 6) {
+  if (options.uploadProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const abort = () => xhr.abort();
+      options.signal.throwIfAborted();
+      xhr.open(options.method, url);
+      xhr.withCredentials = true;
+      options.headers.forEach((value, key) => xhr.setRequestHeader(key, value));
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) options.uploadProgress(Math.round((100 * e.loaded) / e.total));
+      };
+      xhr.onabort = () => reject(options.signal.reason);
+      xhr.onerror = () => reject(new Error("Upload failed"));
+      xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+      xhr.onloadend = () => options.signal.removeEventListener("abort", abort);
+      options.signal.addEventListener("abort", abort, { once: true });
+      xhr.send(options.body);
+    });
+  }
   const method = (options.method || "GET").toUpperCase();
   const mayRetry = ["GET", "HEAD", "OPTIONS"].includes(method);
   for (let attempt = 0; ; attempt += 1) {

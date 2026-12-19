@@ -13,11 +13,16 @@ class CloudinaryMediaTest {
         media.key="123";
         media.secret="test-only";
         media.preset="signed";
+        assertThat(media.enabled()).isFalse();
+        media.ingestion=true;
         var grant=media.grant("gg_example",clock.instant().plusSeconds(300));
+        assertThat(grant.endpoint()).isEqualTo("https://api.cloudinary.com/v1_1/example/image/upload");
+        assertThat(MediaLibrary.Ticket.class.getRecordComponents()).extracting(java.lang.reflect.RecordComponent::getName)
+            .containsExactly("id","expires");
         assertThat(grant.fields()).containsEntry("timestamp","1699996700")
             .containsEntry("overwrite","false").containsEntry("type","authenticated")
-            .containsEntry("allowed_formats","jpg,jpeg,png,webp").doesNotContainValue(media.secret);
-        assertThat(grant.fields().get("signature")).hasSize(64);
+            .containsEntry("allowed_formats","jpg").doesNotContainValue(media.secret);
+        assertThat(grant.fields().get("signature")).isEqualTo("f8534437ccb52c475addf8c453ba045c45260a6aa014e475a3f67a01bf7f3b68");
         assertThat(grant.toString()).doesNotContain(grant.fields().get("signature"));
         assertThat(media.variants("gg_example",123,"AVATAR")).isEmpty();
         var cover=media.variants("gg_example",123,"COVER");

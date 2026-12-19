@@ -43,31 +43,17 @@ it("cancels, retries after network failure and finalizes only the successful gra
   const control = new AbortController();
   const progress = vi.fn();
   let n = 0;
-  request.mockImplementation(async (path) =>
-    path === "/media"
-      ? { id: ++n, upload: { endpoint: "https://uploads.invalid", fields: {} } }
-      : null,
-  );
-  vi.stubGlobal(
-    "XMLHttpRequest",
-    class {
-      upload = {};
-      open() {}
-      abort() {
-        this.onabort();
-      }
-      send() {
-        if (n === 1) control.abort();
-        else if (n === 2) this.onerror();
-        else {
-          this.upload.onprogress({ lengthComputable: true, loaded: 5, total: 10 });
-          this.status = 201;
-          this.onload();
-        }
-        this.onloadend();
-      }
-    },
-  );
+  request.mockImplementation(async (path, options) => {
+    if (path === "/media") return { id: ++n };
+    expect(options.body).toBeInstanceOf(File);
+    expect(options.headers["Content-Type"]).toBe("application/octet-stream");
+    if (n === 1) {
+      control.abort();
+      throw Error("cancelled");
+    }
+    if (n === 2) throw Error("Retry");
+    options.uploadProgress(50);
+  });
   const send = (signal) =>
     upload(
       new File(["data"], "pic.png"),
@@ -83,9 +69,9 @@ it("cancels, retries after network failure and finalizes only the successful gra
   expect(progress).toHaveBeenCalledWith(50);
   expect(request.mock.calls.map(([path, opts]) => opts.method + " " + path)).toEqual([
     "POST /media",
-    "DELETE /media/1",
+    "POST /media/1/finish",
     "POST /media",
-    "DELETE /media/2",
+    "POST /media/2/finish",
     "POST /media",
     "POST /media/3/finish",
   ]);

@@ -19,14 +19,15 @@ public class MediaLibrary {
     }
     record Item(UUID id, Kind kind, long target, int width, int height, Map<Integer,String> sources) {}
     record Library(boolean enabled,long maxBytes,int maxEdge,long maxPixels,int capacity,List<Item> items) {}
-    record Ticket(UUID id,Instant expires,MediaProvider.Grant upload) {}
+    record Ticket(UUID id,Instant expires) {}
     private final SalonAccess a;
     private final MediaProvider provider;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final PhotoIngestion processor;
     private final AtomicBoolean cleaning = new AtomicBoolean();
 
-    @Value("${MEDIA_MAX_BYTES:5242880}") long maxBytes;
+    @Value("${MEDIA_MAX_BYTES:5000000}") long maxBytes;
     @Value("${MEDIA_MAX_EDGE:6000}") int maxEdge;
     @Value("${MEDIA_MAX_PIXELS:20000000}") long maxPixels;
     @Value("${MEDIA_GALLERY_LIMIT:12}") int galleryLimit;
@@ -34,11 +35,19 @@ public class MediaLibrary {
     @Value("${MEDIA_GRANTS_PER_HOUR:30}") int grants;
     private static final Set<String> FORMATS=Set.of("jpg","jpeg","png","webp");
 
-    MediaLibrary(SalonAccess a,MediaProvider provider,TransactionTemplate tx,Clock clock) {
+    MediaLibrary(SalonAccess a,MediaProvider provider,TransactionTemplate tx,Clock clock,PhotoIngestion processor) {
         this.a=a;
         this.provider=provider;
         this.tx=tx;
         this.clock=clock;
+        this.processor=processor;
+    }
+
+    @jakarta.annotation.PostConstruct
+    void limits() {
+        maxBytes=Math.min(5_000_000,Math.max(1,maxBytes));
+        maxEdge=Math.min(6000,Math.max(1,maxEdge));
+        maxPixels=Math.min(20_000_000,Math.max(1,maxPixels));
     }
 
     private static void require(boolean ok) {
@@ -102,7 +111,7 @@ public class MediaLibrary {
                 insert into media_assets(id,provider,object_key,actor,shop,kind,target,state,replaces,expires)
                 values(?,?,?,?,?,?,?,'PENDING',?,?)
                 """,id,provider.name(),object,actor,t.shop,t.kind.name(),t.target,replace,Timestamp.from(expiry));
-            return new Ticket(id,expiry,provider.grant(object,expiry));
+            return new Ticket(id,expiry);
         });
     }
 
@@ -117,21 +126,25 @@ public class MediaLibrary {
             ((Timestamp)row.get("expires")).toInstant().isAfter(clock.instant()));
     }
 
-    Item finish(UUID id) {
+    Item finish(UUID id,java.io.InputStream input) {
         var original=owned(id,false);
         Target t=target(original);
         access(t,false);
         if("READY".equals(original.get("state"))) return item(original);
         pending(original);
         String key=(String)original.get("object_key");
-        // Only the fixed provider API establishes the object identity and decoded metadata.
+        // Claim an upload once before decoding. Never expose a reusable provider signature.
         // Never hold a salon lock or DB transaction over the network.
-        if(a.db.update("update media_assets set inspections=inspections+1 where id=? and state='PENDING' and inspections<5",id)==0) {
+        if(a.db.update("update media_assets set inspections=inspections+1 where id=? and state='PENDING' and inspections=0",id)==0) {
             var latest=owned(id,false);
             if("READY".equals(latest.get("state"))) return item(latest);
-            throw new RateLimitExceededException(300,"Verification limit reached. Start a new upload.");
+            throw new ConflictException("Upload already claimed. Refresh before retrying.");
         }
-        var v=provider.inspect(key);
+        if(!provider.enabled()) throw new ServiceUnavailableException("Photo uploads unavailable.");
+        byte[] clean=processor.sanitize(input,(int)maxBytes,maxEdge,maxPixels);
+        pending(owned(id,false));
+        access(t,false);
+        var v=provider.upload(key,clean);
         if(!key.equals(v.key()) || !FORMATS.contains(v.format()) || v.version()<1 ||
             v.width()<1 || v.height()<1 || v.width()>maxEdge || v.height()>maxEdge ||
             (long)v.width()*v.height()>maxPixels || v.bytes()<1 || v.bytes()>maxBytes) {

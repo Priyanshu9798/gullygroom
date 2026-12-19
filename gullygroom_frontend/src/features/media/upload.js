@@ -27,32 +27,6 @@ export async function validateFile(file, limits) {
   return format;
 }
 
-function direct(ticket, file, progress, signal) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    const abort = () => xhr.abort();
-    signal.throwIfAborted();
-    const form = new FormData();
-    for (const [key, value] of Object.entries(ticket.upload.fields)) form.append(key, value);
-    form.append("file", file);
-    xhr.open("POST", ticket.upload.endpoint);
-    xhr.timeout = 90000;
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) progress(Math.round((e.loaded * 100) / e.total));
-    };
-    xhr.onload = () =>
-      xhr.status >= 200 && xhr.status < 300
-        ? resolve()
-        : reject(Error("Upload rejected. Check the file and try again."));
-    xhr.onerror = xhr.ontimeout = () =>
-      reject(Error("Photo storage unavailable. Retry this upload."));
-    xhr.onabort = () => reject(Error("Upload cancelled."));
-    xhr.onloadend = () => signal.removeEventListener("abort", abort);
-    signal.addEventListener("abort", abort, { once: true });
-    xhr.send(form);
-  });
-}
-
 export async function upload(file, format, target, replace, progress, signal) {
   const ticket = await request("/media", {
     method: "POST",
@@ -60,21 +34,15 @@ export async function upload(file, format, target, replace, progress, signal) {
     signal,
     body: JSON.stringify({ ...target, replace, bytes: file.size, format }),
   });
-  const path = "/media/" + ticket.id;
-  let submitted = false;
-  try {
-    await direct(ticket, file, progress, signal);
-    signal.throwIfAborted();
-    submitted = true;
-    return await request(path + "/finish", { method: "POST", body: "{}", signal });
-  } catch (error) {
-    // After submission a lost response could hide a committed replacement.
-    if (!submitted)
-      await request(path, { method: "DELETE" }).catch(() => {
-        /* pending cleanup has a durable deadline */
-      });
-    throw error;
-  }
+  // The server may already have committed if the response is lost. Never delete on abort.
+  return request("/media/" + ticket.id + "/finish", {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+    signal,
+    uploadProgress: progress,
+    retry: false,
+  });
 }
 
 // Bound preview work before handing the file to the browser decoder.

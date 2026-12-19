@@ -14,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Component
 class CloudinaryMedia implements MediaProvider {
+    @Value("${MEDIA_INGESTION_ENABLED:false}") boolean ingestion;
     @Value("${MEDIA_CLOUD:}") String cloud;
     @Value("${MEDIA_API_KEY:}") String key;
     @Value("${MEDIA_API_SECRET:}") String secret;
@@ -32,7 +33,7 @@ class CloudinaryMedia implements MediaProvider {
 
     public String name() { return "cloudinary:" + cloud; }
     public boolean enabled() {
-        return cloud.matches("[a-zA-Z0-9_-]{1,64}") && key.matches("[0-9]+") &&
+        return ingestion && cloud.matches("[a-zA-Z0-9_-]{1,64}") && key.matches("[0-9]+") &&
             !secret.isBlank() && preset.matches("[a-zA-Z0-9_-]{1,100}");
     }
 
@@ -56,12 +57,12 @@ class CloudinaryMedia implements MediaProvider {
         return result;
     }
 
-    public Grant grant(String object, Instant expires) {
+    Grant grant(String object, Instant expires) {
         // Cloudinary checks a one-hour signature window. Align its end with our short grant.
         return new Grant(api()+"image/upload", signed(Map.of(
             "timestamp", Long.toString(expires.minusSeconds(3600).getEpochSecond()),
             "public_id", object, "type", "authenticated", "overwrite", "false",
-            "allowed_formats", "jpg,jpeg,png,webp", "upload_preset", preset)));
+            "allowed_formats", "jpg", "upload_preset", preset)));
     }
 
     private HttpRequest.Builder request(String url) {
@@ -80,16 +81,35 @@ class CloudinaryMedia implements MediaProvider {
         } catch (java.io.IOException e) { throw unavailable(); }
     }
 
-    public Verified inspect(String object) {
-        String auth = Base64.getEncoder().encodeToString((key+":"+secret).getBytes(StandardCharsets.UTF_8));
-        var response = send(request(api()+"resources/image/authenticated/"+object)
-            .header("Authorization","Basic "+auth));
-        var n = json.readTree(response.body());
-        if (!"authenticated".equals(n.path("type").asString()) ||
+    private final java.util.concurrent.Semaphore uploads=new java.util.concurrent.Semaphore(2);
+
+    public Verified upload(String object, byte[] jpeg) {
+        if(!uploads.tryAcquire()) throw unavailable();
+        try { return uploadOnce(object,jpeg); }
+        finally { uploads.release(); }
+    }
+
+    private Verified uploadOnce(String object, byte[] jpeg) {
+        // The file and resource endpoint are not covered by a Cloudinary signature.
+        // They must both be selected here, never by a holder of a browser grant.
+        var ticket=grant(object,clock.instant().plusSeconds(300));
+        String boundary="gg"+UUID.randomUUID();
+        StringBuilder prefix=new StringBuilder();
+        ticket.fields().forEach((k,v)->prefix.append("--").append(boundary)
+            .append("\r\nContent-Disposition: form-data; name=\"").append(k).append("\"\r\n\r\n")
+            .append(v).append("\r\n"));
+        prefix.append("--").append(boundary)
+            .append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");
+        var body=HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix.toString()),
+            HttpRequest.BodyPublishers.ofByteArray(jpeg),HttpRequest.BodyPublishers.ofString("\r\n--"+boundary+"--\r\n"));
+        var response=send(request(ticket.endpoint()).header("Content-Type","multipart/form-data; boundary="+boundary).POST(body));
+        var n=json.readTree(response.body());
+        if(n.path("existing").asBoolean(false) || n.path("overwritten").asBoolean(false) ||
+            !object.equals(n.path("public_id").asString()) || !"jpg".equals(n.path("format").asString()) ||
+            n.path("bytes").asLong()!=jpeg.length || !"authenticated".equals(n.path("type").asString()) ||
             !"image".equals(n.path("resource_type").asString())) throw unavailable();
-        return new Verified(n.path("public_id").asString(), n.path("format").asString(),
-            n.path("width").asInt(), n.path("height").asInt(), n.path("bytes").asLong(),
-            n.path("version").asLong());
+        return new Verified(object,"jpg",n.path("width").asInt(),n.path("height").asInt(),
+            jpeg.length,n.path("version").asLong());
     }
 
     private String url(String object, long version, int width, boolean square, boolean privateAvatar) {

@@ -27,8 +27,12 @@ class MediaController {
             new Target(input.kind,input.shop,input.target),input.bytes,input.format,input.replace));
     }
 
-    @PostMapping("/media/{id}/finish")
-    Item finish(@PathVariable UUID id) { return library.finish(id); }
+    @PostMapping(value="/media/{id}/finish",consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    Item finish(@PathVariable UUID id, jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
+        if(request.getContentLengthLong()>library.maxBytes || request.getHeader("Content-Encoding")!=null)
+            throw new com.gullygroom.common.exception.BusinessRuleException("Invalid photo request.");
+        return library.finish(id,request.getInputStream());
+    }
 
     @DeleteMapping("/media/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

@@ -70,9 +70,8 @@ module.exports = async function onboarding(browser, origin, checkout) {
     });
     page.setDefaultTimeout(12500);
     await checkout(page, origin);
-    await page.route("https://uploads.invalid/**",route=>route.fulfill({
-      status:200,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS, GET"},
-      body:route.request().method()==="GET"?fixture.buffer:"{}"
+    await page.route("https://uploads.invalid/view",route=>route.fulfill({
+      status:200,contentType:"image/png",body:fixture.buffer
     }));
     page.on("response", (res) => {
       if (res.status() >= 400)
