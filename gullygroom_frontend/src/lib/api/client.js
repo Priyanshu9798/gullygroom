@@ -605,27 +605,6 @@ export async function refreshHttpWorkspace() {
           : [];
         next.users[0].shopIds = next.shops.map((shop) => shop.id);
         next.capabilities.shops = "available";
-        const hours = await Promise.all(
-          next.shops.map(async (shop) => {
-            try {
-              const days = await request(`/owner/shops/${shop.numericId}/business-hours`);
-              return [shop.numericId, Array.isArray(days) ? days : null];
-            } catch (error) {
-              if (error.status === 401) throw error;
-              return [shop.numericId, null];
-            }
-          }),
-        );
-        const hoursByShop = new Map(hours);
-        next.shops = next.shops.map((shop) => {
-          const days = hoursByShop.get(shop.numericId);
-          return !Array.isArray(days)
-            ? shop
-            : { ...shop, businessHours: days, hours: mapBusinessHours(days) };
-        });
-        next.capabilities.businessHours = hours.every(([, days]) => days !== null)
-          ? "available"
-          : "partial";
       } else if (me.role === "ADMIN") {
         const page = await request("/admin/shops?page=0&size=50");
         Object.assign(next, normalizeShopPage(page));
@@ -654,6 +633,14 @@ export async function refreshHttpWorkspace() {
   } finally {
     workspaceRefreshPromise = null;
   }
+}
+
+export async function loadOwnerBusinessHours(shopId, signal) {
+  const days = await request(`/owner/shops/${shopId}/business-hours`, { signal });
+  if (!Array.isArray(days)) {
+    throw new DomainError("INVALID_RESPONSE", "Business hours could not be loaded.");
+  }
+  return mapBusinessHours(days);
 }
 
 export async function loadAdminShopPage(page) {
