@@ -1,26 +1,67 @@
+import { useState } from "react";
+import OptimizedImage from "@/features/media/OptimizedImage";
 import { Link } from "react-router-dom";
 import { apiBaseUrl } from "@/config/brand";
 import { Card, Load } from "./common";
 import { rupees, useResource } from "./api";
-export function Directory({ slug }) {
+function Gallery({ items, label }) {
+  const [limit, setLimit] = useState(6);
+  if (!items.length) return null;
+  return (
+    <section aria-label={label}>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+        {items.slice(0, limit).map((item, i) => (
+          <OptimizedImage
+            key={item.id}
+            sources={item.sources}
+            sizes="(max-width:640px) 45vw, 360px"
+            className="w-full rounded-xl aspect-[4/3] object-cover"
+            alt={label + " " + (i + 1)}
+          />
+        ))}
+      </div>
+      {limit < items.length && (
+        <button type="button" className="py-3 underline" onClick={() => setLimit(limit + 6)}>
+          Show more photos
+        </button>
+      )}
+    </section>
+  );
+}
+export function Directory({ slug, media = [] }) {
+  const photo = (kind, target) =>
+    media.find((m) => m.kind === kind && m.target === target)?.sources;
   const root = "/shops/" + encodeURIComponent(slug);
   const services = useResource(root + "/services");
   const team = useResource(root + "/staff");
   const chairs = useResource(root + "/chairs");
   return (
     <div id="service-menu" className="grid gap-4 mt-6">
+      <Gallery label="Salon gallery" items={media.filter((m) => m.kind === "GALLERY")} />
       <Card title="Service menu">
         <Load query={services}>
           {(rows) =>
             rows.length ? (
               rows.map((s) => (
                 <div key={s.id} className="flex gap-4 border-t pt-3">
-                  {s.has_image && (
-                    <img
-                      className="size-20 rounded-lg object-cover"
+                  {photo("SERVICE", s.id) ? (
+                    <OptimizedImage
                       alt={s.name}
-                      src={apiBaseUrl + root + "/services/" + s.id + "/image"}
+                      sources={photo("SERVICE", s.id)}
+                      className="size-20 rounded-lg object-cover"
+                      sizes="80px"
                     />
+                  ) : (
+                    s.has_image && (
+                      <img
+                        width={80}
+                        height={80}
+                        loading="lazy"
+                        className="size-20 rounded-lg object-cover"
+                        alt={s.name}
+                        src={apiBaseUrl + root + "/services/" + s.id + "/image"}
+                      />
+                    )
                   )}
                   <div>
                     <strong>
@@ -55,7 +96,21 @@ export function Directory({ slug }) {
             rows.length ? (
               rows.map((p) => (
                 <div key={p.id}>
+                  {photo("BARBER", p.id) && (
+                    <OptimizedImage
+                      sources={photo("BARBER", p.id)}
+                      width={96}
+                      height={96}
+                      sizes="96px"
+                      className="size-24 rounded-full object-cover"
+                      alt={p.display_name}
+                    />
+                  )}
                   <strong>{p.display_name}</strong>
+                  <Gallery
+                    label={p.display_name + " portfolio"}
+                    items={media.filter((m) => m.kind === "PORTFOLIO" && m.target === p.id)}
+                  />
                   <p>
                     {[
                       p.title,

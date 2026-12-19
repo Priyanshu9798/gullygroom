@@ -198,7 +198,7 @@ async function lockedRefresh() {
 }
 
 export async function request(path, options = {}) {
-  const { retry = true, skipAuth, timeoutMs = 35000, ...fetchOptions } = options;
+  const { blob = false, retry = true, skipAuth, timeoutMs = 35000, ...fetchOptions } = options;
   const method = (fetchOptions.method || "GET").toUpperCase();
   const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
   const controller = new AbortController();
@@ -259,6 +259,7 @@ export async function request(path, options = {}) {
     if (response.status === 403 && unsafe) clearCsrf();
     if (!response.ok) throw await parseProblem(response);
     if (response.status === 204) return null;
+    if (blob) return await response.blob();
     return await response.json();
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason;
@@ -427,6 +428,7 @@ function mapShop(shop) {
   return {
     id: shop.slug || shop.publicId,
     numericId: null,
+    cover: shop.cover,
     publicId: shop.publicId,
     slug: shop.slug,
     ownerId: null,

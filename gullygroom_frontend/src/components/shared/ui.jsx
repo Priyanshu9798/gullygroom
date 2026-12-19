@@ -4,39 +4,18 @@ import { useEffect, useState } from "react";
 import { CalendarDays, AlertCircle, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import heroImg from "@/assets/images/salon_hero_clean_1797057956751.jpg";
-import gentsImg from "@/assets/images/gents_barbershop_1797057940778.jpg";
-import ladiesImg from "@/assets/images/ladies_beauty_lounge_1797057942545.jpg";
-import unisexImg from "@/assets/images/unisex_hair_studio_1797057942573.jpg";
-
-// Local generated salon photography presets bundled directly by Vite.
-export const images = {
-  hero: heroImg,
-  gents: gentsImg,
-  ladies: ladiesImg,
-  unisex: unisexImg,
-};
-
-// Ordered photo addresses for a salon: its saved gallery, else its single cover.
-export function shopImages(shop) {
-  const keys = shop.gallery?.length ? shop.gallery : [shop.image];
-  return keys.map((k) => (k in images ? images[k] : k));
-}
-
-// A salon with a browsable gallery: its own photos, or the built-in studio set led by its cover.
-export function withGallery(shop) {
-  return {
-    ...shop,
-    gallery: shop.gallery?.length
-      ? shop.gallery
-      : [shop.image, ...["hero", "gents", "ladies", "unisex"].filter((k) => k !== shop.image)],
-  };
-}
+import { shopImages, images, variants } from "@/features/media/presets";
+import OptimizedImage from "@/features/media/OptimizedImage";
 
 // A salon photo, with an editorial placeholder fallback if an uploaded or remote image fails to load.
 export function Photo({ shop, className = "", eager = false, index = 0 }) {
   const list = shopImages(shop);
-  const src = list[index] ?? list[0];
+  const fallback = list[index] ?? list[0];
+  const custom = index === 0 && shop.cover?.[640] && !shop.gallery?.length;
+  const src = custom ? shop.cover[640] : fallback;
+  const sources = custom
+    ? shop.cover
+    : variants[Object.keys(images).find((k) => images[k] === src)];
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -60,7 +39,9 @@ export function Photo({ shop, className = "", eager = false, index = 0 }) {
   }
 
   return (
-    <img
+    <OptimizedImage
+      sources={sources}
+      priority={eager}
       className={className}
       src={src}
       alt={`${shop.name} — salon interior`}

@@ -1,5 +1,5 @@
-import Notifications from "./Notifications";
-import Visits from "./Visits";
+const Notifications = lazy(() => import("./Notifications"));
+const Visits = lazy(() => import("./Visits"));
 // Root React Router application with all public, booking, auth, workspace, and status routes.
 
 import { Component, Suspense, lazy, useEffect, useState } from "react";
@@ -12,7 +12,10 @@ import { Home } from "@/features/public/home";
 import { Discovery, ShopDetail } from "@/features/public/catalog";
 import { StatusPage } from "@/features/public/status";
 import { AuthPage, RequireRole } from "@/features/auth/auth";
-import { Wizard, Confirmation } from "@/features/booking/wizard";
+const Wizard = lazy(() => import("@/features/booking/wizard").then((m) => ({ default: m.Wizard })));
+const Confirmation = lazy(() =>
+  import("@/features/booking/wizard").then((m) => ({ default: m.Confirmation })),
+);
 const Appointment = lazy(() =>
   import("@/features/workspace/appointment").then((m) => ({ default: m.Appointment })),
 );

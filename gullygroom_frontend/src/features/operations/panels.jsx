@@ -6,6 +6,7 @@ import { Workspace } from "@/features/workspace/layout";
 import { Action, Card, Field, Form, Load } from "./common";
 import { formatTime, instant, rupees, useResource } from "./api";
 import { Resources, Assignments, PeriodForm } from "./resources";
+import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
 import { Checklist } from "./readiness";
 import { Schedule } from "./schedule";
 
@@ -452,6 +453,22 @@ export function MyTeam({ view = "dashboard", barber = false }) {
             return (
               <>
                 <h2>{person.shop_name}</h2>
+                <MediaPanel label="Manage barber photos">
+                  <MediaEditor
+                    key={"profile" + person.id}
+                    title="Barber profile photo"
+                    kind="BARBER"
+                    shop={person.shop_id}
+                    target={person.id}
+                  />
+                  <MediaEditor
+                    key={"portfolio" + person.id}
+                    title="Barber portfolio"
+                    kind="PORTFOLIO"
+                    shop={person.shop_id}
+                    target={person.id}
+                  />
+                </MediaPanel>
                 <Member key={person.id} person={person} view={barber ? "barber" : view} />
               </>
             );

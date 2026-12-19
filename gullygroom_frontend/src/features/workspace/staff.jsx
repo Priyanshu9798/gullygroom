@@ -8,7 +8,8 @@ import { useStore, useCommand } from "@/lib/api/hooks";
 import { currentUser, overlap, terminal } from "@/mocks/engine";
 import { dataMode, nextDate, formatDate, indiaDate } from "@/config/brand";
 import { Workspace } from "./layout";
-import { BookingRow, visibleBookings } from "./appointment";
+import { visibleBookings } from "./visibleBookings";
+import { BookingRow } from "./appointment";
 
 // All three staff screens; `view` picks which one is showing.
 export function StaffPage({ view }) {

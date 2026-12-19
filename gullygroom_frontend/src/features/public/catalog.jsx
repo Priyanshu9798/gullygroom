@@ -21,7 +21,9 @@ import {
   Navigation,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Photo, Empty, ErrorState, StatusBadge, Modal, withGallery } from "@/components/shared/ui";
+import { request } from "@/lib/api/client";
+import { withGallery } from "@/features/media/presets";
+import { Photo, Empty, ErrorState, StatusBadge, Modal } from "@/components/shared/ui";
 import { Directory } from "@/features/operations/directory";
 import { ShopReviews } from "./reviews";
 import { useStore } from "@/lib/api/hooks";
@@ -1036,6 +1038,15 @@ export function ShopDetail({ id: propId }) {
     enabled: dataMode === "http" && !!id,
     staleTime: 60000,
   });
+  const media = useQuery({
+    queryKey: ["public-media", id],
+    enabled: dataMode === "http" && !!remoteShop.data,
+    queryFn: ({ signal }) =>
+      request("/shops/" + encodeURIComponent(id) + "/media", { skipAuth: true, signal }),
+    staleTime: 120000,
+    select: (rows) => (Array.isArray(rows) ? rows : []),
+    retry: false,
+  });
 
   // Scroll-spy tracking so the active section underline updates dynamically as the visitor scrolls.
   useEffect(() => {
@@ -1101,7 +1112,10 @@ export function ShopDetail({ id: propId }) {
         <Link to="/shops">Explore salons</Link>
         <div className="two-col mt-5">
           <div className="h-64 rounded overflow-hidden">
-            <Photo shop={shop} />
+            <Photo
+              eager
+              shop={{ ...shop, cover: media.data?.find((m) => m.kind === "COVER")?.sources }}
+            />
           </div>
           <div>
             <h1>{shop.name}</h1>
@@ -1136,7 +1150,7 @@ export function ShopDetail({ id: propId }) {
             </Link>
           </div>
         </div>
-        <Directory slug={shop.slug || id} />
+        <Directory slug={shop.slug || id} media={media.data ?? []} />
       </section>
     );
   const galleryShop = withGallery(shop);

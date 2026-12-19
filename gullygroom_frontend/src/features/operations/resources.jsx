@@ -1,3 +1,4 @@
+import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
 import { useState } from "react";
 import { Armchair, Scissors, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -403,24 +404,14 @@ export function Resources({ kind, root, rows, people = [], links = [], zone }) {
                         }{" "}
                         assigned · Order {r.display_order}
                       </p>
-                      <details>
-                        <summary className="cursor-pointer">
-                          {r.has_image ? "Replace" : "Upload"} service image
-                        </summary>
-                        <Form
-                          path={url + "/image?version=" + r.version}
-                          method="PUT"
-                          build={(_, form) => form}
-                          label="Upload"
-                        >
-                          <Field
-                            type="file"
-                            label="JPEG or PNG up to 1 MiB"
-                            name="file"
-                            accept="image/jpeg,image/png"
-                          />
-                        </Form>
-                      </details>
+                      <MediaPanel label={"Manage image · " + r.name}>
+                        <MediaEditor
+                          title="Service image"
+                          kind="SERVICE"
+                          shop={Number(root.split("/").pop())}
+                          target={r.id}
+                        />
+                      </MediaPanel>
                     </>
                   )}
                 </>

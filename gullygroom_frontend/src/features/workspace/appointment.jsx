@@ -10,18 +10,7 @@ import { dataMode, formatDate, formatTime, money, nextDate } from "@/config/bran
 import { Workspace } from "./layout";
 import { StarPicker } from "@/features/public/reviews";
 
-// The bookings the signed-in user may see: own for customers, own salons for owners, own chair for staff, all for admin.
-export function visibleBookings(s) {
-  const u = currentUser(s);
-  return s.bookings.filter(
-    (b) =>
-      u?.role === "ADMIN" ||
-      (u?.role === "CUSTOMER" && b.customerId === u.id) ||
-      (u?.role === "OWNER" && u.shopIds.includes(b.shopId)) ||
-      (u?.role === "STAFF" && b.staffId === u.staffId),
-  );
-}
-
+import { visibleBookings } from "./visibleBookings";
 // One appointment as a row in a list, linking to its detail page.
 export function BookingRow({ booking: b, state: s }) {
   const u = currentUser(s);

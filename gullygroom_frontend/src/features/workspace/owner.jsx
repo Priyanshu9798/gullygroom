@@ -1,5 +1,6 @@
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
+import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
 import { Checklist } from "@/features/operations/readiness";
 import { Operations } from "@/features/operations/panels";
 import { useRef, useState } from "react";
@@ -31,10 +32,14 @@ import {
   describeDay,
   rating,
 } from "@/mocks/engine";
-import { WeekHoursEditor, GalleryEditor, BookingsChart, envelope, dayNames } from "./owner-parts";
+import { WeekHoursEditor, GalleryEditor } from "./owner-parts";
+import { dayNames, envelope } from "./hours";
+import { lazy } from "react";
+const BookingsChart = lazy(() => import("./BookingsChart"));
 import { dataMode, nextDate, indiaDate, formatDate, formatTime, money } from "@/config/brand";
 import { Workspace } from "./layout";
-import { visibleBookings, BookingRow } from "./appointment";
+import { visibleBookings } from "./visibleBookings";
+import { BookingRow } from "./appointment";
 
 // An empty salon used as the starting point when an owner adds a new one.
 const blankShop = (id, ownerId) => ({
@@ -718,6 +723,12 @@ export function Owner({ view, staffId: propStaffId }) {
         )}
         {shops.map((item) => (
           <Checklist key={item.id} shop={item} />
+        ))}
+        {shops.map((shop) => (
+          <MediaPanel label={"Manage photos · " + shop.name} key={"media" + shop.id}>
+            <MediaEditor title="Choose salon cover" kind="COVER" shop={shop.id} target={shop.id} />
+            <MediaEditor title="Salon gallery" kind="GALLERY" shop={shop.id} target={shop.id} />
+          </MediaPanel>
         ))}
         <p className="notice-box mt-5">
           <Link className="font-semibold text-primary" to="/owner/readiness">

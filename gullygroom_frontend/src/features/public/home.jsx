@@ -16,7 +16,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SearchBar, ShopCard } from "./catalog";
-import { images, ErrorState, Empty } from "@/components/shared/ui";
+import { images, variants } from "@/features/media/presets";
+import OptimizedImage from "@/features/media/OptimizedImage";
+import { ErrorState, Empty } from "@/components/shared/ui";
 import { useStore } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
 import { isOpen, rating } from "@/mocks/engine";
@@ -90,12 +92,15 @@ export function Home() {
     <>
       <section className="hero">
         {!heroFailed && (
-          <img
+          <OptimizedImage
+            sources={variants.hero}
+            sizes="100vw"
+            priority
             className="hero-image"
             src={images.hero}
             alt="A sunlit modern salon with walnut counters and warm brass mirrors"
-            width={1600}
-            height={900}
+            width={1376}
+            height={768}
             referrerPolicy="no-referrer"
             fetchPriority="high"
             onError={() => setHeroFailed(true)}

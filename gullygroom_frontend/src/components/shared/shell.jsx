@@ -25,7 +25,7 @@ import { refreshHttpWorkspace } from "@/lib/api/client";
 import { useFavorites } from "@/lib/utils";
 import { currentUser } from "@/mocks/engine";
 import { brand, dataMode } from "@/config/brand";
-import { roleHome } from "@/features/auth/auth";
+import { roleHome } from "@/features/auth/destinations";
 
 // Wraps every page with the header and footer.
 export function Shell({ children }) {
