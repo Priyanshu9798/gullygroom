@@ -4,6 +4,7 @@ const path = require("node:path");
 const { request } = require("playwright-core");
 
 module.exports = async function onboarding(browser, origin, checkout) {
+  const timezoneId = process.env.GG_BROWSER_ZONE || "Asia/Kolkata";
   const password = process.env.TEST_LOGIN;
   const address = (role) => role + "@example.invalid";
   const mail = (role) =>
@@ -53,7 +54,10 @@ module.exports = async function onboarding(browser, origin, checkout) {
     return api;
   }
   async function login(role, width) {
-    const page = await browser.newPage({ viewport: { width, height: 850 } });
+    const page = await browser.newPage({
+      timezoneId,
+      viewport: { width, height: 850 },
+    });
     page.setDefaultTimeout(12500);
     await checkout(page, origin);
     page.on("response", (res) => {
@@ -228,8 +232,14 @@ module.exports = async function onboarding(browser, origin, checkout) {
   const outsider = await account("another");
   await outsider("/visits/readiness/" + id + "/details", "GET", undefined, 403);
   await outsider(link(second.id), "PUT", { version: 0, active: false }, 403);
-  const [quote] = await slots();
+  const available = await slots();
+  const [quote] = available;
   assert.ok(quote);
+  assert.equal(quote.pick.start, date + "T03:30:00Z");
+  assert.equal(quote.completion, date + "T04:00:00Z");
+  assert.equal(quote.release, date + "T04:05:00Z");
+  assert.equal(available.at(-1).pick.start, date + "T11:45:00Z");
+  assert.equal(available.length, 34);
   await disable(false);
   assert.equal((await report()).options.offers.length, 1);
   assert.equal((await slots()).length, 0);
@@ -259,10 +269,16 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await page.getByLabel("Barber preference").selectOption("staff-" + second.id);
   await page.getByLabel("Date in India").fill(date);
   await button(page, "Find times").click();
-  await page
-    .getByRole("button", { name: /IST.*₹/ })
-    .first()
-    .click();
+  const firstSlot = page.getByRole("button", { name: /IST.*₹/ }).first();
+  const browserZone = await page.evaluate(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+  );
+  assert.equal(
+    browserZone.replace("Asia/Calcutta", "Asia/Kolkata"),
+    timezoneId,
+  );
+  assert.match(await firstSlot.innerText(), /9:00.*IST/i);
+  await firstSlot.click();
   await fits(page);
   await button(page, "Hold & continue").click();
   await page
@@ -273,6 +289,12 @@ module.exports = async function onboarding(browser, origin, checkout) {
     .getByText(/Papermind Test.*Confirmed/)
     .first()
     .waitFor();
+  assert.match(await page.locator("body").innerText(), /9:00.*IST.*9:30.*IST/i);
+  console.log(
+    "Browser zone",
+    timezoneId,
+    "09:00 IST = 03:30 UTC, 34 slots, finish 09:30 IST",
+  );
   for (const [api, audience] of [
     [owner, "OWNER"],
     [staff, "STAFF"],
@@ -280,7 +302,21 @@ module.exports = async function onboarding(browser, origin, checkout) {
   ]) {
     const events = (await api("/notifications")).rows;
     assert.ok(
-      events.some((e) => e.event === "CONFIRMED" && e.audience === audience),
+      events.some(
+        (e) =>
+          e.event === "CONFIRMED" &&
+          e.audience === audience &&
+          e.message.includes(
+            new Date(date + "T03:30:00Z")
+              .toLocaleDateString("en-GB", {
+                timeZone: "Asia/Kolkata",
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })
+              .replace("Sept", "Sep") + " 09:00 IST",
+          ),
+      ),
       audience,
     );
   }

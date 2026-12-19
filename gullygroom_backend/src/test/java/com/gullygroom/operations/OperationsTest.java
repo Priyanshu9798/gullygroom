@@ -1292,6 +1292,12 @@ class OperationsTest {
         var worker = new VisitNotifications(new SalonAccess(db), mail);
         worker.send();
         worker.send();
+        var expected = db.queryForObject("select starts from gg_visits where id=?",
+            java.sql.Timestamp.class, h.id()).toInstant().atZone(ZoneId.of("Asia/Kolkata"))
+            .format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm 'IST'", java.util.Locale.ENGLISH));
+        assertThat(db.queryForList(
+            "select message from booking_inbox where visit=? and event='REMINDER' and not obsolete",
+            String.class, h.id())).hasSize(2).allSatisfy(message -> assertThat(message).endsWith(expected));
         assertThat(
             db.queryForObject(
                 "select count(*) from booking_inbox where visit=? and event='REMINDER' and not obsolete",
