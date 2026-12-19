@@ -10,6 +10,7 @@ import com.gullygroom.GullyGroomApplication;
 import com.gullygroom.common.exception.*;
 import com.gullygroom.notification.*;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -886,6 +887,54 @@ class OperationsTest {
         assertThat(
             db.queryForObject("select count(*) from gg_visits where shop=?", Integer.class, shop)
         ).isOne();
+    }
+
+    @Test
+    void delayedPreviousDayVisitBlocksSlotsUntilCleanupEnds() {
+        prepare();
+        db.update(
+            """
+            update shop_business_intervals set start_time='00:00'
+            where business_hour_id in (select id from shop_business_hours where shop_id=? and day_of_week=1)
+            """,
+            shop
+        );
+        db.update(
+            """
+            update staff_windows set starts='00:00'
+            where shop_id=? and staff_id=? and weekday=1 and work_date is null and kind='SHIFT'
+            """,
+            shop,
+            staff
+        );
+
+        var zone = ZoneId.of("Asia/Kolkata");
+        var date = bookingTime().atZone(zone).toLocalDate();
+        var midnight = date.atStartOfDay(zone).toInstant();
+        var id = UUID.randomUUID();
+        // The scheduled release is 23:15, but the delayed finish is 00:25 plus five minutes of cleanup.
+        db.update(
+            """
+            insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,source)
+            values(?,?,?,?,?,?,?,?,20,0,'','CONFIRMED',?,'WALK_IN')
+            """,
+            id,
+            shop,
+            staff,
+            cid,
+            sid,
+            Timestamp.from(midnight.minusSeconds(4200)),
+            Timestamp.from(midnight.minusSeconds(3000)),
+            Timestamp.from(midnight.minusSeconds(2700)),
+            Timestamp.from(midnight)
+        );
+        visits.action(id, "delay", new Visits.Decision("Delay", midnight.plusSeconds(1500)));
+        var pick = new Allocation.Pick(shop, staff, cid, List.of(sid), Allocation.Mode.SPECIFIC, null);
+        var slots = allocator.find(pick, date, 0, null, true);
+        assertThat(slots)
+            .extracting(q -> q.pick().start())
+            .doesNotContain(midnight, midnight.plusSeconds(900))
+            .contains(midnight.plusSeconds(1800));
     }
 
     @Test
