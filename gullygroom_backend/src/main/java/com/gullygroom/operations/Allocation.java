@@ -109,7 +109,6 @@ class Allocation {
         check(day.isBefore(latest) && end.isAfter(now));
         var hours = schedule.hours(shop, date.getDayOfWeek().getValue(), date);
         var candidates = new ArrayList<Candidate>();
-        var windows = new HashMap<Long, List<ScheduleService.Window>>();
         for (var row : a.db.queryForList(
             """
             select t.id,t.display_name,c.id chair,c.number
@@ -145,18 +144,6 @@ class Allocation {
                 price.compareTo(BigDecimal.ONE) < 0 ||
                 (!walk && !additional && price.movePointRight(2).compareTo(BigDecimal.valueOf(fee)) < 0)
             ) continue;
-            windows.computeIfAbsent(staff, k -> {
-                var week = schedule.windows(shop, k);
-                boolean special = week.stream().anyMatch(w -> date.equals(w.workDate()));
-                return week
-                    .stream()
-                    .filter(w ->
-                        special
-                            ? date.equals(w.workDate())
-                            : w.workDate() == null && w.weekday() == date.getDayOfWeek().getValue()
-                    )
-                    .toList();
-            });
             candidates.add(
                 new Candidate(
                     staff,
@@ -170,6 +157,9 @@ class Allocation {
                 )
             );
         }
+        var staffIds = new LinkedHashSet<Long>();
+        for (var candidate : candidates) staffIds.add(candidate.staff());
+        var windows = schedule.windowsForDate(shop, staffIds, date);
         if (p.mode == Mode.FASTEST) candidates.sort(Comparator.comparingInt(Candidate::minutes));
         var blocks = a.db.query(
             """
@@ -217,7 +207,7 @@ class Allocation {
                 var release = finish.plusSeconds(c.buffer * 60L);
                 var from = at.atZone(zone).toLocalTime();
                 var to = release.atZone(zone).toLocalTime();
-                var shifts = windows.get(c.staff);
+                var shifts = windows.getOrDefault(c.staff, List.of());
                 if (
                     !release.isBefore(end) ||
                     hours.stream().noneMatch(w -> w.contains(from, to)) ||
