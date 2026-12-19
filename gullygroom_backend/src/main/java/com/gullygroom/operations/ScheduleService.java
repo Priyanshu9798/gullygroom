@@ -98,18 +98,54 @@ class ScheduleService {
             select weekday,work_date,kind,label,starts,ends from staff_windows
             where shop_id=? and staff_id=? order by work_date,weekday,starts
             """,
-            (rs, n) ->
-                new Window(
-                    rs.getInt(1),
-                    rs.getObject(2, LocalDate.class),
-                    rs.getString(3),
-                    rs.getString(4),
-                    rs.getObject(5, LocalTime.class),
-                    rs.getObject(6, LocalTime.class)
-                ),
+            (rs, n) -> readWindow(rs),
             shop,
             staff
         );
+    }
+
+    private static Window readWindow(java.sql.ResultSet row) throws java.sql.SQLException {
+        return new Window(
+            row.getInt("weekday"),
+            row.getObject("work_date", LocalDate.class),
+            row.getString("kind"),
+            row.getString("label"),
+            row.getObject("starts", LocalTime.class),
+            row.getObject("ends", LocalTime.class)
+        );
+    }
+
+    private record StaffWindow(long staff, Window window) {}
+
+    Map<Long, List<Window>> windowsForDate(long shop, Set<Long> staff, LocalDate date) {
+        if (staff.isEmpty()) return Map.of();
+
+        String placeholders = String.join(",", Collections.nCopies(staff.size(), "?"));
+        var args = new ArrayList<Object>();
+        args.add(shop);
+        args.addAll(staff);
+        args.add(date);
+        args.add(date.getDayOfWeek().getValue());
+        var rows = access.db.query(
+            """
+            select staff_id,weekday,work_date,kind,label,starts,ends from staff_windows
+            where shop_id=? and staff_id in (%s)
+              and (work_date=? or (work_date is null and weekday=?))
+            order by staff_id,starts
+            """.formatted(placeholders),
+            (row, index) -> new StaffWindow(row.getLong("staff_id"), readWindow(row)),
+            args.toArray()
+        );
+
+        Map<Long, List<Window>> weekly = new HashMap<>();
+        Map<Long, List<Window>> overrides = new HashMap<>();
+        for (var row : rows) {
+            var byStaff = row.window().workDate() == null ? weekly : overrides;
+            byStaff.computeIfAbsent(row.staff(), ignored -> new ArrayList<>()).add(row.window());
+        }
+        // Any dated window replaces the full recurring day, including an explicit day off.
+        weekly.putAll(overrides);
+        return weekly;
     }
 
     Week get(long shop, long staff, boolean mine) {
