@@ -19,8 +19,15 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @SpringBootTest
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 class RedisIntegrationTest {
+
+    // Stop the client before Testcontainers removes Redis and triggers reconnects.
+    @org.junit.jupiter.api.AfterAll
+    static void stopRedisClient(@Autowired org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory client) {
+        client.stop();
+    }
 
     @Container
     @ServiceConnection

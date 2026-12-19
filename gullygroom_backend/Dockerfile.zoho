@@ -7,7 +7,7 @@ RUN javac --release 21 StartupDiagnostics.java \
     && jar cfm observer.jar manifest StartupDiagnostics.class
 
 # Keep the known Alpine JRE, nginx and unprivileged user. Replace the inherited JAR.
-FROM gullygroom-backend:zoho-v5
+FROM gullygroom-backend:zoho-v5@sha256:df85f912e1a6c767a26b2f1fcaef7efe6f005ed27ff1b74b26534ed75f2d3f87
 USER root
 ARG APP_SHA256
 COPY --chmod=0444 target/gullygroom-backend-*.jar /app/app.jar

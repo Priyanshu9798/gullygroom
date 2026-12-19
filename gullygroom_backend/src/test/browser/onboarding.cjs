@@ -53,6 +53,16 @@ module.exports = async function onboarding(browser, origin, checkout) {
       .accessToken;
     return api;
   }
+  const fixture={name:"salon.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")};
+  async function uploadPhotos(page,title,total=1){
+    const editor=page.getByRole("region",{name:title,exact:true});
+    await editor.locator("input[type=file]").setInputFiles(Array.from({length:total},()=>fixture));
+    const finished=page.waitForResponse(r=>r.url().endsWith("/finish")&&r.status()===200);
+    await editor.getByRole("button",{name:"Upload "+total,exact:true}).click();
+    await finished;
+    await editor.getByRole("button",{name:"Delete",exact:true}).nth(total-1).waitFor();
+    await fits(page);
+  }
   async function login(role, width) {
     const page = await browser.newPage({
       timezoneId,
@@ -60,6 +70,10 @@ module.exports = async function onboarding(browser, origin, checkout) {
     });
     page.setDefaultTimeout(12500);
     await checkout(page, origin);
+    await page.route("https://uploads.invalid/**",route=>route.fulfill({
+      status:200,headers:{"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS, GET"},
+      body:route.request().method()==="GET"?fixture.buffer:"{}"
+    }));
     page.on("response", (res) => {
       if (res.status() >= 400)
         console.log("UI HTTP", res.status(), new URL(res.url()).pathname);
@@ -69,7 +83,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
     await page.locator("input[type=password]").fill(password);
     await page.locator("button[type=submit]").first().click();
     await page.waitForURL(
-      role === "customer" ? "**/account/bookings" : "**/owner/dashboard",
+      role === "customer" ? "**/account/bookings" : "**/"+role+"/dashboard",
     );
     return page;
   }
@@ -173,6 +187,12 @@ module.exports = async function onboarding(browser, origin, checkout) {
   console.log(
     "Verified owner-only setup, assignment, copied shifts and mobile checklist",
   );
+  await panel.getByText(/Manage photos · Papermind/).click();
+  await uploadPhotos(panel,"Choose salon cover");
+  await uploadPhotos(panel,"Salon gallery",2);
+  const order=panel.waitForResponse(r=>r.url().endsWith("/media/order")&&r.status()===204);
+  await panel.getByRole("button",{name:"Move photo 2 earlier"}).click();
+  await order;
   await panel.close();
   const staff = await account("staff");
   await owner(root + "/invitations", "POST", {
@@ -206,6 +226,11 @@ module.exports = async function onboarding(browser, origin, checkout) {
     name: "Unassigned trim",
   });
   await owner("/visits/policy/" + id + "/true", "POST", {});
+  const staffPage=await login("staff",1366);
+  await staffPage.getByText("Manage barber photos",{exact:true}).click();
+  await uploadPhotos(staffPage,"Barber profile photo");
+  await uploadPhotos(staffPage,"Barber portfolio",2);
+  await staffPage.close();
   const customer = await account("customer");
   await customer("/visits/readiness/" + id + "/details", "GET", undefined, 403);
   await staff(root + "/staff", "GET", undefined, 403);
@@ -364,6 +389,9 @@ module.exports = async function onboarding(browser, origin, checkout) {
   );
   assert.ok((await report()).ready);
   assert.equal((await report()).options.unavailable[0].service, other.id);
+  await page.goto(origin+"/account/profile");
+  await uploadPhotos(page,"Profile photo");
   await page.close();
+  console.log("Verified mobile owner gallery, cover, reorder, desktop staff profile and portfolio, private customer avatar");
   console.log("Verified reserved resource and calendar protections");
 };

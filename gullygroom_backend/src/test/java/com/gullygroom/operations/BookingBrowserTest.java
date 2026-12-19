@@ -22,12 +22,19 @@ import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = { "logging.level.org.springframework.web=INFO", "server.address=127.0.0.1", "app.rate-limit.enabled=true" }
 )
 @ActiveProfiles("test")
 abstract class BrowserFixture {
+
+    // Stop the client before Testcontainers removes Redis and triggers reconnects.
+    @org.junit.jupiter.api.AfterAll
+    static void stopRedisClient(@Autowired org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory client) {
+        client.stop();
+    }
 
     @Container
     @ServiceConnection

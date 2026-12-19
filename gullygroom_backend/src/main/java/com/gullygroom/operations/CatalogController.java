@@ -47,14 +47,8 @@ class CatalogController {
         service.archive(shop, id, version);
     }
 
-    @PutMapping(value = "/{id}/image", consumes = "multipart/form-data")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void image(
-        @PathVariable long shop,
-        @PathVariable long id,
-        @RequestParam long version,
-        @RequestParam org.springframework.web.multipart.MultipartFile file
-    ) throws java.io.IOException {
-        service.upload(shop, id, version, file.getBytes());
-    }
+    // Legacy images remain readable. Never decode or persist new binary uploads here.
+    @PutMapping("/{id}/image")
+    @ResponseStatus(HttpStatus.GONE)
+    void retiredImageUpload() {}
 }

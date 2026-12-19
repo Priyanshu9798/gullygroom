@@ -1422,4 +1422,125 @@ class OperationsTest {
         assertThat(inbox.page(0).toString()).contains("PROPOSED", "DECLINED");
         visits.hold(request(false));
     }
+
+    @Autowired MediaLibrary media;
+    @MockitoBean MediaProvider storage;
+
+    private void mockMedia() {
+        when(storage.enabled()).thenReturn(true);
+        when(storage.name()).thenReturn("mock");
+        when(storage.grant(any(),any())).thenReturn(new MediaProvider.Grant("https://fixture.invalid", Map.of()));
+        when(storage.inspect(any())).thenAnswer(call -> new MediaProvider.Verified(
+            call.getArgument(0),"jpg",800,600,34000,1));
+        when(storage.variants(any(),anyLong(),any())).thenReturn(Map.of(640,"https://fixture.invalid/640"));
+    }
+
+    private MediaLibrary.Ticket ticket(MediaLibrary.Target target) {
+        return media.authorize(target,34000,"jpg",null);
+    }
+
+    @Test
+    void mediaGalleryIsScopedAndOrdered() {
+        mockMedia();
+        var gallery=new MediaLibrary.Target(MediaLibrary.Kind.GALLERY,shop,shop);
+        var first=ticket(gallery);
+        var one=media.finish(first.id());
+        assertThat(media.finish(first.id())).isEqualTo(one);
+        verify(storage,times(1)).inspect(any());
+        var two=media.finish(ticket(gallery).id());
+        media.order(gallery,List.of(two.id(),one.id()));
+        assertThat(media.list(gallery).items()).containsExactly(two,one);
+        assertThat(media.directory(slug)).containsExactly(two,one);
+        assertThatThrownBy(()->media.order(gallery,List.of(one.id(),one.id()))).isInstanceOf(ConflictException.class);
+        login(user(slug+"other@example.org","OWNER"));
+        assertThatThrownBy(()->ticket(gallery)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(()->media.remove(one.id())).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(()->media.finish(two.id())).isInstanceOf(ResourceNotFoundException.class);
+        login(owner);
+        media.remove(two.id());
+        assertThat(media.directory(slug)).containsExactly(one);
+    }
+
+    @Test
+    void mediaReplacementPreservesOldUntilVerifiedAndRetriesDeletion() {
+        mockMedia();
+        var cover=new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop);
+        var old=media.finish(ticket(cover).id());
+        var next=media.authorize(cover,12000,"png",old.id());
+        doThrow(new ServiceUnavailableException("offline")).doAnswer(call->
+            new MediaProvider.Verified(call.getArgument(0),"png",640,480,12000,2)).when(storage).inspect(any());
+        assertThatThrownBy(()->media.finish(next.id())).isInstanceOf(ServiceUnavailableException.class);
+        assertThat(media.directory(slug)).containsExactly(old);
+        var replacement=media.finish(next.id());
+        assertThat(media.directory(slug)).containsExactly(replacement);
+        String key="gg_"+old.id();
+        doThrow(new ServiceUnavailableException("offline")).doNothing().when(storage).delete(key);
+        for (String state : List.of("DELETING","DELETED")) {
+            db.update("update media_assets set retry_at=now() where id=?",old.id());
+            media.clean();
+            assertThat(db.queryForObject("select state from media_assets where id=?",String.class,old.id())).isEqualTo(state);
+        }
+        verify(storage,times(2)).delete(key);
+    }
+
+    @Test
+    void mediaRejectsUntrustedOrExpiredUploads() {
+        var gallery=new MediaLibrary.Target(MediaLibrary.Kind.GALLERY,shop,shop);
+        assertThatThrownBy(()->ticket(gallery)).isInstanceOf(ServiceUnavailableException.class);
+        mockMedia();
+        assertThatThrownBy(()->media.authorize(gallery,1,"svg",null)).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(()->media.authorize(gallery,media.maxBytes+1,"jpg",null)).isInstanceOf(BusinessRuleException.class);
+        var expired=ticket(gallery);
+        db.update("update media_assets set expires=now()-interval '15 minutes' where id=?",expired.id());
+        assertThatThrownBy(()->media.finish(expired.id())).isInstanceOf(ConflictException.class);
+        media.clean();
+        verify(storage).delete("gg_"+expired.id());
+        for(String bad:List.of("wrong","svg","huge","bomb")) {
+            var t=ticket(gallery);
+            doReturn(new MediaProvider.Verified(bad.equals("wrong")?"other":"gg_"+t.id(),
+                bad.equals("svg")?"svg":"png",5000,bad.equals("bomb")?5000:200,bad.equals("huge")?media.maxBytes+1:500,1))
+                .when(storage).inspect("gg_"+t.id());
+            assertThatThrownBy(()->media.finish(t.id())).isInstanceOf(BusinessRuleException.class);
+        }
+        assertThat(media.directory(slug)).isEmpty();
+    }
+
+    @Test
+    void mediaStaffServiceAndPrivateAvatar() {
+        mockMedia();
+        var treatment=new MediaLibrary.Target(MediaLibrary.Kind.SERVICE,shop,service());
+        var serviceImage=media.finish(ticket(treatment).id());
+        db.update("update shop_staff set user_id=? where id=?",customer,staff);
+        login(customer);
+        var profile=new MediaLibrary.Target(MediaLibrary.Kind.BARBER,shop,staff);
+        var portfolio=new MediaLibrary.Target(MediaLibrary.Kind.PORTFOLIO,shop,staff);
+        media.finish(ticket(profile).id());
+        media.finish(ticket(portfolio).id());
+        assertThatThrownBy(()->ticket(treatment)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(()->ticket(new MediaLibrary.Target(MediaLibrary.Kind.BARBER,shop,staff+1))).isInstanceOf(AccessDeniedException.class);
+        assertThat(media.directory(slug)).hasSize(3).contains(serviceImage);
+        long buyer=user(slug+"avatar@example.org","CUSTOMER");
+        login(buyer);
+        var avatar=media.finish(ticket(new MediaLibrary.Target(MediaLibrary.Kind.AVATAR,null,buyer)).id());
+        assertThat(avatar.sources()).isEmpty();
+        assertThat(media.directory(slug)).doesNotContain(avatar);
+        when(storage.avatar(any(),anyLong())).thenReturn(new byte[]{1});
+        assertThat(media.avatar(avatar.id())).containsExactly(1);
+        login(owner);
+        assertThatThrownBy(()->media.avatar(avatar.id())).isInstanceOf(ResourceNotFoundException.class);
+        catalog.archive(shop,treatment.target(),0);
+        media.clean();
+        assertThat(media.directory(slug)).doesNotContain(serviceImage);
+        assertThat(db.queryForObject("select state from media_assets where id=?",String.class,serviceImage.id())).isEqualTo("DELETING");
+    }
+
+    @Test
+    void mediaQuotasAndRate() {
+        mockMedia();
+        var gallery=new MediaLibrary.Target(MediaLibrary.Kind.GALLERY,shop,shop);
+        for(int i=0;i<media.galleryLimit;i++) media.finish(ticket(gallery).id());
+        assertThatThrownBy(()->ticket(gallery)).isInstanceOf(ConflictException.class);
+        for(int i=media.galleryLimit;i<media.grants;i++)ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop));
+        assertThatThrownBy(()->ticket(gallery)).isInstanceOf(RateLimitExceededException.class);
+    }
 }
