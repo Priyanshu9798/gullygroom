@@ -19,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -410,6 +411,61 @@ class OperationsTest {
         assertThat(check("12:00")).contains("OUTSIDE_WORKING_HOURS");
         team.status(shop, staff, new TeamService.Status("ARCHIVED", 2L));
         assertThat(check("12:00")).contains("STAFF_INACTIVE");
+    }
+
+    @Test
+    void slotSearchBatchesStaffWindowsAndPreservesDateOverrides() {
+        prepare();
+        var staffIds = new LinkedHashSet<Long>();
+        staffIds.add(staff);
+        for (int i = 1; i < 10; i++) {
+            long staffUser = user(slug + "-batch-" + i + "@example.org", "STAFF");
+            staffIds.add(
+                db.queryForObject(
+                    """
+                    insert into shop_staff(shop_id,user_id,display_name,level,bookable)
+                    values(?,?,?,'SENIOR',true) returning id
+                    """,
+                    Long.class,
+                    shop,
+                    staffUser,
+                    "Batch stylist " + i
+                )
+            );
+        }
+        long offStaff = staffIds.stream().skip(1).findFirst().orElseThrow();
+        db.update(
+            """
+            insert into staff_windows(shop_id,staff_id,weekday,kind,starts,ends)
+            values(?,?,1,'SHIFT','09:00','18:00'),(?,?,2,'SHIFT','10:00','17:00')
+            """,
+            shop, offStaff, shop, offStaff
+        );
+        db.update(
+            """
+            insert into staff_windows(shop_id,staff_id,weekday,work_date,kind,starts,ends)
+            values(?,?,1,?,'OFF','00:00','12:00'),(?,?,1,?,'SHIFT','10:00','15:00')
+            """,
+            shop, offStaff, monday, shop, staff, monday.plusWeeks(1)
+        );
+        int[] queries = { 0 };
+        var counted = new JdbcTemplate(db.getDataSource()) {
+            @Override
+            public <T> List<T> query(String sql, RowMapper<T> mapper, Object... args) {
+                queries[0]++;
+                return super.query(sql, mapper, args);
+            }
+        };
+        var schedules = new ScheduleService(new SalonAccess(counted));
+        var single = schedules.windowsForDate(shop, Set.of(staff), monday);
+        assertThat(queries[0]).isEqualTo(1);
+        assertThat(single.get(staff)).extracting(ScheduleService.Window::kind).containsExactly("SHIFT", "BREAK");
+        var batch = schedules.windowsForDate(shop, staffIds, monday);
+        assertThat(queries[0]).isEqualTo(2);
+        assertThat(batch.get(staff)).isEqualTo(single.get(staff));
+        assertThat(batch.get(offStaff)).extracting(ScheduleService.Window::kind).containsExactly("OFF");
+        assertThat(schedules.windowsForDate(shop, Set.of(), monday)).isEmpty();
+        assertThat(queries[0]).isEqualTo(2);
     }
 
     @Test
