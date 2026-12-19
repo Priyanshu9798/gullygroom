@@ -1308,4 +1308,112 @@ class OperationsTest {
             )
         ).isZero();
     }
+
+    @Test
+    void reassignmentDoesNotGrantPreviousStaffAccess() {
+        var h = ordered();
+        db.update("update shop_staff set user_id=? where id=?", customer, staff);
+        doReturn(List.of(payment("captured", 500)))
+            .when(gateway)
+            .payments("order_" + shop);
+        visits.action(h.id(), "sync", null);
+        long next = user(slug + "other@example.invalid", "STAFF");
+        long replacement = db.queryForObject(
+            "insert into shop_staff(shop_id,user_id,display_name) values(?,?,'Replacement') returning id",
+            Long.class,
+            shop,
+            next
+        );
+        db.update("update gg_visits set staff=? where id=?", replacement, h.id());
+        assertThat(
+            db.queryForObject(
+                "select count(*) from booking_inbox where visit=? and event='REASSIGNED'",
+                Integer.class,
+                h.id()
+            )
+        ).isEqualTo(4);
+        login(customer);
+        assertThat(inbox.page(0).toString()).contains("REASSIGNED").doesNotContain("/staff/bookings/");
+        assertThat(visits.list(false, true, h.id()).toString()).doesNotContain(h.id().toString());
+        login(next);
+        assertThat(inbox.page(0).toString()).contains("/staff/bookings/" + h.id());
+    }
+
+    @Test
+    void failedPaymentAndRefundWebhooks() throws Exception {
+        var h = ordered();
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        byte[] failure = mapper.writeValueAsBytes(
+            Map.of(
+                "event",
+                "payment.failed",
+                "payload",
+                Map.of("payment", Map.of("entity", payment("failed", 500)))
+            )
+        );
+        payments.webhook(failure, sign(failure));
+        assertThat(inbox.page(0).toString()).contains("PAYMENT_FAILED");
+        doReturn(List.of(payment("captured", 500)))
+            .when(gateway)
+            .payments("order_" + shop);
+        visits.action(h.id(), "sync", null);
+        visits.action(h.id(), "cancel", null);
+        db.update(
+            "update visit_refunds set status='PENDING',reference=? where visit=?",
+            "rfnd_" + shop,
+            h.id()
+        );
+        for (String status : List.of("failed", "processed", "failed")) {
+            var entity = Map.of(
+                "id",
+                "rfnd_" + shop,
+                "payment_id",
+                "pay_" + shop,
+                "status",
+                status,
+                "amount",
+                500
+            );
+            byte[] raw = mapper.writeValueAsBytes(
+                Map.of(
+                    "event",
+                    "refund." + status,
+                    "id",
+                    UUID.randomUUID(),
+                    "payload",
+                    Map.of("refund", Map.of("entity", entity))
+                )
+            );
+            payments.webhook(raw, sign(raw));
+        }
+        assertThat(
+            db.queryForObject("select status from visit_refunds where visit=?", String.class, h.id())
+        ).isEqualTo("PROCESSED");
+        assertThat(
+            db.queryForObject(
+                "select count(*) from booking_inbox where visit=? and event='REFUND_PROCESSED'",
+                Integer.class,
+                h.id()
+            )
+        ).isEqualTo(2);
+        login(owner);
+        assertThat(inbox.page(0).toString())
+            .contains("REFUND_FAILED", "REFUND_PROCESSED")
+            .doesNotContain("PAYMENT_FAILED");
+    }
+
+    @Test
+    void proposalAndDeclineRelease() {
+        prepare();
+        long buyer = user(slug + "buyer@example.invalid", "CUSTOMER");
+        login(buyer);
+        var h = request(false);
+        visits.hold(h);
+        login(owner);
+        visits.action(h.id(), "propose", new Visits.Decision("alternate", bookingTime().plusSeconds(3600)));
+        visits.action(h.id(), "decline", new Visits.Decision("cannot accept", null));
+        login(buyer);
+        assertThat(inbox.page(0).toString()).contains("PROPOSED", "DECLINED");
+        visits.hold(request(false));
+    }
 }
