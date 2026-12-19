@@ -1160,6 +1160,46 @@ class OperationsTest {
     }
 
     @Test
+    void failingRefundDoesNotBlockLaterRefunds() {
+        var hold = ordered();
+        String first = "pay_retry_" + shop;
+        String second = "pay_next_" + shop;
+        db.update(
+            """
+            insert into visit_refunds(payment,visit,amount,status,reason,updated)
+            values(?,?,500,'QUEUED','fixture',now()-interval '101 years'),
+                  (?,?,500,'QUEUED','fixture',now()-interval '100 years')
+            """,
+            first,
+            hold.id(),
+            second,
+            hold.id()
+        );
+        when(gateway.refund(first, 500)).thenThrow(
+            new org.springframework.web.client.ResourceAccessException("fixture timeout")
+        );
+        doReturn(Map.of("payment_id", second, "id", "rfnd_next_" + shop, "amount", 500, "status", "processed"))
+            .when(gateway)
+            .refund(second, 500);
+        var queue = new RefundQueue(new SalonAccess(db), gateway);
+        queue.enabled = true;
+
+        queue.dispatch();
+        assertThat(db.queryForMap(
+            "select status,attempts,retry_at>now() as waiting from visit_refunds where payment=?", first
+        )).containsEntry("status", "QUEUED").containsEntry("attempts", 1).containsEntry("waiting", true);
+        queue.dispatch();
+        assertThat(db.queryForObject("select status from visit_refunds where payment=?", String.class, second))
+            .isEqualTo("PROCESSED");
+        verify(gateway, times(1)).refund(first, 500);
+
+        db.update("update visit_refunds set retry_at=now(),attempts=2,updated=now()-interval '101 years' where payment=?", first);
+        queue.dispatch();
+        assertThat(db.queryForMap("select status,attempts from visit_refunds where payment=?", first))
+            .containsEntry("status", "REVIEW").containsEntry("attempts", 3);
+    }
+
+    @Test
     void resourceExclusions() {
         prepare();
         long buyer = user(slug + "buyer@example.invalid", "CUSTOMER");
