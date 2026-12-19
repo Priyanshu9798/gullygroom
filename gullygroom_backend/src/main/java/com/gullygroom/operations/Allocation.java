@@ -163,8 +163,13 @@ class Allocation {
         if (p.mode == Mode.FASTEST) candidates.sort(Comparator.comparingInt(Candidate::minutes));
         var blocks = a.db.query(
             """
-            select staff,chair,starts,greatest(released,estimate+(released-finishes)) from gg_visits where shop=? and id is distinct from ?::uuid and starts<? and released>? and
-            (state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE') or state in ('PAY','REQUESTED') and deadline>clock_timestamp())
+            select v.staff,v.chair,v.starts,timing.effective_release
+            from gg_visits v
+            cross join lateral (
+                select greatest(v.released,v.estimate+(v.released-v.finishes)) as effective_release
+            ) timing
+            where v.shop=? and v.id is distinct from ?::uuid and v.starts<? and timing.effective_release>? and
+            (v.state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE') or v.state in ('PAY','REQUESTED') and v.deadline>clock_timestamp())
             union all select staff_id,null,starts,ends from staff_leaves where shop_id=? and status='APPROVED' and starts<? and ends>?
             union all select null,chair_id,starts,ends from chair_unavailability where shop_id=? and cancelled_at is null and starts<? and ends>?
             """,
