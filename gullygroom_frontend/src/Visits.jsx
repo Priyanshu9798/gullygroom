@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import WalkIn from "./WalkIn";
 import { useEffect, useState } from "react";
 import { useSearchParams, Link, useNavigate, useParams } from "react-router-dom";
@@ -63,8 +64,14 @@ function Readiness({ shop }) {
   );
 }
 export default function Visits({ book = false, owner = false, staff = false }) {
+  const { shopId } = useParams();
+  return <VisitScreen key={shopId} book={book} owner={owner} staff={staff} />;
+}
+
+function VisitScreen({ book, owner, staff }) {
   const { shopId, bookingId } = useParams();
   const go = useNavigate();
+  const queries = useQueryClient();
   const [query, setQuery] = useState("");
   const [day, setDay] = useState("");
   const [status, setStatus] = useState("");
@@ -83,6 +90,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
   const [params] = useSearchParams();
   const wanted = Number(params.get("services"));
   const [choice, select] = useState(null);
+  const [unavailable, setUnavailable] = useState([]);
   const [missing, setMissing] = useState([]);
   const [notes, setNotes] = useState("");
   const [guests, setGuests] = useState([]);
@@ -108,11 +116,23 @@ export default function Visits({ book = false, owner = false, staff = false }) {
       try {
         const result = await request(url, { cache: "no-store", signal: controller.signal });
         if (live && book) {
+          if (!Array.isArray(result?.offers) || !Array.isArray(result.missing))
+            throw new Error("Booking details were not returned. Please retry.");
+          setUnavailable(result.unavailable ?? []);
           setData(result.offers);
           setMissing(result.missing);
         } else if (live) setData(result);
       } catch (e) {
-        if (live) setError(e.message);
+        if (live)
+          setError(
+            book && [401, 403].includes(e.status)
+              ? "Sign in with a customer account to book."
+              : e.status >= 500 ||
+                  ["NETWORK_ERROR", "REQUEST_TIMEOUT"].includes(e.code) ||
+                  e instanceof TypeError
+                ? "Booking server unavailable. Please retry."
+                : e.message,
+          );
       }
     }
     load();
@@ -139,6 +159,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
         setSlots(null);
         setReview(null);
         setError("That slot is no longer available. Find times again.");
+        reload((n) => n + 1);
       } else setError(e.message || "Please refresh and try again.");
     } finally {
       setBusy(false);
@@ -265,11 +286,28 @@ export default function Visits({ book = false, owner = false, staff = false }) {
           ))}
         </div>
       )}
+      {book && data && !services.length && !missing.length && !unavailable.length && (
+        <p role="status">No services returned for this salon.</p>
+      )}
+      {book && data && unavailable.length > 0 && (
+        <section className={card}>
+          <h2 className="font-bold">Unavailable services</h2>
+          {unavailable.map((item) => (
+            <p key={item.service} className="py-2">
+              <strong>{item.treatment}</strong> · {item.message}
+            </p>
+          ))}
+        </section>
+      )}
       {book && data && services.length > 0 && (
         <section className={card}>
           <h2 className="text-xl font-bold">{services[0].salon}</h2>
           {!option && (
-            <p role="status">No eligible barber for that service. Choose another service.</p>
+            <p role="status">
+              {selected === -1
+                ? "Select a service to see available barbers."
+                : "No eligible barber for that service. Choose another service."}
+            </p>
           )}
           <fieldset disabled={busy}>
             <legend className="font-bold">Select services</legend>
@@ -575,9 +613,16 @@ export default function Visits({ book = false, owner = false, staff = false }) {
                 type="checkbox"
                 checked={s.instant}
                 disabled={busy}
-                onChange={() => run(() => post("/policy/" + s.id + "/" + !s.instant))}
+                onChange={() =>
+                  run(async () => {
+                    await post("/policy/" + s.id + "/" + !s.instant);
+                    await queries.invalidateQueries({
+                      queryKey: ["operations", "/visits/readiness/" + s.id + "/details"],
+                    });
+                  })
+                }
               />{" "}
-              Automatically approve new bookings
+              Automatically approve new bookings · This does not enable online booking by itself.
             </label>
           </section>
         ))}

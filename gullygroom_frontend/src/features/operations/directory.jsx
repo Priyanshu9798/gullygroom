@@ -30,12 +30,16 @@ export function Directory({ slug }) {
                       {s.duration} minutes · {s.category} {s.featured ? " · Featured" : ""}
                     </p>
                     <p>{s.description}</p>
-                    <Link
-                      className="inline-block font-semibold py-3 underline"
-                      to={"/booking/" + encodeURIComponent(slug) + "/services?services=" + s.id}
-                    >
-                      Choose this service
-                    </Link>
+                    {s.unavailableReason ? (
+                      <p className="py-3 font-medium">Unavailable · {s.unavailableReason}</p>
+                    ) : (
+                      <Link
+                        className="inline-block font-semibold py-3 underline"
+                        to={"/booking/" + encodeURIComponent(slug) + "/services?services=" + s.id}
+                      >
+                        Choose this service
+                      </Link>
+                    )}
                   </div>
                 </div>
               ))
@@ -69,7 +73,7 @@ export function Directory({ slug }) {
                 </div>
               ))
             ) : (
-              <p>No team profiles listed.</p>
+              <p>No barbers have bookable services and shifts yet.</p>
             )
           }
         </Load>

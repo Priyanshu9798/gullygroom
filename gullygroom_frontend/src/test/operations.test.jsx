@@ -1,3 +1,4 @@
+import Visits from "@/Visits";
 import { MemoryRouter } from "react-router-dom";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -25,8 +26,8 @@ it("blocks duplicate shifts, resets and saves the current schedule revision", as
     version: 8,
     windows: [{ kind: "SHIFT", starts: "09:00:00", ends: "18:00:00", weekday: 1, workDate: null }],
   };
-  request.mockResolvedValue(week);
-  show(<Schedule path="/owner/shops/1/staff/9/schedule" />);
+  request.mockImplementation(async (path) => (path.endsWith("/business-hours") ? [] : week));
+  show(<Schedule root="/owner/shops/1" path="/owner/shops/1/staff/9/schedule" />);
   fireEvent.click(await screen.findByText("Add shift"));
   expect(screen.getByRole("alert")).toHaveTextContent("overlap");
   expect(screen.getByText("Save schedule")).toBeDisabled();
@@ -56,8 +57,9 @@ it("submits null inheritance without converting an explicit zero price to null",
     />,
   );
   fireEvent.change(screen.getByLabelText(/Custom price/), { target: { value: "0" } });
-  fireEvent.click(screen.getByText("Assigned"));
-  fireEvent.click(screen.getByText("Save"));
+  expect(screen.getByLabelText("Offer this service")).toBeRequired();
+  fireEvent.change(screen.getByLabelText("Offer this service"), { target: { value: "yes" } });
+  fireEvent.click(screen.getByText("Save assignment"));
   await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   expect(request.mock.calls[0][0]).toBe("/owner/shops/3/staff/8/services/4");
   expect(JSON.parse(request.mock.calls[0][1].body)).toMatchObject({
@@ -94,4 +96,97 @@ it("loads the public directory and links the chosen service to booking", async (
     "/booking/studio/services?services=3",
   );
   expect(request.mock.calls.every(([, opts]) => opts.skipAuth)).toBe(true);
+});
+
+it("explains unavailable services and keeps eligible services selectable", async () => {
+  request.mockImplementation(async (path) =>
+    path.endsWith("/services")
+      ? [
+          {
+            id: 3,
+            name: "Cut",
+            price: 100,
+            duration: 20,
+            unavailableReason: "No eligible barber.",
+          },
+          { id: 4, name: "Trim", price: 50, duration: 10 },
+        ]
+      : [],
+  );
+  show(
+    <MemoryRouter>
+      <Directory slug="studio" />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/Unavailable · No eligible barber/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Choose this service" })).toHaveAttribute(
+    "href",
+    "/booking/studio/services?services=4",
+  );
+});
+
+it("previews split business hours without writing, preserving date overrides", async () => {
+  const override = {
+    weekday: 2,
+    kind: "OFF",
+    workDate: "2038-01-05",
+    starts: "00:00",
+    ends: "23:59",
+  };
+  request.mockImplementation(async (path) =>
+    path.endsWith("/business-hours")
+      ? [
+          {
+            dayOfWeek: 1,
+            closed: false,
+            intervals: [
+              { startTime: "09:00", endTime: "12:00" },
+              { startTime: "13:00", endTime: "17:00" },
+            ],
+          },
+          { dayOfWeek: 2, closed: true, intervals: [] },
+        ]
+      : { version: 2, windows: [override] },
+  );
+  show(<Schedule root="/owner/shops/1" path="/owner/shops/1/staff/9/schedule" />);
+  fireEvent.click(await screen.findByText("Copy salon business hours"));
+  expect(request.mock.calls.some(([, o]) => o.method === "PUT")).toBe(false);
+  fireEvent.click(screen.getByText("Save schedule"));
+  await waitFor(() => expect(request.mock.calls.some(([, o]) => o.method === "PUT")).toBe(true));
+  const write = request.mock.calls.find(([, o]) => o.method === "PUT");
+  expect(JSON.parse(write[1].body)).toMatchObject({
+    version: 2,
+    windows: [
+      override,
+      { weekday: 1, kind: "SHIFT", starts: "09:00" },
+      { weekday: 1, kind: "SHIFT", starts: "13:00" },
+    ],
+  });
+});
+
+it.each([
+  [401, "Sign in with a customer account"],
+  [403, "Sign in with a customer account"],
+  [503, "Booking server unavailable"],
+])("distinguishes booking HTTP failure %i", async (status, message) => {
+  request.mockRejectedValue({ status });
+  show(
+    <MemoryRouter>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText("Loading…")).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(screen.queryByText("Find times")).not.toBeInTheDocument();
+});
+
+it("shows a successful empty options response separately from an API error", async () => {
+  request.mockResolvedValue({ offers: [], missing: [], unavailable: [] });
+  show(
+    <MemoryRouter>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/No services returned/)).toBeVisible();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });

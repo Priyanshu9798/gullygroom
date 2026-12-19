@@ -1,5 +1,6 @@
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
+import { Checklist } from "@/features/operations/readiness";
 import { Operations } from "@/features/operations/panels";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -566,6 +567,16 @@ export function Owner({ view, staffId: propStaffId }) {
             : "Settings saved."}
         </p>
       )}
+      {dataMode === "http" && onboarding && saved && value.numericId && (
+        <div className="notice-box">
+          <p>
+            Approval publishes your salon. Set up the people, services and hours customers can book.
+          </p>
+          <Link className="underline" to={"/owner/readiness?shop=" + value.numericId}>
+            Choose who takes appointments
+          </Link>
+        </div>
+      )}
       {!onboarding && value.approval === "APPROVED" && (
         <p className="text-xs text-muted-foreground">
           Changes to an approved salon apply straight away.
@@ -705,6 +716,9 @@ export function Owner({ view, staffId: propStaffId }) {
             }
           />
         )}
+        {shops.map((item) => (
+          <Checklist key={item.id} shop={item} />
+        ))}
         <p className="notice-box mt-5">
           <Link className="font-semibold text-primary" to="/owner/readiness">
             Check operational readiness

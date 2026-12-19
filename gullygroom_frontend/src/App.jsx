@@ -430,7 +430,7 @@ export function AppRoutes() {
                 </RequireRole>
               }
             />
-            {["chairs", "readiness"].map((view) => (
+            {["chairs", "readiness", "schedule"].map((view) => (
               <Route
                 key={view}
                 path={"/owner/" + view}

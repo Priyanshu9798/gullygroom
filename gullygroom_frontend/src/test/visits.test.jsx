@@ -1,9 +1,13 @@
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as mount, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { it, expect, vi, afterEach } from "vitest";
 import Visits from "../Visits";
 import { request } from "@/lib/api/client";
 vi.mock("@/lib/api/client", () => ({ request: vi.fn() }));
+function render(children, client = new QueryClient()) {
+  return mount(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
+}
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -99,4 +103,27 @@ it("limits multiple services to shared staff and requests server slots", async (
     mode: "SPECIFIC",
   });
   expect(await screen.findByText(/No openings/)).toBeVisible();
+});
+
+it("refreshes the correct salon checklist after changing approval mode", async () => {
+  const client = new QueryClient();
+  const key = ["operations", "/visits/readiness/5/details"];
+  client.setQueryData(key, { instant: false });
+  request.mockImplementation(async (path) =>
+    path.startsWith("/visits?")
+      ? { shops: [{ id: 5, name: "Studio", instant: false }], rows: [] }
+      : [],
+  );
+  render(
+    <MemoryRouter>
+      <Visits owner />
+    </MemoryRouter>,
+    client,
+  );
+  fireEvent.click(await screen.findByLabelText(/Automatically approve new bookings/));
+  await waitFor(() => expect(client.getQueryState(key).isInvalidated).toBe(true));
+  expect(request).toHaveBeenCalledWith(
+    "/visits/policy/5/true",
+    expect.objectContaining({ method: "POST" }),
+  );
 });

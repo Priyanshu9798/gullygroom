@@ -6,6 +6,7 @@ import { Workspace } from "@/features/workspace/layout";
 import { Action, Card, Field, Form, Load } from "./common";
 import { formatTime, instant, rupees, useResource } from "./api";
 import { Resources, Assignments, PeriodForm } from "./resources";
+import { Checklist } from "./readiness";
 import { Schedule } from "./schedule";
 
 function Invites({ path, zone }) {
@@ -245,7 +246,20 @@ function ShopPanel({ shop, tab, initial }) {
   if (tab === "holidays") return <Leaves root={root} people={team.data} zone={zone} />;
   if (tab === "readiness")
     return (
-      <Check root={root} people={people} chairs={chairs.data} services={services} zone={zone} />
+      <>
+        <Checklist shop={shop} />
+        {people.length > 0 &&
+          services.length > 0 &&
+          chairs.data.some((c) => c.status === "ACTIVE") && (
+            <Check
+              root={root}
+              people={people}
+              chairs={chairs.data}
+              services={services}
+              zone={zone}
+            />
+          )}
+      </>
     );
   if (["staff", "chairs", "services"].includes(tab))
     return (
@@ -268,8 +282,13 @@ function ShopPanel({ shop, tab, initial }) {
         onChange={(e) => setPerson(+e.target.value)}
         options={people.map((p) => [p.id, p.display_name])}
       />
+      {!people.find((p) => p.id === staff && p.status === "ACTIVE" && p.bookable) && (
+        <p role="status">
+          Enable online bookings for this active barber in Staff before customers can select them.
+        </p>
+      )}
       {tab === "schedule" ? (
-        <Schedule key={staff} path={root + "/staff/" + staff + "/schedule"} />
+        <Schedule root={root} key={staff} path={root + "/staff/" + staff + "/schedule"} />
       ) : (
         <Assignments key={staff} root={root} staff={staff} services={services} links={links.data} />
       )}
@@ -280,7 +299,10 @@ export function Operations({ shops, view, staffId }) {
   const [shopId, setShopId] = useState(() =>
     Number(new URLSearchParams(window.location.search).get("shop")),
   );
-  const [tab, setTab] = useState(view);
+  const [tab, setTab] = useState(() => {
+    const initial = new URLSearchParams(window.location.search).get("tab");
+    return view === "staff" && ["invitations", "assignments"].includes(initial) ? initial : view;
+  });
   const shop = shops.find((s) => s.id === shopId) ?? shops[0];
   return (
     <Workspace>
@@ -311,6 +333,11 @@ export function Operations({ shops, view, staffId }) {
                 </Button>
               ))}
             </nav>
+            {tab !== "readiness" && (
+              <Link className="underline" to={"/owner/readiness?shop=" + shop.id}>
+                Review booking setup
+              </Link>
+            )}
             <ShopPanel key={shop.id + tab} shop={shop} tab={tab} initial={staffId} />
           </>
         )}
