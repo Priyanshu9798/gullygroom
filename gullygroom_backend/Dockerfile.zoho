@@ -1,0 +1,15 @@
+FROM maven:3.9-eclipse-temurin-21 AS observer
+WORKDIR /observer
+COPY StartupDiagnostics.java .
+RUN javac --release 21 StartupDiagnostics.java \
+    && echo 'Premain-Class: StartupDiagnostics' > manifest \
+    && jar cfm observer.jar manifest StartupDiagnostics.class
+
+FROM gullygroom-backend:zoho-v5
+USER root
+COPY --from=observer /observer/observer.jar /app/observer.jar
+COPY start-zoho.sh /app/start-zoho.sh
+RUN sed -i 's/\r$//' /app/start-zoho.sh && chmod 755 /app/start-zoho.sh
+USER gullygroom
+EXPOSE 9000
+ENTRYPOINT ["/bin/sh", "/app/start-zoho.sh"]
