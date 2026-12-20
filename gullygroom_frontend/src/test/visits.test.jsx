@@ -61,7 +61,7 @@ it("shows walk-in entry for delegated staff", async () => {
     </MemoryRouter>,
   );
   expect(await screen.findByText(/Register walk-in/)).toBeInTheDocument();
-  expect(request).toHaveBeenCalledWith("/visits/walk-menu/2");
+  await waitFor(() => expect(request).toHaveBeenCalledWith("/visits/walk-menu/2"));
   expect(screen.queryByText("Booking rules")).not.toBeInTheDocument();
 });
 
@@ -151,4 +151,102 @@ it("guards early walk-in attendance, proposals and processed refunds", async () 
   expect(await screen.findByText(/PROCESSED/)).toBeTruthy();
   for (const text of [/Refund review required/, /Suggest another time/, /^Check in$/])
     expect(screen.queryByText(text)).toBeNull();
+});
+
+it.each([
+  [["Salon temporarily unavailable."], false, "Online booking unavailable for this salon"],
+  [["No active chair available."], false, "Salon not ready for online booking"],
+  [[], true, "Automatic approval"],
+  [[], false, "Manual approval by salon"],
+])("uses server availability and approval %j %s", async (missing, instant, expected) => {
+  request.mockResolvedValue({
+    missing,
+    offers: missing.length
+      ? []
+      : [
+          {
+            instant,
+            shop: 1,
+            staff: 1,
+            service: 3,
+            price: 150,
+            duration: 30,
+            barber: "Barber",
+            treatment: "Haircut",
+          },
+        ],
+  });
+  render(
+    <MemoryRouter>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(expected)).toBeVisible();
+});
+it.each(["QUEUED", "PENDING", "PROCESSED", "FAILED", "REVIEW_REQUIRED", null])(
+  "shows one refund status for %s",
+  async (refund) => {
+    request.mockResolvedValue({
+      rows: [
+        {
+          id: "example-ref",
+          state: "CANCELLED",
+          paid: true,
+          refund,
+          price: 50,
+          token: 500,
+          starts: "2027-01-01T12:00Z",
+          finishes: "2027-01-01T12:30Z",
+        },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <Visits />
+      </MemoryRouter>,
+    );
+    const status = await screen.findAllByText(/Refund/);
+    expect(status).toHaveLength(1);
+    expect(status[0]).toHaveTextContent(refund ? refund.replaceAll("_", " ") : "review required");
+  },
+);
+
+it.each([
+  [-1800001, false, false],
+  [-1800000, true, false],
+  [599999, true, false],
+  [600000, true, true],
+])("respects attendance boundaries at %i milliseconds", async (delta, canCheck, canMark) => {
+  const now = Date.parse("2030-01-01T09:00:00Z");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    request.mockResolvedValue({
+      shops: [],
+      rows: [
+        {
+          id: "test-visit",
+          state: "CONFIRMED",
+          starts: new Date(now - delta).toISOString(),
+          finishes: new Date(now + 3600000).toISOString(),
+          grace_minutes: 10,
+          treatment: "Fixture cut",
+          price: 100,
+          token: 500,
+          source: "ONLINE",
+          grouped: true,
+        },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <Visits owner />
+      </MemoryRouter>,
+    );
+    await screen.findByText(/Fixture cut/);
+    expect(!!screen.queryByText("Check in")).toBe(canCheck);
+    expect(!!screen.queryByText("No show")).toBe(canMark);
+    expect(screen.queryByText("Suggest another time")).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
 });

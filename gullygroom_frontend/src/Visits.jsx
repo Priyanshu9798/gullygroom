@@ -738,6 +738,7 @@ function VisitScreen({ book, owner, staff }) {
                 {!staff &&
                   !v.group_id &&
                   future &&
+                  !expired &&
                   (pending || v.state === "CONFIRMED") &&
                   action("cancel", "Cancel", () => {
                     if (

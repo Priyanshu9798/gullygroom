@@ -98,3 +98,30 @@ it("keeps identities out of storage and continues after a conflicting walk-in", 
   expect(await screen.findByText(/Review conflict/)).toBeTruthy();
   expect(JSON.parse(localStorage.getItem("visitQueue.first.1"))).toHaveLength(1);
 });
+
+it("distinguishes disabled media from transient failure and retries", async () => {
+  request.mockRejectedValueOnce(new Error("Unavailable")).mockResolvedValueOnce({ enabled: false });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MediaEditor title="Avatar" target={1} kind="AVATAR" />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("Retry"));
+  expect(await screen.findByText(/Uploads are disabled/)).toBeVisible();
+});
+it("retains the active walk-in in memory when storage quota is exhausted", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("quota");
+  });
+  request.mockResolvedValue([{ staff: 1, chair: 1, service: 1, treatment: "Trim" }]);
+  const { container } = render(<WalkIn scope="first" shop={1} refresh={vi.fn()} />);
+  await screen.findByText(/Trim/);
+  fireEvent.change(screen.getByPlaceholderText("Customer name"), { target: { value: "Temp" } });
+  fireEvent.change(container.querySelector("[name=time]"), {
+    target: { value: "2099-02-02T11:00" },
+  });
+  fireEvent.submit(container.querySelector("form"));
+  expect(await screen.findByText(/Could not save drafts/)).toBeInTheDocument();
+  expect(screen.getByText(/1 provisional/)).toBeInTheDocument();
+});
