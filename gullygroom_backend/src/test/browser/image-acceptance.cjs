@@ -11,11 +11,12 @@ function docker(args, input, cleanup = false) {
   const result = spawnSync("docker", args, {
     input,
     encoding: "utf8",
-    timeout: input ? 140000 : 25000,
+    timeout: input ? 140000 : 50000,
   });
   if (!cleanup && result.status !== 0)
     throw Error("Docker " + args[0] + " failed " + result.stderr.slice(-440));
   if (input) console.log(result.stdout.trim());
+  if(args[0]==="logs")return result.stdout+result.stderr;
   return result.stdout?.trim();
 }
 const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -68,6 +69,7 @@ try {
         "REDIS_PASSWORD",
         "OTP_HMAC_SECRET",
         "SPRING_PROFILES_ACTIVE=prod",
+        "MEDIA_INGESTION_ENABLED=false",
         "JWT_ISSUER=https://accept.invalid",
         "JWT_AUDIENCE=accept",
         "REDIS_HOST=cache",
@@ -80,6 +82,7 @@ try {
       env.GG_ACCEPT_IMAGE,
     ]),
   );
+  const start=Date.now();
   docker(
     [
       ...run,
@@ -95,6 +98,14 @@ try {
       smoke.toString() +
       ")();",
   );
+  const app=ids.at(-1);
+  console.log("Smoke elapsed ms",Date.now()-start,"resource sample",docker(["stats","--no-stream","--format","{{.MemUsage}} {{.CPUPerc}}",app]));
+  docker(["stop","-t","38",app]);
+  const logs=docker(["logs","--tail","300",app]);
+  const state=docker(["inspect","--format","{{.State.ExitCode}} {{.State.OOMKilled}}",app]);
+  console.log("Shutdown state",state,"supervisor complete",logs.includes("supervisor shutdown complete"),"forced",logs.includes("shutdown grace expired"));
+  assert.ok(logs.includes("supervisor shutdown complete")&&!logs.includes("shutdown grace expired"));
+  assert.match(state,/^(143|0) false$/);
 } finally {
   for (const id of ids.reverse()) {
     docker(["stop", "-t", "38", id], undefined, true);

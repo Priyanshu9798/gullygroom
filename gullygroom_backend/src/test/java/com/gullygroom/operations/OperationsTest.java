@@ -886,6 +886,62 @@ class OperationsTest {
     com.gullygroom.shop.ShopOwnerService policyService;
 
     @Test
+    void historyBeyondThreeHundredIsScopedAndStable() {
+        prepare();
+        db.update("""
+            insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,source)
+            select gen_random_uuid(),?,?,?,?,now()-interval '3 hours',now()-interval '2 hours',
+                now()-interval '1 hour',100,0,'','CANCELLED',now(),'WALK_IN' from generate_series(1,301)
+            """,shop,staff,cid,sid);
+        var last = (Map<?, ?>) visits.list(true,false,null,6,"","CANCELLED",null);
+        var rows = (List<?>) last.get("rows");
+        assertThat(rows.size()).isOne();
+        String ref = ((Map<?, ?>) rows.getFirst()).get("id").toString();
+        assertThat(visits.list(true,false,null,6,"","CANCELLED",null).toString()).contains(ref);
+        assertThat(visits.list(true,false,null,0,ref,"CANCELLED",null).toString()).contains(ref);
+        login(user(slug+"other@example.org","OWNER"));
+        assertThat(visits.list(true,false,null,0,ref,"",null).toString()).doesNotContain(ref);
+    }
+
+    @Test
+    void holidayRevisionsAreScopedAndProtectReservations() {
+        prepare();
+        var date=bookingTime().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();
+        var request=new com.gullygroom.shop.ShopDtos.HolidayRequest(date,date,true,null,null,"Closed",null);
+        var created=policyService.createHoliday(owner,shop,request);
+        var current=policyService.listHolidays(owner,shop).getFirst();
+        assertThatThrownBy(()->policyService.deleteHoliday(customer,shop,created.id(),current.revision())).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(()->policyService.updateHoliday(owner,shop,created.id(),request)).isInstanceOf(RuntimeException.class);
+        policyService.updateHoliday(owner,shop,created.id(),new com.gullygroom.shop.ShopDtos.HolidayRequest(
+                date,date,true,null,null,"Updated reason",current.revision()));
+        assertThatThrownBy(()->policyService.deleteHoliday(owner,shop,created.id(),current.revision())).isInstanceOf(RuntimeException.class);
+        policyService.deleteHoliday(owner,shop,created.id(),policyService.listHolidays(owner,shop).getFirst().revision());
+        visits.walk(new Visits.Walk(UUID.randomUUID(),new Allocation.Pick(shop,staff,cid,List.of(sid),
+                Allocation.Mode.SPECIFIC,bookingTime()),"Guest",null,"CASH",false));
+        assertThatThrownBy(()->policyService.createHoliday(owner,shop,request)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void selectionModesWithCompetingBarbers() {
+        prepare();
+        long faster=db.queryForObject("""
+            insert into shop_staff(shop_id,user_id,display_name,level,bookable)
+            values(?,?,'Fast','SENIOR',true) returning id
+            """, Long.class,shop,customer);
+        assignments.assign(shop,faster,sid,new AssignmentService.Link(null,15,true,null));
+        calendar.replace(shop,faster,new ScheduleService.Week(0L,List.of(w("SHIFT",9,18))));
+        visits.walk(new Visits.Walk(UUID.randomUUID(),new Allocation.Pick(shop,staff,cid,List.of(sid),
+                Allocation.Mode.SPECIFIC,bookingTime().plusSeconds(7200)),"Guest",null,"CASH",false));
+        login(user(slug+"buyer@example.invalid","CUSTOMER"));
+        for (var mode : Allocation.Mode.values()) {
+            var q=visits.quote(new Allocation.Pick(shop,mode==Allocation.Mode.SPECIFIC?staff:0,
+                    cid,List.of(sid),mode,bookingTime()));
+            assertThat(q.pick().staff()).as(mode.name()).isEqualTo(
+                    mode==Allocation.Mode.FASTEST || mode==Allocation.Mode.AUTO?faster:staff);
+        }
+    }
+
+    @Test
     void offlineWalk() {
         prepare();
         var pick = new Allocation.Pick(
