@@ -39,6 +39,27 @@ class PostgresIntegrationTest {
     @Autowired
     private AppMetadataRepository metadataRepository;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints={0,15,16})
+    void integratesRefundAndMediaHistory(int start) throws Exception {
+        String db="upgrade"+start;
+        try(var connection=postgres.createConnection("");var statement=connection.createStatement()) {
+            statement.execute("create database "+db);
+        }
+        String url="jdbc:postgresql://"+postgres.getHost()+":"+postgres.getMappedPort(5432)+"/"+db;
+        var config=org.flywaydb.core.Flyway.configure().dataSource(url,postgres.getUsername(),postgres.getPassword());
+        if(start>0) assertThat(config.target(Integer.toString(start)).load().migrate().migrationsExecuted).isEqualTo(start);
+        var flyway=config.target("17").load();
+        assertThat(flyway.migrate().migrationsExecuted).isEqualTo(17-start);
+        flyway.validate();
+        assertThat(flyway.migrate().migrationsExecuted).isZero();
+        try(var connection=java.sql.DriverManager.getConnection(url,postgres.getUsername(),postgres.getPassword());
+            var statement=connection.createStatement()) {
+            statement.executeQuery("select retry_at,attempts,last_error from visit_refunds limit 0").close();
+            statement.executeQuery("select object_key,inspections from media_assets limit 0").close();
+        }
+    }
+
     @Test
     void flywayMigrationExecutedAndMetadataPersisted() {
         AppMetadata metadata = metadataRepository.findByMetaKey("schema.foundation.version")

@@ -33,9 +33,30 @@ class Visits {
         );
     }
 
-    private void expire() {
+    private void expireBlockingHolds(Long customer, Quote quote) {
+        Pick pick = quote.pick();
+        // Expire the root so the existing group trigger releases all its guest rows together.
+        // Use the scheduled resource range here because it is the range the exclusion constraints protect.
         a.db.update(
-            "update gg_visits set state='EXPIRED',actor=null,reason='Deadline elapsed' where group_id is null and state in ('REQUESTED','PAY') and deadline<=clock_timestamp()"
+            """
+            with affected as (
+                select distinct coalesce(v.group_id,v.id) as root_id
+                from gg_visits v
+                where v.state in ('REQUESTED','PAY') and v.deadline<=clock_timestamp()
+                  and (v.customer=? or (v.shop=? and (v.staff=? or v.chair=?)
+                       and v.starts<? and v.released>?))
+            )
+            update gg_visits root set state='EXPIRED',actor=null,reason='Deadline elapsed'
+            from affected
+            where root.id=affected.root_id and root.group_id is null
+              and root.state in ('REQUESTED','PAY') and root.deadline<=clock_timestamp()
+            """,
+            customer,
+            pick.shop(),
+            pick.staff(),
+            pick.chair(),
+            Timestamp.from(quote.release()),
+            Timestamp.from(pick.start())
         );
     }
 
@@ -166,7 +187,6 @@ class Visits {
         boolean instant = Boolean.TRUE.equals(
             a.one("select instant_booking from shops where id=? for update", p.shop()).get("instant_booking")
         );
-        expire();
         require(
             a.db.queryForObject(
                 "select count(*) from visit_history h join gg_visits g on h.visit=g.id where g.customer=? and h.prior is null and h.recorded>now()-interval '1 hour'",
@@ -174,7 +194,6 @@ class Visits {
                 user
             ) < 12
         );
-        require(!a.exists("select 1 from gg_visits where customer=? and state in ('PAY','REQUESTED')", user));
         require(
             a.db.queryForObject(
                 "select count(*) from gg_visits where customer=? and state='CONFIRMED' and finishes>clock_timestamp()",
@@ -191,6 +210,8 @@ class Visits {
                 r.release().equals(h.release()) &&
                 h.instant() == instant
         );
+        expireBlockingHolds(user, r);
+        require(!a.exists("select 1 from gg_visits where customer=? and state in ('PAY','REQUESTED')", user));
         a.db.update(
             """
             insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,actor,fingerprint,additional,deadline)
@@ -239,8 +260,8 @@ class Visits {
         if (
             a.exists("select 1 from gg_visits where id=? and shop=? and fingerprint=?", w.id, shop, hash(w))
         ) return Map.of("id", w.id);
-        expire();
         var q = availability.quote(w.pick, 0, null, true);
+        expireBlockingHolds(null, q);
         var p = q.pick();
         a.db.update(
             "insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,actor,guest,phone,method,source,fingerprint) values(?,?,?,?,?,?,?,?,?,0,'','CONFIRMED',?,?,?,?,?,?,?)",
@@ -301,6 +322,7 @@ class Visits {
                 ? h.pick.start()
                 : local.plusMinutes((step - (local.getMinute() % step)) % step).toInstant();
             var q = availability.quote(new Pick(shop, 0, 0, guest.services, Mode.AUTO, start), 0, null, true);
+            expireBlockingHolds(null, q);
             UUID id = UUID.randomUUID();
             a.db.update(
                 "insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,actor,group_id,guest,source) values(?,?,?,?,?,?,?,?,?,0,'',?,?,?,?,?,'GROUP')",

@@ -50,8 +50,11 @@ class PhotoIngestion {
             throw new ServiceUnavailableException("Photo processing unavailable.");
         } catch(ExecutionException | TimeoutException e) { throw invalid(); }
         finally {
-            if(child!=null && child.isAlive()) child.destroyForcibly();
-            slot.release();
+            if(child!=null && child.isAlive()) {
+                // Termination is asynchronous. Keep admission closed until the OS confirms exit.
+                child.onExit().thenRun(slot::release);
+                child.destroyForcibly();
+            } else slot.release();
         }
     }
 

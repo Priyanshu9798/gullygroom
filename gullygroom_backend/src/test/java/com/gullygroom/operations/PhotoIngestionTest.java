@@ -37,6 +37,29 @@ class PhotoIngestionTest {
         }
     }
 
+    @Test void refusesConcurrentDecodingWithoutQueueing() throws Exception {
+        var processor=new PhotoIngestion();
+        var started=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        var blocked=new ByteArrayInputStream(fixture("still.png")) {
+            @Override public byte[] readNBytes(int len) throws IOException {
+                started.countDown();
+                try { release.await(10,java.util.concurrent.TimeUnit.SECONDS); }
+                catch(InterruptedException e) { throw new IOException(e); }
+                return super.readNBytes(len);
+            }
+        };
+        try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first=pool.submit(()->processor.sanitize(blocked,5000000,6000,20000000));
+            try {
+                assertThat(started.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                assertThatThrownBy(()->processor.sanitize(InputStream.nullInputStream(),5000000,6000,20000000))
+                    .isInstanceOf(com.gullygroom.common.exception.ServiceUnavailableException.class);
+            } finally { release.countDown(); }
+            assertThat(first.get()).isNotEmpty();
+        }
+    }
+
     @Test void limitsAndProcessBoundary() throws Exception {
         var png=fixture("still.png");
         var processor=new PhotoIngestion();

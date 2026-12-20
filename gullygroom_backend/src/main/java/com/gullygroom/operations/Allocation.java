@@ -109,7 +109,6 @@ class Allocation {
         check(day.isBefore(latest) && end.isAfter(now));
         var hours = schedule.hours(shop, date.getDayOfWeek().getValue(), date);
         var candidates = new ArrayList<Candidate>();
-        var windows = new HashMap<Long, List<ScheduleService.Window>>();
         for (var row : a.db.queryForList(
             """
             select t.id,t.display_name,c.id chair,c.number
@@ -145,18 +144,6 @@ class Allocation {
                 price.compareTo(BigDecimal.ONE) < 0 ||
                 (!walk && !additional && price.movePointRight(2).compareTo(BigDecimal.valueOf(fee)) < 0)
             ) continue;
-            windows.computeIfAbsent(staff, k -> {
-                var week = schedule.windows(shop, k);
-                boolean special = week.stream().anyMatch(w -> date.equals(w.workDate()));
-                return week
-                    .stream()
-                    .filter(w ->
-                        special
-                            ? date.equals(w.workDate())
-                            : w.workDate() == null && w.weekday() == date.getDayOfWeek().getValue()
-                    )
-                    .toList();
-            });
             candidates.add(
                 new Candidate(
                     staff,
@@ -170,11 +157,19 @@ class Allocation {
                 )
             );
         }
+        var staffIds = new LinkedHashSet<Long>();
+        for (var candidate : candidates) staffIds.add(candidate.staff());
+        var windows = schedule.windowsForDate(shop, staffIds, date);
         if (p.mode == Mode.FASTEST) candidates.sort(Comparator.comparingInt(Candidate::minutes));
         var blocks = a.db.query(
             """
-            select staff,chair,starts,greatest(released,estimate+(released-finishes)) from gg_visits where shop=? and id is distinct from ?::uuid and starts<? and released>? and
-            (state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE') or state in ('PAY','REQUESTED') and deadline>clock_timestamp())
+            select v.staff,v.chair,v.starts,timing.effective_release
+            from gg_visits v
+            cross join lateral (
+                select greatest(v.released,v.estimate+(v.released-v.finishes)) as effective_release
+            ) timing
+            where v.shop=? and v.id is distinct from ?::uuid and v.starts<? and timing.effective_release>? and
+            (v.state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE') or v.state in ('PAY','REQUESTED') and v.deadline>clock_timestamp())
             union all select staff_id,null,starts,ends from staff_leaves where shop_id=? and status='APPROVED' and starts<? and ends>?
             union all select null,chair_id,starts,ends from chair_unavailability where shop_id=? and cancelled_at is null and starts<? and ends>?
             """,
@@ -217,7 +212,7 @@ class Allocation {
                 var release = finish.plusSeconds(c.buffer * 60L);
                 var from = at.atZone(zone).toLocalTime();
                 var to = release.atZone(zone).toLocalTime();
-                var shifts = windows.get(c.staff);
+                var shifts = windows.getOrDefault(c.staff, List.of());
                 if (
                     !release.isBefore(end) ||
                     hours.stream().noneMatch(w -> w.contains(from, to)) ||

@@ -1,4 +1,5 @@
 # Build only the GullyGroom AppSail runtime from a freshly verified Maven artifact.
+ARG APP_BASE=gullygroom-backend:zoho-v5@sha256:df85f912e1a6c767a26b2f1fcaef7efe6f005ed27ff1b74b26534ed75f2d3f87
 FROM maven:3.9-eclipse-temurin-21 AS observer
 WORKDIR /observer
 COPY StartupDiagnostics.java .
@@ -7,8 +8,9 @@ RUN javac --release 21 StartupDiagnostics.java \
     && jar cfm observer.jar manifest StartupDiagnostics.class
 
 # Keep the known Alpine JRE, nginx and unprivileged user. Replace the inherited JAR.
-FROM gullygroom-backend:zoho-v5@sha256:df85f912e1a6c767a26b2f1fcaef7efe6f005ed27ff1b74b26534ed75f2d3f87
+FROM ${APP_BASE}
 USER root
+RUN command -v nginx || apk add --no-cache nginx
 ARG APP_SHA256
 COPY --chmod=0444 target/gullygroom-backend-*.jar /app/app.jar
 RUN test -n "$APP_SHA256" && echo "$APP_SHA256  /app/app.jar" | sha256sum -c -

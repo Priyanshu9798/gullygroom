@@ -2,6 +2,7 @@
 
 import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
 import { Checklist } from "@/features/operations/readiness";
+import { useQuery } from "@tanstack/react-query";
 import { Operations } from "@/features/operations/panels";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -20,7 +21,7 @@ import {
   Star,
 } from "lucide-react";
 import { Field, Empty, StatusBadge, Confirm, Modal, Photo } from "@/components/shared/ui";
-import { snapshot } from "@/lib/api/client";
+import { loadOwnerBusinessHours, snapshot } from "@/lib/api/client";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import {
   currentUser,
@@ -114,12 +115,46 @@ export function Owner({ view, staffId: propStaffId }) {
   const saveInFlight = useRef(false);
 
   const u = s ? currentUser(s) : null;
+  // The dashboard needs only the salon list. Load hours for the selected salon on demand.
+  const shops = u ? s.shops.filter((x) => u.shopIds.includes(x.id)) : [];
+  const selected = shops.find((x) => x.id === shopId) ?? shops[0];
+  const needsHours =
+    dataMode === "http" &&
+    u?.role === "OWNER" &&
+    !!selected?.numericId &&
+    (view === "settings"
+      ? !["SUSPENDED", "ARCHIVED"].includes(selected.status)
+      : view === "approval" &&
+        ["DRAFT", "CHANGES_REQUESTED", "REJECTED"].includes(selected.approval));
+  const businessHours = useQuery({
+    queryKey: ["owner-business-hours", u?.id, selected?.numericId],
+    queryFn: ({ signal }) => loadOwnerBusinessHours(selected.numericId, signal),
+    enabled: needsHours,
+    staleTime: 30_000,
+  });
   if (!s || !u) return null;
 
-  // The salons this owner runs, and the one currently selected.
-  const shops = s.shops.filter((x) => u.shopIds.includes(x.id));
-  const selected = shops.find((x) => x.id === shopId) ?? shops[0];
-  const shop = selected;
+  const shop = needsHours ? { ...selected, hours: businessHours.data ?? null } : selected;
+  const waitingForHours = needsHours && !businessHours.data;
+  const hoursStatus = waitingForHours ? (
+    <div className="notice-box" role="status">
+      {businessHours.isError ? (
+        <>
+          Business hours could not be loaded.{" "}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void businessHours.refetch()}
+          >
+            Retry hours
+          </Button>
+        </>
+      ) : (
+        "Loading business hours…"
+      )}
+    </div>
+  ) : null;
 
   const titles = {
     dashboard: "Your salon, at a glance",
@@ -207,7 +242,13 @@ export function Owner({ view, staffId: propStaffId }) {
         const persisted = snapshot().shops.find((item) => item.id === result.shopId);
         setDraft(
           onboarding
-            ? (persisted ?? { ...value, id: result.shopId, numericId: result.shopId })
+            ? {
+                ...value,
+                ...persisted,
+                id: result.shopId,
+                numericId: result.shopId,
+                hours: value.hours,
+              }
             : null,
         );
       }
@@ -1683,16 +1724,10 @@ export function Owner({ view, staffId: propStaffId }) {
                   </Button>
                 )}
               </div>
-              {dataMode === "http" && s.capabilities?.businessHours === "partial" && (
-                <p className="notice-box" role="status">
-                  Some business hours could not be loaded. Retry your workspace before saving
-                  changes to hours.
-                </p>
-              )}
               {["SUSPENDED", "ARCHIVED"].includes(shop.status) ? (
                 <p className="notice-box">This salon cannot be edited in its current status.</p>
               ) : (
-                shopForm
+                (hoursStatus ?? shopForm)
               )}
               <p className="text-xs text-muted-foreground mt-5">
                 Need help with your salon?{" "}
@@ -1708,7 +1743,9 @@ export function Owner({ view, staffId: propStaffId }) {
             <div className="content-narrow">
               <StatusBadge value={shop.approval} />
               <h2 className="data-title mt-5">{shop.name}</h2>
-              {dataMode === "http" &&
+              {hoursStatus}
+              {!waitingForHours &&
+                dataMode === "http" &&
                 ["DRAFT", "REJECTED"].includes(shop.status) &&
                 (!shop.address || !shop.hours?.some((day) => day.open)) && (
                   <p className="notice-box">

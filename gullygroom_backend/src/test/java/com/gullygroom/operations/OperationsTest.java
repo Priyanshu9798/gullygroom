@@ -10,6 +10,7 @@ import com.gullygroom.GullyGroomApplication;
 import com.gullygroom.common.exception.*;
 import com.gullygroom.notification.*;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -19,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -26,6 +28,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -410,6 +414,61 @@ class OperationsTest {
         assertThat(check("12:00")).contains("OUTSIDE_WORKING_HOURS");
         team.status(shop, staff, new TeamService.Status("ARCHIVED", 2L));
         assertThat(check("12:00")).contains("STAFF_INACTIVE");
+    }
+
+    @Test
+    void slotSearchBatchesStaffWindowsAndPreservesDateOverrides() {
+        prepare();
+        var staffIds = new LinkedHashSet<Long>();
+        staffIds.add(staff);
+        for (int i = 1; i < 10; i++) {
+            long staffUser = user(slug + "-batch-" + i + "@example.org", "STAFF");
+            staffIds.add(
+                db.queryForObject(
+                    """
+                    insert into shop_staff(shop_id,user_id,display_name,level,bookable)
+                    values(?,?,?,'SENIOR',true) returning id
+                    """,
+                    Long.class,
+                    shop,
+                    staffUser,
+                    "Batch stylist " + i
+                )
+            );
+        }
+        long offStaff = staffIds.stream().skip(1).findFirst().orElseThrow();
+        db.update(
+            """
+            insert into staff_windows(shop_id,staff_id,weekday,kind,starts,ends)
+            values(?,?,1,'SHIFT','09:00','18:00'),(?,?,2,'SHIFT','10:00','17:00')
+            """,
+            shop, offStaff, shop, offStaff
+        );
+        db.update(
+            """
+            insert into staff_windows(shop_id,staff_id,weekday,work_date,kind,starts,ends)
+            values(?,?,1,?,'OFF','00:00','12:00'),(?,?,1,?,'SHIFT','10:00','15:00')
+            """,
+            shop, offStaff, monday, shop, staff, monday.plusWeeks(1)
+        );
+        int[] queries = { 0 };
+        var counted = new JdbcTemplate(db.getDataSource()) {
+            @Override
+            public <T> List<T> query(String sql, RowMapper<T> mapper, Object... args) {
+                queries[0]++;
+                return super.query(sql, mapper, args);
+            }
+        };
+        var schedules = new ScheduleService(new SalonAccess(counted));
+        var single = schedules.windowsForDate(shop, Set.of(staff), monday);
+        assertThat(queries[0]).isEqualTo(1);
+        assertThat(single.get(staff)).extracting(ScheduleService.Window::kind).containsExactly("SHIFT", "BREAK");
+        var batch = schedules.windowsForDate(shop, staffIds, monday);
+        assertThat(queries[0]).isEqualTo(2);
+        assertThat(batch.get(staff)).isEqualTo(single.get(staff));
+        assertThat(batch.get(offStaff)).extracting(ScheduleService.Window::kind).containsExactly("OFF");
+        assertThat(schedules.windowsForDate(shop, Set.of(), monday)).isEmpty();
+        assertThat(queries[0]).isEqualTo(2);
     }
 
     @Test
@@ -831,6 +890,54 @@ class OperationsTest {
     }
 
     @Test
+    void delayedPreviousDayVisitBlocksSlotsUntilCleanupEnds() {
+        prepare();
+        db.update(
+            """
+            update shop_business_intervals set start_time='00:00'
+            where business_hour_id in (select id from shop_business_hours where shop_id=? and day_of_week=1)
+            """,
+            shop
+        );
+        db.update(
+            """
+            update staff_windows set starts='00:00'
+            where shop_id=? and staff_id=? and weekday=1 and work_date is null and kind='SHIFT'
+            """,
+            shop,
+            staff
+        );
+
+        var zone = ZoneId.of("Asia/Kolkata");
+        var date = bookingTime().atZone(zone).toLocalDate();
+        var midnight = date.atStartOfDay(zone).toInstant();
+        var id = UUID.randomUUID();
+        // The scheduled release is 23:15, but the delayed finish is 00:25 plus five minutes of cleanup.
+        db.update(
+            """
+            insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,source)
+            values(?,?,?,?,?,?,?,?,20,0,'','CONFIRMED',?,'WALK_IN')
+            """,
+            id,
+            shop,
+            staff,
+            cid,
+            sid,
+            Timestamp.from(midnight.minusSeconds(4200)),
+            Timestamp.from(midnight.minusSeconds(3000)),
+            Timestamp.from(midnight.minusSeconds(2700)),
+            Timestamp.from(midnight)
+        );
+        visits.action(id, "delay", new Visits.Decision("Delay", midnight.plusSeconds(1500)));
+        var pick = new Allocation.Pick(shop, staff, cid, List.of(sid), Allocation.Mode.SPECIFIC, null);
+        var slots = allocator.find(pick, date, 0, null, true);
+        assertThat(slots)
+            .extracting(q -> q.pick().start())
+            .doesNotContain(midnight, midnight.plusSeconds(900))
+            .contains(midnight.plusSeconds(1800));
+    }
+
+    @Test
     void notificationTimeline() {
         prepare();
         login(user(slug + "buyer@example.invalid", "CUSTOMER"));
@@ -907,6 +1014,51 @@ class OperationsTest {
         db.update("update gg_visits set deadline=now()-interval '1 second' where id=?", next.id());
         new VisitExpiry(new SalonAccess(db)).release();
         assertThat(state(next.id())).isEqualTo("EXPIRED");
+    }
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Test
+    void holdDoesNotWaitForAnotherSalonsExpiredRow() throws Exception {
+        prepare();
+        login(user(slug + "-other-buyer@example.invalid", "CUSTOMER"));
+        var unrelated = request(false);
+        visits.hold(unrelated);
+
+        // Set up a new salon using the existing independent fixture, then reserve its slot.
+        setup();
+        prepare();
+        long previous = user(slug + "-previous@example.invalid", "CUSTOMER");
+        login(previous);
+        var stale = request(false);
+        visits.hold(stale);
+        db.update("update gg_visits set deadline=now()-interval '1 second' where id=?", stale.id());
+
+        login(user(slug + "-buyer@example.invalid", "CUSTOMER"));
+        var replacement = request(false);
+        db.update("update gg_visits set deadline=now()+interval '3 seconds' where id=?", unrelated.id());
+        try (var connection = Objects.requireNonNull(db.getDataSource()).getConnection()) {
+            connection.setAutoCommit(false);
+            try (var lock = connection.prepareStatement("select state from gg_visits where id=? for update")) {
+                lock.setObject(1, unrelated.id());
+                try (var row = lock.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                    assertThat(row.getString(1)).isEqualTo("REQUESTED");
+                }
+                try (var wait = connection.createStatement()) {
+                    wait.execute("select pg_sleep(3)");
+                }
+                new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                    db.execute("set local lock_timeout='500ms'");
+                    visits.hold(replacement);
+                });
+                assertThat(state(replacement.id())).isEqualTo("REQUESTED");
+                assertThat(state(stale.id())).isEqualTo("EXPIRED");
+            } finally {
+                connection.rollback();
+            }
+        }
     }
 
     @Test
@@ -1005,6 +1157,46 @@ class OperationsTest {
         assertThat(
             db.queryForObject("select status from visit_refunds where payment=?", String.class, pid)
         ).isEqualTo("PROCESSED");
+    }
+
+    @Test
+    void failingRefundDoesNotBlockLaterRefunds() {
+        var hold = ordered();
+        String first = "pay_retry_" + shop;
+        String second = "pay_next_" + shop;
+        db.update(
+            """
+            insert into visit_refunds(payment,visit,amount,status,reason,updated)
+            values(?,?,500,'QUEUED','fixture',now()-interval '101 years'),
+                  (?,?,500,'QUEUED','fixture',now()-interval '100 years')
+            """,
+            first,
+            hold.id(),
+            second,
+            hold.id()
+        );
+        when(gateway.refund(first, 500)).thenThrow(
+            new org.springframework.web.client.ResourceAccessException("fixture timeout")
+        );
+        doReturn(Map.of("payment_id", second, "id", "rfnd_next_" + shop, "amount", 500, "status", "processed"))
+            .when(gateway)
+            .refund(second, 500);
+        var queue = new RefundQueue(new SalonAccess(db), gateway);
+        queue.enabled = true;
+
+        queue.dispatch();
+        assertThat(db.queryForMap(
+            "select status,attempts,retry_at>now() as waiting from visit_refunds where payment=?", first
+        )).containsEntry("status", "QUEUED").containsEntry("attempts", 1).containsEntry("waiting", true);
+        queue.dispatch();
+        assertThat(db.queryForObject("select status from visit_refunds where payment=?", String.class, second))
+            .isEqualTo("PROCESSED");
+        verify(gateway, times(1)).refund(first, 500);
+
+        db.update("update visit_refunds set retry_at=now(),attempts=2,updated=now()-interval '101 years' where payment=?", first);
+        queue.dispatch();
+        assertThat(db.queryForMap("select status,attempts from visit_refunds where payment=?", first))
+            .containsEntry("status", "REVIEW").containsEntry("attempts", 3);
     }
 
     @Test

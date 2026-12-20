@@ -1,8 +1,15 @@
 ﻿import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { api, request, refreshHttpWorkspace, snapshot, hydrateStore } from "@/lib/api/client";
+import {
+  api,
+  request,
+  refreshHttpWorkspace,
+  snapshot,
+  hydrateStore,
+  loadOwnerBusinessHours,
+} from "@/lib/api/client";
 import { Admin } from "@/features/workspace/admin";
 import { Owner } from "@/features/workspace/owner";
 import { AuthPage, RequireRole } from "@/features/auth/auth";
@@ -75,7 +82,7 @@ it("renders admin without audit or page items", async () => {
   expect(screen.getByText(/Audit history is not available/)).toBeVisible();
   expect(snapshot().shops).toEqual([]);
 });
-it("retains version and address after loading owner hours", async () => {
+it("renders the owner dashboard without requesting hours for any salon", async () => {
   role = "OWNER";
   await refreshHttpWorkspace();
   expect(snapshot().shops[0]).toMatchObject({
@@ -86,6 +93,29 @@ it("retains version and address after loading owner hours", async () => {
   });
   show(<Owner view="dashboard" />);
   expect(screen.getByText(/Studio #7/)).toBeVisible();
+  expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/business-hours"))).toBe(false);
+});
+it("loads hours only for the selected salon and keeps settings gated while they load", async () => {
+  role = "OWNER";
+  let finishHours;
+  const pendingHours = new Promise((resolve) => {
+    finishHours = resolve;
+  });
+  fetchMock.mockImplementation(async (url) => {
+    if (url.endsWith("/owner/shops"))
+      return json([ownerShop, { ...ownerShop, id: 8, name: "Other" }]);
+    if (url.endsWith("/7/business-hours")) return pendingHours;
+    return route(url);
+  });
+  await refreshHttpWorkspace();
+  show(<Owner view="settings" />);
+  expect(screen.getByText(/Loading business hours/)).toBeVisible();
+  await waitFor(() =>
+    expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/7/business-hours"))).toBe(true),
+  );
+  expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/8/business-hours"))).toBe(false);
+  finishHours(json([]));
+  await waitFor(() => expect(screen.queryByText(/Loading business hours/)).toBeNull());
 });
 it("blocks access to another role", async () => {
   role = "CUSTOMER";
@@ -197,7 +227,7 @@ it("updates with the server version, saves hours and submits once", async () => 
     shop: {
       ...shop,
       pincode: "482002",
-      hours: shop.hours.map((day, i) => ({ ...day, open: i === 1 })),
+      hours: (await loadOwnerBusinessHours(7)).map((day, i) => ({ ...day, open: i === 1 })),
     },
     submit: true,
   });
