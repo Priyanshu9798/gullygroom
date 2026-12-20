@@ -96,7 +96,8 @@ class Allocation {
         );
         long shop = p.shop;
         var settings = a.one("select * from shops where id=? and status='ACTIVE'", shop);
-        if (walk) check(Boolean.TRUE.equals(settings.get("allow_walk")));
+        // The walk flag also serves group guests: it skips the individual lead time
+        // and token, not the salon's walk-in policy.
         var zone = schedule.zone(shop);
         var now = clock.instant();
         int step = (int) settings.get("slot_minutes");

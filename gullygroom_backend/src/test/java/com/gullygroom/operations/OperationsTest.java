@@ -870,6 +870,111 @@ class OperationsTest {
     }
 
     @Test
+    void groupAndWalkPoliciesBothEnabled() {
+        independentBookingPolicies(true, true);
+    }
+
+    @Test
+    void groupEnabledWhileWalkDisabled() {
+        independentBookingPolicies(false, true);
+    }
+
+    @Test
+    void walkEnabledWhileGroupDisabled() {
+        independentBookingPolicies(true, false);
+    }
+
+    @Test
+    void groupAndWalkPoliciesBothDisabled() {
+        independentBookingPolicies(false, false);
+    }
+
+    private void setBookingFlags(boolean walk, boolean group) {
+        var policy = policyService.getPolicy(owner, shop);
+        policyService.putPolicy(owner, shop, new com.gullygroom.shop.ShopDtos.PolicyRequest(
+            20, 14, 0, 0, 10, walk, true, true, group, policy.revision(), 15, true
+        ));
+    }
+
+    private void assertBookingRows(UUID id, int expected) {
+        assertThat(db.queryForObject(
+            "select count(*) from gg_visits where id=? or group_id=?", Integer.class, id, id
+        )).isEqualTo(expected);
+    }
+
+    private void independentBookingPolicies(boolean walkEnabled, boolean groupEnabled) {
+        prepare();
+        // Obtain a valid group quote first, also when the final policy will disable groups.
+        // A stale but otherwise valid signature must not bypass the current policy.
+        setBookingFlags(walkEnabled, true);
+        long buyer = user(slug + "policy-group@example.invalid", "CUSTOMER");
+        login(buyer);
+        var primary = request(false);
+        var guests = List.of(new Visits.Guest("Friend", List.of(sid)));
+        var previewRequest = new Visits.Group(primary, guests, false, null);
+        var preview = (Map<?, ?>) visits.group(previewRequest);
+        assertBookingRows(primary.id(), 0);
+        var guest = (Allocation.Quote) ((List<?>) preview.get("guests")).getFirst();
+        assertThat(guest.token()).isZero();
+        assertThat(primary.token()).isEqualTo(500);
+        assertThat((BigDecimal) preview.get("total"))
+            .isEqualByComparingTo(primary.price().add(guest.price()));
+        var finalRequest = new Visits.Group(primary, guests, false, (String) preview.get("signature"));
+
+        login(owner);
+        if (!groupEnabled) setBookingFlags(walkEnabled, false);
+        var walk = new Visits.Walk(UUID.randomUUID(), new Allocation.Pick(
+            shop, staff, cid, List.of(sid), Allocation.Mode.SPECIFIC, bookingTime().plusSeconds(5 * 3600)
+        ), "Walk-in guest", null, "CASH", false);
+
+        if (walkEnabled) {
+            assertThat((List<?>) visits.walkMenu(shop)).isNotEmpty();
+            visits.walk(walk);
+            assertThat(state(walk.id())).isEqualTo("CONFIRMED");
+            assertThat(visits.walk(walk)).isEqualTo(Map.of("id", walk.id()));
+        } else {
+            assertThat((List<?>) visits.walkMenu(shop)).isEmpty();
+            assertThatThrownBy(() -> visits.walk(walk)).isInstanceOf(ConflictException.class);
+            var offline = new Visits.Walk(UUID.randomUUID(), walk.pick(), walk.name(), null, "CASH", true);
+            assertThatThrownBy(() -> visits.walk(offline)).isInstanceOf(ConflictException.class);
+            assertBookingRows(walk.id(), 0);
+            assertBookingRows(offline.id(), 0);
+        }
+
+        login(buyer);
+        if (!groupEnabled) {
+            assertThatThrownBy(() -> visits.group(previewRequest)).isInstanceOf(ConflictException.class);
+            assertBookingRows(primary.id(), 0);
+            assertThatThrownBy(() -> visits.group(finalRequest)).isInstanceOf(ConflictException.class);
+            assertBookingRows(primary.id(), 0);
+            // Single-customer online bookings remain available when groups are disabled.
+            assertThat(visits.hold(primary)).isEqualTo(Map.of("id", primary.id()));
+            assertBookingRows(primary.id(), 1);
+            return;
+        }
+
+        // This fixture has one chair and one barber: a parallel guest cannot be allocated.
+        assertThatThrownBy(() -> visits.group(new Visits.Group(primary, guests, true, null)))
+            .isInstanceOf(ConflictException.class);
+        assertBookingRows(primary.id(), 0);
+        assertThat(visits.group(finalRequest)).isEqualTo(Map.of("id", primary.id()));
+        assertBookingRows(primary.id(), 2);
+        assertThat(visits.group(finalRequest)).isEqualTo(Map.of("id", primary.id()));
+        assertBookingRows(primary.id(), 2);
+        assertThat(db.queryForObject(
+            "select token from gg_visits where group_id=?", Integer.class, primary.id()
+        )).isZero();
+
+        // Existing successful, identical requests must still resolve after a policy change.
+        login(owner);
+        setBookingFlags(false, false);
+        if (walkEnabled) assertThat(visits.walk(walk)).isEqualTo(Map.of("id", walk.id()));
+        login(buyer);
+        assertThat(visits.group(finalRequest)).isEqualTo(Map.of("id", primary.id()));
+        assertBookingRows(primary.id(), 2);
+    }
+
+    @Test
     void rcClockBoundaries() {
         prepare();
         var clockStart=bookingTime();

@@ -261,6 +261,8 @@ class Visits {
         if (
             a.exists("select 1 from gg_visits where id=? and shop=? and fingerprint=?", w.id, shop, hash(w))
         ) return Map.of("id", w.id);
+        // The salon row is locked above. Check only new walk-ins, after idempotent replay.
+        require(a.exists("select 1 from shops where id=? and allow_walk", shop));
         var q = availability.quote(w.pick, 0, null, true);
         expireBlockingHolds(null, q);
         var p = q.pick();
