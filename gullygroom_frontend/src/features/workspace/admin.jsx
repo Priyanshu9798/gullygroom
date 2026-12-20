@@ -1,3 +1,4 @@
+import { ReviewList } from "@/ReviewDiscussion";
 import { Accounts, Sessions } from "./AccessControls";
 // The platform admin's area: overview, salon approvals, salons, users and operations.
 
@@ -280,7 +281,15 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Overview ===== */}
       {view === "dashboard" && (
         <>
-          {dataMode === "http" && <Sessions />}
+          {dataMode === "http" && (
+            <>
+              <Sessions />
+              <details>
+                <summary>Review moderation</summary>
+                <ReviewList />
+              </details>
+            </>
+          )}
           <div className="stats">
             {[
               {

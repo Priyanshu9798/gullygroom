@@ -1,3 +1,4 @@
+import { ReviewList } from "@/ReviewDiscussion";
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
 import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
@@ -712,7 +713,20 @@ export function Owner({ view, staffId: propStaffId }) {
   ) {
     return <Operations key={view} view={view} shops={shops} staffId={staffId} />;
   }
-  if (dataMode === "http" && ["calendar", "walk-ins", "reviews"].includes(view)) {
+  if (dataMode === "http" && view === "reviews")
+    return (
+      <Workspace>
+        <h1>Salon reviews</h1>
+        {!shops.length && <p>No salons yet.</p>}
+        {shops.map((item) => (
+          <section key={item.id}>
+            <h2>{item.name}</h2>
+            <ReviewList shop={item.id} />
+          </section>
+        ))}
+      </Workspace>
+    );
+  if (dataMode === "http" && ["calendar", "walk-ins"].includes(view)) {
     return (
       <Workspace>
         <div className="workspace-header">
@@ -721,7 +735,7 @@ export function Owner({ view, staffId: propStaffId }) {
             <h1>{titles[view]}</h1>
           </div>
         </div>
-        <p className="notice-box">Appointments, walk-ins and reviews are unavailable.</p>
+        <p className="notice-box">Appointments and walk-ins are unavailable.</p>
       </Workspace>
     );
   }

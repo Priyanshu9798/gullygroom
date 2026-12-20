@@ -2013,6 +2013,7 @@ class OperationsTest {
     }
 
     @Autowired ReviewService reviews;
+    @Autowired ReviewDiscussion discussion;
     @Autowired Retention retention;
 
     @Test
@@ -2077,7 +2078,34 @@ class OperationsTest {
         assertThatThrownBy(()->reviews.edit(first,0,input)).isInstanceOf(ConflictException.class);
         db.update("update visit_reviews set published=now()-interval '48 hours' where id=?",first);
         assertThatThrownBy(()->reviews.edit(first,1,input)).isInstanceOf(ConflictException.class);
-        reviews.delete(second,0);
+        login(user(slug+"otherowner@example.invalid","OWNER"));
+        var message=new ReviewDiscussion.Message("Thanks",0);
+        assertThatThrownBy(()->discussion.reply(second,message)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(owner);
+        discussion.reply(second,message);
+        discussion.report(second,ReviewDiscussion.Reason.SPAM);
+        assertThatThrownBy(()->discussion.report(second,ReviewDiscussion.Reason.SPAM)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(()->discussion.queue(0)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(buyer);
+        reviews.edit(second,1,input);
+        assertThat(publicReviews.list(slug,0).toString()).contains("Thanks","edited=true");
+        long admin=user(slug+"admin@example.invalid","ADMIN");
+        login(admin);
+        assertThat(discussion.queue(0).toString()).contains("SPAM");
+        discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.HIDE,ReviewDiscussion.Reason.SPAM,2));
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        login(buyer);
+        var appeal=new ReviewDiscussion.Message("Please reconsider",3);
+        discussion.appeal(second,appeal);
+        assertThatThrownBy(()->discussion.appeal(second,appeal)).isInstanceOf(ConflictException.class);
+        login(admin);
+        discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.ACCEPT_APPEAL,ReviewDiscussion.Reason.VERIFIED,4));
+        assertThat(publicReviews.list(slug,0).toString()).contains("count=0");
+        discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.RESTORE,ReviewDiscussion.Reason.VERIFIED,5));
+        assertThat(publicReviews.list(slug,0).toString()).contains("count=1");
+        login(buyer);
+        reviews.delete(second,6);
+        assertThat(db.queryForObject("select count(*) from review_replies where review=?",Integer.class,second)).isZero();
         assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
         assertThat(db.queryForObject("select count(*) from media_assets where actor=? and state='DELETING'",Integer.class,buyer)).isEqualTo(3);
         assertThat(publicReviews.list(slug,0).toString()).contains("count=0").doesNotContain("Excellent");

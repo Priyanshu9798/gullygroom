@@ -41,7 +41,8 @@ class ReviewService {
         if (Boolean.TRUE.equals(info.get("customer"))) {
             a.customer();
             info.put("reviews",a.db.queryForList("""
-                select id,subject,rating,body,visibility,revision,media_target,(select shop from review_receipts r where r.visit=visit_reviews.visit) shop,
+                select (select status from review_appeals where review=visit_reviews.id) appeal,
+                id,subject,rating,body,visibility,revision,media_target,(select shop from review_receipts r where r.visit=visit_reviews.visit) shop,
                 visibility='PUBLISHED' and published+interval '48 hours'>clock_timestamp() editable
                 from visit_reviews where visit=?
                 """,visit));

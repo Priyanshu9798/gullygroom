@@ -1,3 +1,4 @@
+import { Report, ResponseForm } from "./ReviewDiscussion";
 import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
 import { apiBaseUrl } from "@/config/brand";
 import { useState } from "react";
@@ -14,6 +15,7 @@ function Editor({ review, subject, save, busy }) {
   return (
     <fieldset disabled={busy} className="my-3 grid gap-2 rounded-xl border p-3">
       <legend>{title} rating</legend>
+      {["REMOVED", "HIDDEN"].includes(review?.visibility) && <ResponseForm row={review} appeal />}
       {review && review.visibility !== "DELETED" && (
         <MediaPanel label="Review photos">
           <MediaEditor
@@ -203,6 +205,8 @@ export function PublishedReviews({ slug }) {
               </strong>{" "}
               {row.edited && "(edited)"}
               <p>{row.body}</p>
+              {row.reply && <blockquote>Salon reply: {row.reply}</blockquote>}
+              <Report id={row.id} />
               <div className="flex flex-wrap gap-2">
                 {row.photos?.split(",").map((id, index) => (
                   <img

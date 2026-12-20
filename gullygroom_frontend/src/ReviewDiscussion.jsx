@@ -1,0 +1,180 @@
+import { useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { request } from "./lib/api/client";
+
+const categories = ["SPAM", "ABUSE", "IMAGE", "FAKE", "PRIVACY", "HARASSMENT", "OTHER"];
+function useAction(id) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, method = "POST", body }) =>
+      request("/reviews/" + id + path, { method, body: JSON.stringify(body) }),
+    onSuccess: () =>
+      Promise.all(
+        ["public-reviews", "review-list", "visit-review", "reputation", "shops", "favourites"].map(
+          (k) => client.invalidateQueries({ queryKey: [k] }),
+        ),
+      ),
+  });
+}
+function Feedback({ action }) {
+  return action.isError ? (
+    <p role="alert">
+      {action.error.status === 401
+        ? "Sign in to continue."
+        : "Could not save. Check your permissions and refresh."}
+    </p>
+  ) : action.isSuccess ? (
+    <p role="status">Saved.</p>
+  ) : null;
+}
+export function Report({ id }) {
+  const action = useAction(id);
+  const [reason, setReason] = useState("");
+  return (
+    <details>
+      <summary>Report review</summary>
+      <label>
+        Report category{" "}
+        <select value={reason} onChange={(e) => setReason(e.target.value)}>
+          <option value="">Choose a category</option>
+          {categories.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={!reason || action.isPending || action.isSuccess}
+        onClick={() => action.mutate({ path: "/reports/" + reason })}
+      >
+        Submit report
+      </button>
+      <Feedback action={action} />
+    </details>
+  );
+}
+export function ResponseForm({ row, appeal = false }) {
+  const [text, setText] = useState(row.reply || "");
+  const action = useAction(row.id);
+  if (appeal && row.appeal) return <p>Appeal {row.appeal}</p>;
+  return (
+    <fieldset className="my-2 grid gap-2" disabled={action.isPending}>
+      <label>
+        {appeal ? "Explain your appeal (one submission)" : "Salon reply"}
+        <textarea
+          className="w-full border"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <span>{Array.from(text).length}/500</span>
+      <button
+        type="button"
+        disabled={!text.trim() || Array.from(text).length > 500}
+        onClick={() =>
+          action.mutate({
+            path: appeal ? "/appeal" : "/reply",
+            method: appeal ? "POST" : "PUT",
+            body: { text, revision: row.revision },
+          })
+        }
+      >
+        {appeal ? "Submit appeal" : "Save reply"}
+      </button>
+      {row.reply && (
+        <button
+          type="button"
+          onClick={() =>
+            action.mutate({ path: "/reply?revision=" + row.revision, method: "DELETE" })
+          }
+        >
+          Delete reply
+        </button>
+      )}
+      <Feedback action={action} />
+    </fieldset>
+  );
+}
+function Decision({ row }) {
+  const change = useAction(row.id);
+  const [reason, setReason] = useState("");
+  const pending = ["SUBMITTED", "UNDER_REVIEW"].includes(row.status);
+  const actions = pending
+    ? [
+        ...(row.status === "SUBMITTED" ? ["START_APPEAL"] : []),
+        "ACCEPT_APPEAL",
+        "REJECT_APPEAL",
+        "CLOSE_APPEAL",
+      ]
+    : row.visibility === "PUBLISHED"
+      ? ["HIDE", "REMOVE", "DISMISS"]
+      : ["RESTORE"];
+  return (
+    <fieldset disabled={change.isPending}>
+      <p>
+        {row.visibility} {row.reports}
+      </p>
+      {row.appeal && (
+        <p>
+          Appeal ({row.status}) {row.appeal}
+        </p>
+      )}
+      <label>
+        Decision reason{" "}
+        <select value={reason} onChange={(e) => setReason(e.target.value)}>
+          <option value="">Choose reason</option>
+          {[...categories, "VERIFIED", "INSUFFICIENT_EVIDENCE"].map((r) => (
+            <option key={r}>{r}</option>
+          ))}
+        </select>
+      </label>
+      <div className="flex flex-wrap gap-3">
+        {actions.map((action) => (
+          <button
+            className="p-3 underline"
+            key={action}
+            disabled={!reason}
+            onClick={() =>
+              change.mutate({ path: "/decision", body: { action, reason, revision: row.revision } })
+            }
+          >
+            {action.replaceAll("_", " ")}
+          </button>
+        ))}
+      </div>
+      <Feedback action={change} />
+    </fieldset>
+  );
+}
+export function ReviewList({ shop }) {
+  const [page, setPage] = useState(0);
+  const url = shop ? "/reviews/owner/" + shop : "/reviews/queue";
+  const q = useQuery({
+    queryKey: ["review-list", url, page],
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => request(url + "?page=" + page, { signal, cache: "no-store" }),
+  });
+  return (
+    <section className="my-4">
+      <h2>{shop ? "Published reviews" : "Moderation queue"}</h2>
+      {q.isPending && <p role="status">Loading reviews...</p>}
+      {q.isError && <button onClick={() => q.refetch()}>Retry reviews</button>}
+      {q.data?.length === 0 && <p>No reviews on this page.</p>}
+      {q.data?.map((row) => (
+        <article
+          className="my-3 rounded-xl border p-4 break-words"
+          key={row.id + ":" + row.revision}
+        >
+          <strong>
+            {row.subject} {row.rating}/5 {row.edited && "(edited)"}
+          </strong>
+          <p>{row.body}</p>
+          {shop ? <ResponseForm row={row} /> : <Decision row={row} />}
+        </article>
+      ))}
+      {page > 0 && <button onClick={() => setPage(page - 1)}>Previous</button>}
+      {q.data?.length === 20 && <button onClick={() => setPage(page + 1)}>Next</button>}
+    </section>
+  );
+}
