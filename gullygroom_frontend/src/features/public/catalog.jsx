@@ -1044,7 +1044,10 @@ export function ShopDetail({ id: propId }) {
     queryFn: ({ signal }) =>
       request("/shops/" + encodeURIComponent(id) + "/media", { skipAuth: true, signal }),
     staleTime: 120000,
-    select: (rows) => {if(!Array.isArray(rows)) throw Error("Invalid gallery");return rows;},
+    select: (rows) => {
+      if (!Array.isArray(rows)) throw Error("Invalid gallery");
+      return rows;
+    },
     retry: false,
   });
 
@@ -1150,7 +1153,16 @@ export function ShopDetail({ id: propId }) {
             </Link>
           </div>
         </div>
-        {media.isError ? <p role="alert">Photos temporarily unavailable. <button onClick={()=>media.refetch()}>Retry photos</button></p> : media.isPending ? <p>Loading photos…</p> : !media.data?.some(x=>x.kind==="GALLERY") && <p>No gallery photos yet.</p>}
+        {media.isError ? (
+          <p role="alert">
+            Photos temporarily unavailable.{" "}
+            <button onClick={() => media.refetch()}>Retry photos</button>
+          </p>
+        ) : media.isPending ? (
+          <p>Loading photos…</p>
+        ) : (
+          !media.data?.some((x) => x.kind === "GALLERY") && <p>No gallery photos yet.</p>
+        )}
         <Directory slug={shop.slug || id} media={media.data ?? []} />
       </section>
     );

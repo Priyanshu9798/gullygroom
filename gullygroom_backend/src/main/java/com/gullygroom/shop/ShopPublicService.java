@@ -136,7 +136,7 @@ public class ShopPublicService {
                 ShopDtos.AddressResponse.from(address),
                 amenities,
                 hours,
-                ShopDtos.PolicyResponse.from(policy));
+                ShopDtos.PolicyResponse.from(shop, null));
     }
 
     @Transactional(readOnly = true)

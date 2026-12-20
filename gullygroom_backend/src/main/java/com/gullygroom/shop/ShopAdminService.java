@@ -176,7 +176,7 @@ public class ShopAdminService {
                 s.getLatestRejectionReason(), s.getVerifiedAt(), s.getVersion(),
                 s.getCreatedAt(), s.getUpdatedAt(),
                 ShopDtos.AddressResponse.from(a),
-                ShopDtos.PolicyResponse.from(p),
+                ShopDtos.PolicyResponse.from(s, p),
                 amenities);
     }
 }

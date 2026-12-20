@@ -506,7 +506,7 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Users ===== */}
       {view === "users" &&
         (!hasCapability("users") ? (
-          <Accounts/>
+          <Accounts />
         ) : (
           <>
             <div className="flex flex-wrap gap-3 mb-5">

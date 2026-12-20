@@ -202,6 +202,16 @@ export function Owner({ view, staffId: propStaffId }) {
       setSaveError("Set opening hours for at least one day before submitting.");
       return;
     }
+    if (
+      !onboarding &&
+      step === 3 &&
+      value.policy?.revision === 0 &&
+      !window.confirm(
+        (value.policy.legacy || "") +
+          " Review and adopt the displayed effective rules for new bookings?",
+      )
+    )
+      return;
     saveInFlight.current = true;
     setSaveError("");
     let createRequestStarted = false;
@@ -217,6 +227,7 @@ export function Owner({ view, staffId: propStaffId }) {
           policy: value.policy
             ? {
                 ...value.policy,
+                reconcile: true,
                 maxAdvanceDays: value.window,
                 minAdvanceMinutes: value.notice,
                 cleanupBufferMinutes: value.buffer,
@@ -472,27 +483,31 @@ export function Owner({ view, staffId: propStaffId }) {
       {sec(3, 3) && (dataMode === "mock" || !!value.policy) && (
         <>
           <div className="two-col">
-            <Field label="Booking window (days)" hint="Default 7, up to 15.">
+            <Field label="Booking window (days)" hint="Up to 90 days.">
               <input
                 className="form-input"
                 type="number"
                 min={1}
-                max={15}
+                max={dataMode === "http" ? 90 : 15}
                 value={value.window}
                 onChange={(e) => update({ window: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Minimum notice (minutes)" hint="Default 30, at least 15.">
+            <Field label="Minimum notice (minutes)" hint="0 to 1440 minutes.">
               <input
                 className="form-input"
                 type="number"
-                min={15}
+                min={dataMode === "http" ? 0 : 15}
+                max={1440}
                 value={value.notice}
                 onChange={(e) => update({ notice: Number(e.target.value) })}
               />
             </Field>
           </div>
-          <Field label="Cleaning buffer (minutes)" hint="Default 5.">
+          <Field
+            label="Cleaning buffer (minutes)"
+            hint="Minimum for the visit. Longer service buffers take precedence."
+          >
             <input
               className="form-input"
               type="number"
@@ -503,7 +518,11 @@ export function Owner({ view, staffId: propStaffId }) {
           </Field>
           {dataMode === "http" ? (
             <p className="notice-box">
-              Manage manual or automatic approval on the dashboard. Online booking also requires a ready salon.
+              {value.policy?.legacy} Effective walk-ins{" "}
+              {value.policy?.walkInsAccepted ? "allowed" : "disabled"}, groups{" "}
+              {value.policy?.groupBookingAccepted ? "allowed" : "disabled"}. Online token and salon
+              balance apply. Free cancellation before start. Manage manual or automatic approval on
+              the dashboard. Online booking also requires a ready salon.
             </p>
           ) : (
             <label className="filter-option">
@@ -521,7 +540,8 @@ export function Owner({ view, staffId: propStaffId }) {
         <>
           <h2 className="data-title">Verification</h2>
           <p className="notice-box">
-            No identity documents are required in this step. Photos are optional. Check the dashboard for upload availability.
+            No identity documents are required in this step. Photos are optional. Check the
+            dashboard for upload availability.
           </p>
           <label className="filter-option">
             <input type="checkbox" required />I confirm the salon details are accurate.

@@ -870,6 +870,22 @@ class OperationsTest {
     }
 
     @Test
+    void reconcilesPolicyOnlyWithOwnerRevision() {
+        prepare();
+        var initial = policyService.getPolicy(owner, shop);
+        var change = new com.gullygroom.shop.ShopDtos.PolicyRequest(
+                45, 21, 0, 7, 10, false, true, true, false, initial.revision(), 15, true);
+        assertThatThrownBy(() -> policyService.putPolicy(customer, shop, change)).isInstanceOf(RuntimeException.class);
+        assertThat(policyService.putPolicy(owner, shop, change).revision()).isEqualTo(1L);
+        assertThat(policyService.getPolicy(owner, shop).minAdvanceMinutes()).isEqualTo(45);
+        assertThatThrownBy(() -> policyService.putPolicy(owner, shop, change)).isInstanceOf(RuntimeException.class);
+        assertThat(visits.walkMenu(shop).toString()).isEqualTo("[]");
+    }
+
+    @Autowired
+    com.gullygroom.shop.ShopOwnerService policyService;
+
+    @Test
     void offlineWalk() {
         prepare();
         var pick = new Allocation.Pick(

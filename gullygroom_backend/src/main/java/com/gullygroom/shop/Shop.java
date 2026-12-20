@@ -78,6 +78,24 @@ public class Shop {
     @Column(name = "version", nullable = false)
     private Long version;
 
+    @Column(name = "booking_revision", insertable = false, updatable = false)
+    private long bookingRevision = 0;
+    @Column(name = "notice_minutes", insertable = false, updatable = false)
+    private int noticeMinutes = 20;
+    @Column(name = "advance_days", insertable = false, updatable = false)
+    private int advanceDays = 14;
+    @Column(name = "slot_minutes", insertable = false, updatable = false)
+    private int slotMinutes = 15;
+    @Column(name = "grace_minutes", insertable = false, updatable = false)
+    private int graceMinutes = 10;
+    @Column(name = "cleanup_floor", insertable = false, updatable = false)
+    private int cleanupFloor = 0;
+    @Column(name = "allow_walk", insertable = false, updatable = false)
+    private boolean allowWalk = true;
+    @Column(name = "allow_group", insertable = false, updatable = false)
+    private boolean allowGroup = true;
+
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

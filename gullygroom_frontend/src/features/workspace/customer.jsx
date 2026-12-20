@@ -932,7 +932,7 @@ export function Account({ view }) {
       {/* ===== Screen: Profile ===== */}
       {view === "profile" && (
         <>
-          {dataMode === "http" && <Sessions/>}
+          {dataMode === "http" && <Sessions />}
           {dataMode === "http" && u.role === "CUSTOMER" && (
             <MediaEditor key={u.id} title="Profile photo" kind="AVATAR" target={u.id} />
           )}

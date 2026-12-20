@@ -86,6 +86,7 @@ class Visits {
     @GetMapping("/walk-menu/{shop}")
     public Object walkMenu(@PathVariable long shop) {
         receptionAccess(shop);
+        if (!a.exists("select 1 from shops where id=? and allow_walk", shop)) return List.of();
         return a.db.queryForList(
             "select t.id staff,t.display_name barber,x.id service,x.name treatment,c.id chair,c.number seat from staff_services f join shop_staff t on t.id=f.staff_id join shop_services x on x.id=f.service_id join shop_chairs c on c.shop_id=f.shop_id where f.shop_id=? and f.active and t.bookable and t.status='ACTIVE' and x.status='ACTIVE' and c.status='ACTIVE' order by x.name,t.display_name,c.number",
             shop
@@ -307,6 +308,7 @@ class Visits {
         ) return Map.of("id", h.id);
         require(!a.exists("select 1 from gg_visits where id=?", h.id));
         hold(h);
+        require(a.exists("select 1 from shops where id=? and allow_group", h.pick.shop()));
         var root = a.one("select * from gg_visits where id=?", h.id);
         var quotes = new ArrayList<Quote>();
         BigDecimal total = h.price;
@@ -446,21 +448,6 @@ class Visits {
     }
 
     record Decision(String reason, Instant time) {}
-
-    record Rules(int step, int notice, int days, int grace) {}
-
-    @PostMapping("/rules/{shop}")
-    public void rules(@PathVariable long shop, @RequestBody Rules r) {
-        a.lock(shop);
-        a.db.update(
-            "update shops set slot_minutes=?,notice_minutes=?,advance_days=?,grace_minutes=? where id=?",
-            r.step,
-            r.notice,
-            r.days,
-            r.grace,
-            shop
-        );
-    }
 
     @PostMapping("/{id}/{action}")
     public Object action(
