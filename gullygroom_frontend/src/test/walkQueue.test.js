@@ -1,4 +1,4 @@
-import { it, expect, afterEach } from "vitest";
+import { it, expect, afterEach, vi } from "vitest";
 import { draft, sanitizeQueues, localStart } from "../walkQueue";
 const row = {
   id: crypto.randomUUID(),
@@ -31,3 +31,29 @@ it("recovers malformed storage and expires old drafts", () => {
   expect(localStorage.length).toBe(0);
 });
 it("renders the instant once in IST", () => expect(localStart(row.pick.start)).toMatch(/09:00/));
+
+it("warns when the browser denies all queue access and sanitizes after access returns", () => {
+  const key = "visitQueue.private.1";
+  localStorage.setItem(key, JSON.stringify([row]));
+  try {
+    vi.stubGlobal(
+      "localStorage",
+      new Proxy(
+        {},
+        {
+          ownKeys() {
+            throw new DOMException("denied", "SecurityError");
+          },
+        },
+      ),
+    );
+    expect(sanitizeQueues()).toMatch(/Storage unavailable/);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(sanitizeQueues()).toBe("");
+  const restored = JSON.parse(localStorage.getItem(key));
+  expect(restored[0].id).toBe(row.id);
+  expect(restored[0]).not.toHaveProperty("phone");
+  expect(restored[0]).not.toHaveProperty("name");
+});

@@ -64,8 +64,29 @@ module.exports = async function onboarding(browser, origin, checkout) {
     await editor.getByRole("button",{name:"Delete",exact:true}).nth(total-1).waitFor();
     await fits(page);
   }
+  const storedCollections = new Map();
+  async function replacePhoto(page,title,api,kind,target) {
+    const destination={kind,target,...(kind==="AVATAR"?{}:{shop:id})};
+    const list=async()=> (await api("/media?"+new URLSearchParams(destination))).items.map(i=>i.id);
+    const before=await list();
+    const index=before.length-1;
+    assert.ok(index>=0);
+    const denied=await outsider("/media","POST",{...destination,replace:before[index],bytes:fixture.buffer.length,format:"png"},[403,404]);
+    assert.ok([403,404].includes(denied));
+    const editor=page.getByRole("region",{name:title,exact:true});
+    if(index)await editor.getByRole("button",{name:"Replace photo "+(index+1)}).click();
+    await uploadPhotos(page,title);
+    const after=await list();
+    assert.equal(after.length,before.length);
+    assert.notEqual(after[index],before[index]);
+    assert.deepEqual(after.slice(0,index),before.slice(0,index));
+    storedCollections.set(title,{list,after});
+    console.log("Verified media replacement and cross-account denial",kind);
+  }
   async function deletePhoto(page,title,count){
     const editor=page.getByRole("region",{name:title,exact:true});
+    const {list,after}=storedCollections.get(title);
+    assert.deepEqual(await list(),after);
     const buttons=editor.getByRole("button",{name:"Delete",exact:true});
     await buttons.nth(count-1).waitFor();
     page.once("dialog",dialog=>dialog.accept());
@@ -73,9 +94,10 @@ module.exports = async function onboarding(browser, origin, checkout) {
     await buttons.last().click();
     await deleted;
     await buttons.nth(count-1).waitFor({state:"detached"});
+    assert.deepEqual(await list(),after.slice(0,-1));
     await fits(page);
   }
-  async function login(role, width) {
+  async function login(role, width, legacy = false) {
     const page = await browser.newPage({
       timezoneId,
       viewport: { width, height: 850 },
@@ -89,6 +111,16 @@ module.exports = async function onboarding(browser, origin, checkout) {
       if (res.status() >= 400)
         console.log("UI HTTP", res.status(), new URL(res.url()).pathname);
     });
+    if (legacy) {
+      const root = path.resolve(process.env.RC_LEGACY_DIST);
+      await page.route(origin + "/**", route => {
+        const url = new URL(route.request().url());
+        if (url.pathname.startsWith("/api/")) return route.continue();
+        const file = path.resolve(root, "." + url.pathname);
+        if (!file.startsWith(root + path.sep)) return route.abort();
+        return route.fulfill({path: fs.existsSync(file) && fs.statSync(file).isFile() ? file : path.join(root, "index.html")});
+      });
+    }
     await page.goto(origin + "/login");
     await page.locator("input[type=email]").fill(address(role));
     await page.locator("input[type=password]").fill(password);
@@ -107,6 +139,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
     );
   }
   const owner = await account("owner");
+  const outsider = await account("another");
   const { id, slug } = await owner("/owner/shops", "POST", {
     name: "Papermind Test",
     shopType: "GENTS",
@@ -207,15 +240,17 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await panel.setViewportSize({width:360,height:850});
   await panel.reload();
   await panel.getByText(/Manage photos · Papermind/).click();
-  const gallery=panel.getByRole("region",{name:"Salon gallery",exact:true});
-  await gallery.getByRole("button",{name:"Replace photo 2"}).click();
-  await uploadPhotos(panel,"Salon gallery");
+  await replacePhoto(panel,"Choose salon cover",owner,"COVER",id);
+  await replacePhoto(panel,"Salon gallery",owner,"GALLERY",id);
+  await panel.reload();
+  await panel.getByText(/Manage photos · Papermind/).click();
   await deletePhoto(panel,"Choose salon cover",1);
   await deletePhoto(panel,"Salon gallery",2);
   await panel.setViewportSize({width:430,height:850});
   await panel.goto(origin+"/owner/services");
   await panel.getByText(/Manage image · Signature cut/).click();
   await uploadPhotos(panel,"Service image");
+  await replacePhoto(panel,"Service image",owner,"SERVICE",item.id);
   await panel.reload();
   await panel.getByText(/Manage image · Signature cut/).click();
   await panel.getByRole("region",{name:"Service image"}).getByRole("button",{name:"Delete"}).waitFor();
@@ -240,7 +275,18 @@ module.exports = async function onboarding(browser, origin, checkout) {
   assert.equal(effective.minAdvanceMinutes,20);
   assert.equal(effective.revision,2);
   console.log("Verified both booking policy editors with reload and revisions");
-  await panel.close();
+  if (process.env.RC_LEGACY_DIST) {
+    const old = await login("owner",1366,true);
+    await old.locator("summary").filter({hasText:"Booking rules"}).first().click();
+    await old.locator("input[name=notice]").fill("35");
+    const retired=old.waitForResponse(r=>r.url().endsWith("/visits/rules/"+id));
+    await button(old,"Save rules").click();
+    const code=(await retired).status();
+    assert.ok([400,404,405].includes(code),"retired write status "+code);
+    assert.equal((await owner(root+"/policies")).revision,2);
+    console.log("Legacy dashboard loaded, old rules rejected",code);
+    await old.close();
+  }
   const staff = await account("staff");
   await owner(root + "/invitations", "POST", {
     name: "Second Barber",
@@ -280,9 +326,10 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await staffPage.setViewportSize({width:390,height:850});
   await staffPage.reload();
   await staffPage.getByText("Manage barber photos",{exact:true}).click();
-  const portfolio=staffPage.getByRole("region",{name:"Barber portfolio",exact:true});
-  await portfolio.getByRole("button",{name:"Replace photo 2"}).click();
-  await uploadPhotos(staffPage,"Barber portfolio");
+  await replacePhoto(staffPage,"Barber profile photo",staff,"BARBER",second.id);
+  await replacePhoto(staffPage,"Barber portfolio",staff,"PORTFOLIO",second.id);
+  await staffPage.reload();
+  await staffPage.getByText("Manage barber photos",{exact:true}).click();
   await deletePhoto(staffPage,"Barber profile photo",1);
   await deletePhoto(staffPage,"Barber portfolio",2);
   await staffPage.close();
@@ -309,7 +356,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
       version: current.version,
     });
   };
-  const outsider = await account("another");
+
   await outsider("/visits/readiness/" + id + "/details", "GET", undefined, 403);
   await outsider(link(second.id), "PUT", { version: 0, active: false }, 403);
   // Use synthetic bytes and mocked storage. The real decoder admits at most one at a time.
@@ -414,6 +461,50 @@ module.exports = async function onboarding(browser, origin, checkout) {
   console.log(
     "Verified second barber, customer checkout, mocked capture and three inboxes",
   );
+  await panel.goto(origin+"/owner/holidays");
+  const change=async(method,label,expected)=>{
+    const response=panel.waitForResponse(r=>r.url().includes("/holidays")&&r.request().method()===method);
+    await button(panel,label).click();
+    assert.equal((await response).status(),expected);
+  };
+  const fillClosure=async day=>{
+    for(const field of ["startDate","endDate"]) await panel.locator("[name="+field+"]").fill(day);
+    await panel.locator("form:has([name=startDate]) [name=reason]").fill("Fixture closure");
+  };
+  await fillClosure("2099-04-02");
+  await change("POST","Add holiday",201);
+  await button(panel,"Edit holiday").click();
+  await panel.locator("form:has([name=startDate]) [name=reason]").fill("Revised closure");
+  await change("PATCH","Update holiday",200);
+  await panel.getByText(/Revised closure/).first().waitFor();
+  const [holiday]=await owner(root+"/holidays");
+  assert.equal(holiday.reason,"Revised closure");
+  const uri=root+"/holidays/"+holiday.id;
+  for(const [method,url,payload] of [["GET",root+"/holidays"],["POST",root+"/holidays",holiday],["PATCH",uri,holiday],["DELETE",uri+"?revision="+encodeURIComponent(holiday.revision)]]) {
+    const denied=await outsider(url,method,payload,[403,404]);
+    assert.ok([403,404].includes(denied));
+  }
+  panel.once("dialog",d=>d.accept());
+  await change("DELETE","Remove holiday",204);
+  await panel.getByText("No salon closures configured.").waitFor();
+  await fillClosure(date);
+  await change("POST","Add holiday",409);
+  assert.equal((await owner(root+"/holidays")).length,0);
+  const policy=await owner(root+"/policies");
+  const { legacy: _legacy, ...rules } = policy;
+  await owner(root+"/policies","PUT",{...rules,lateGraceMinutes:15},400);
+  await owner(root+"/policies","PUT",{...rules,reconcile:true,lateGraceMinutes:15},409);
+  assert.equal((await owner(root+"/policies")).revision,policy.revision);
+  console.log("Verified holiday UI lifecycle, tenant denial and protected appointment");
+  const visit=(await owner("/visits?owner=true")).rows.find(v=>v.state==="CONFIRMED");
+  await panel.clock.setFixedTime(new Date(visit.starts));
+  await panel.goto(origin+"/owner/calendar");
+  const deniedCheck=panel.waitForResponse(r=>r.url().endsWith("/checkin"));
+  await button(panel,"Check in").click();
+  assert.equal((await deniedCheck).status(),409);
+  assert.equal((await owner("/visits?owner=true&visit="+visit.id)).rows[0].state,"CONFIRMED");
+  await panel.close();
+  console.log("Verified fast client clock cannot bypass server check-in");
   const current = await owner(root + "/staff/" + second.id);
   await owner(
     root + "/staff/" + second.id,
@@ -457,6 +548,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
   assert.equal((await report()).options.unavailable[0].service, other.id);
   await page.goto(origin+"/account/profile");
   await uploadPhotos(page,"Profile photo");
+  await replacePhoto(page,"Profile photo",customer,"AVATAR",(await customer("/users/me")).id);
   await page.reload();
   await deletePhoto(page,"Profile photo",1);
   console.log("Verified mobile reload and deletion for six media types including portfolio replacement");

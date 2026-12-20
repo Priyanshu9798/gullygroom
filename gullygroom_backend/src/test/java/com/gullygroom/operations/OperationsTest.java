@@ -41,7 +41,7 @@ class OperationsTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.12-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(Boolean.getBoolean("rc.pg18") ? "postgres:18.7-alpine" : "postgres:17.12-alpine");
 
     @Autowired
     JdbcTemplate db;
@@ -870,9 +870,82 @@ class OperationsTest {
     }
 
     @Test
+    void rcClockBoundaries() {
+        prepare();
+        var clockStart=bookingTime();
+        var tx=new TransactionTemplate(transactions);
+        var pick=new Allocation.Pick(shop,staff,cid,List.of(sid),Allocation.Mode.SPECIFIC,clockStart);
+        var id=UUID.randomUUID();
+        visits.walk(new Visits.Walk(id,pick,"Boundary",null,"CASH",false));
+        for(String action:List.of("checkin","stop","noshow")) {
+            long edge=switch(action){case "checkin" -> -1800; case "stop" -> 0; default -> 600;};
+            for(int delta:List.of(-1,0,1)) {
+                var server=Clock.fixed(clockStart.plusSeconds(edge).plusMillis(delta),ZoneOffset.UTC);
+                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments);
+                tx.executeWithoutResult(status->{
+                    status.setRollbackOnly();
+                    if(action.equals("stop") ? delta<0 : delta>=0) actions.apply(id,action,null,10);
+                    else assertThatThrownBy(()->actions.apply(id,action,null,10)).isInstanceOf(GullyGroomException.class);
+                });
+                assertThat(state(id)).isEqualTo("CONFIRMED");
+            }
+        }
+        var rules=policyService.getPolicy(owner,shop);
+        assertThatThrownBy(()->policyService.putPolicy(owner,shop,new com.gullygroom.shop.ShopDtos.PolicyRequest(
+                30,14,0,0,15,true,true,true,true,rules.revision(),15,true))).isInstanceOf(ConflictException.class);
+        assertThat(state(id)).isEqualTo("CONFIRMED");
+    }
+
+    @Autowired com.gullygroom.user.UserService users;
+    @Autowired com.gullygroom.user.UserAccountRepository accounts;
+
+    @Test
+    void rcAdministratorRace() throws Exception {
+        long a=user(slug+"a@example.invalid","ADMIN"), b=user(slug+"b@example.invalid","ADMIN");
+        long target=user(slug+"target@example.invalid","CUSTOMER");
+        var barrier=new CyclicBarrier(2);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var calls=new ArrayList<Future<Boolean>>();
+            for(long actor:List.of(a,b)) calls.add(pool.submit(()->{
+                login(actor);
+                var jwt=(Jwt)SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+                SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,List.of(
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+                var req=new org.springframework.mock.web.MockHttpServletRequest();
+                var next=actor==a?com.gullygroom.user.AccountStatus.SUSPENDED:com.gullygroom.user.AccountStatus.BANNED;
+                try {
+                    for(long protectedId:List.of(a,b)) assertThatThrownBy(()->users.updateAccountStatus(actor,protectedId,next,"blocked",req))
+                        .isInstanceOf(BusinessRuleException.class);
+                    new TransactionTemplate(transactions).executeWithoutResult(status->{
+                        accounts.findById(target).orElseThrow();
+                        try {barrier.await(10,TimeUnit.SECONDS);} catch(Exception e){throw new IllegalStateException(e);}
+                        users.updateAccountStatus(actor,target,next,"race",req);
+                    });
+                    return true;
+                } catch(org.springframework.dao.OptimisticLockingFailureException stale){return false;}
+                finally{clear();}
+            }));
+            boolean first=calls.getFirst().get(20,TimeUnit.SECONDS);
+            assertThat(calls.getLast().get(20,TimeUnit.SECONDS)).isNotEqualTo(first);
+            String expected=first?"SUSPENDED":"BANNED";
+            assertThat(db.queryForObject("select account_status from users where id=?",String.class,target)).isEqualTo(expected);
+            assertThat(db.queryForList("select detail from auth_audit_events where event_type='ADMIN_STATUS_CHANGE' and outcome='SUCCESS' and user_id in (?,?,?)",String.class,target,a,b))
+                .containsExactly("By="+(first?a:b)+", Status="+expected+", Reason=race");
+        }
+    }
+
+    @Test
     void reconcilesPolicyOnlyWithOwnerRevision() throws Exception {
         prepare();
         var initial = policyService.getPolicy(owner, shop);
+        assertThat(initial.minAdvanceMinutes()).isEqualTo(20);
+        assertThat(initial.maxAdvanceDays()).isEqualTo(14);
+        assertThat(initial.cleanupBufferMinutes()).isZero();
+        assertThat(initial.revision()).isZero();
+        db.update("insert into shop_policies(shop_id,min_advance_minutes) values(?,71)",shop);
+        assertThat(policyService.getPolicy(owner,shop).legacy()).contains("71 min");
+        assertThatThrownBy(()->policyService.putPolicy(owner,shop,new com.gullygroom.shop.ShopDtos.PolicyRequest(
+                30,14,0,0,10,true,true,true,true,0L,15,false))).isInstanceOf(ConflictException.class);
         var change = new com.gullygroom.shop.ShopDtos.PolicyRequest(
                 45, 21, 0, 7, 10, false, true, true, false, initial.revision(), 15, true);
         assertThatThrownBy(() -> policyService.putPolicy(customer, shop, change)).isInstanceOf(RuntimeException.class);
