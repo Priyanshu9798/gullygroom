@@ -23,10 +23,11 @@ class Favourites {
     @GetMapping
     public Object page(@RequestParam(defaultValue="0") long before) {
         var rows = access.db.queryForList("""
-            select f.id,f.created,s.slug,s.name,f.staff,t.display_name,(
+            select round(case when f.staff is null then ss.mean else bs.mean end,2) average,coalesce(case when f.staff is null then ss.votes else bs.votes end,0) votes,f.id,f.created,s.slug,s.name,f.staff,t.display_name,(
             """ + AVAILABLE + """
             ) available from customer_favourites f join shops s on s.id=f.shop
             left join shop_staff t on t.shop_id=f.shop and t.id=f.staff
+            left join salon_scores ss on ss.shop=f.shop left join barber_scores bs on bs.performer=t.user_id
             where f.customer=? and (?=0 or f.id<?) order by f.id desc limit 31
             """,access.customer(),before,before);
         return Map.of("rows",rows.subList(0,Math.min(rows.size(),30)),"more",rows.size()>30);

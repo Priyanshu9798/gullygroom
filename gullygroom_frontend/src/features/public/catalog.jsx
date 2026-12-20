@@ -263,6 +263,15 @@ export function ShopCard({ shop, eager = false }) {
             <StatusBadge value={openInfo.badge} />
             <small className="text-[10px] text-muted-foreground">{openInfo.detail}</small>
           </span>
+          {dataMode === "http" && (
+            <span className="shop-rating">
+              {shop.reputation?.votes === 0
+                ? "New"
+                : shop.reputation?.votes
+                  ? shop.reputation.average + "/5 (" + shop.reputation.votes + ")"
+                  : "Rating unavailable"}
+            </span>
+          )}
           {dataMode === "mock" && (
             <span className="shop-rating">
               <Star />
@@ -431,6 +440,28 @@ export function Discovery() {
               <option key={area}>{area}</option>
             ))}
           </select>
+        </div>
+        <div className="my-3 flex gap-3 flex-wrap">
+          <label>
+            Minimum stars{" "}
+            <select
+              value={filters.rating || ""}
+              onChange={(e) => change("rating", e.target.value || undefined)}
+            >
+              <option value="">All salons</option>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={filters.sort === "rating"}
+              onChange={(e) => change("sort", e.target.checked ? "rating" : undefined)}
+            />{" "}
+            Top rated
+          </label>
         </div>
         <Button
           variant="outline"

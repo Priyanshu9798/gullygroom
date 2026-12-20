@@ -108,7 +108,14 @@ export function Directory({ slug, media = [] }) {
                       alt={p.display_name}
                     />
                   )}
-                  <strong>{p.display_name}</strong>
+                  <strong>{p.display_name}</strong>{" "}
+                  <span>
+                    {p.votes === 0
+                      ? "New"
+                      : p.votes
+                        ? p.average + "/5 (" + p.votes + ")"
+                        : "Rating unavailable"}
+                  </span>
                   {account && (
                     <button
                       className="p-3 underline"

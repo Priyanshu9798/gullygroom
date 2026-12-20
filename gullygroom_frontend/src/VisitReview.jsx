@@ -109,7 +109,9 @@ export function VisitReview({ visit, scope }) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: key }),
-        client.invalidateQueries({ queryKey: ["public-reviews"] }),
+        ...["public-reviews", "shops", "operations", "reputation", "favourites", "review-list"].map(
+          (k) => client.invalidateQueries({ queryKey: [k] }),
+        ),
       ]),
   });
   const info = status.data;
@@ -177,11 +179,12 @@ export function VisitReview({ visit, scope }) {
 }
 
 export function PublishedReviews({ slug }) {
+  const [order, setOrder] = useState("NEWEST");
   const [page, setPage] = useState(0);
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["public-reviews", slug, page],
+    queryKey: ["public-reviews", slug, page, order],
     queryFn: ({ signal }) =>
-      request("/shops/" + encodeURIComponent(slug) + "/reviews?page=" + page, {
+      request("/shops/" + encodeURIComponent(slug) + "/reviews?page=" + page + "&order=" + order, {
         signal,
         skipAuth: true,
       }),
@@ -189,6 +192,25 @@ export function PublishedReviews({ slug }) {
   return (
     <section id="reviews" className="detail-section">
       <h2>Verified salon reviews</h2>
+      <label>
+        Order reviews{" "}
+        <select
+          value={order}
+          onChange={(e) => {
+            setOrder(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="NEWEST">Newest</option>
+          <option value="HIGHEST">Highest rated</option>
+          <option value="LOWEST">Lowest rated</option>
+        </select>
+      </label>
+      {data?.distribution?.map((row) => (
+        <p key={row.rating}>
+          {row.rating} stars - {row.votes}
+        </p>
+      ))}
       {isPending && <p role="status">Loading reviews...</p>}
       {isError && <button onClick={() => refetch()}>Retry loading reviews</button>}
       {data && (

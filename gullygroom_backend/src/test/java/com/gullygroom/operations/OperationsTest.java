@@ -2012,6 +2012,7 @@ class OperationsTest {
         assertThatThrownBy(()->ticket(gallery)).isInstanceOf(RateLimitExceededException.class);
     }
 
+    @Autowired com.gullygroom.shop.ShopPublicService directoryService;
     @Autowired ReviewService reviews;
     @Autowired ReviewDiscussion discussion;
     @Autowired Retention retention;
@@ -2053,8 +2054,11 @@ class OperationsTest {
         assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW' and delivery='SKIPPED' and not obsolete",Integer.class,id)).isOne();
         retention.consent(Retention.Kind.REVIEW,false);
         assertThat(inbox.page(0).toString()).contains("review=false","rebook=true","reminders=true").doesNotContain("Review your visit");
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','Test','Test','482001')",shop);
         var first = reviews.publish(id,barber,input);
         var second = reviews.publish(id,salon,input);
+        assertThat(directoryService.listPublicShops("Test",null,null,null,null,4,false,0,10).toString()).contains(slug,"votes=1");
+        assertThat(directoryService.listPublicShops("Test",null,null,null,null,0,true,0,10).toString()).doesNotContain(slug);
         mockMedia();
         var target=new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,db.queryForObject(
             "select media_target from visit_reviews where id=?",Long.class,second));

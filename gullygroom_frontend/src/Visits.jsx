@@ -432,6 +432,11 @@ function VisitScreen({ book, owner, staff }) {
               {team.map((x) => (
                 <option key={x.staff} value={"staff-" + x.staff}>
                   {x.barber}
+                  {x.votes === 0
+                    ? " - New"
+                    : x.votes
+                      ? " - " + x.average + "/5 (" + x.votes + ")"
+                      : ""}
                 </option>
               ))}
             </select>

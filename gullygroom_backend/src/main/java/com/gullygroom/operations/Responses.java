@@ -216,7 +216,7 @@ final class Responses {
         String title,
         Integer experience,
         String level,
-        String specialization,
+        String specialization, java.math.BigDecimal average, long votes,
         List<AssignmentService.Offer> services
     ) {
         static PublicStaff from(Map<String, Object> row, List<AssignmentService.Offer> services) {
@@ -226,7 +226,7 @@ final class Responses {
                 (String) row.get("title"),
                 (Integer) row.get("experience"),
                 (String) row.get("level"),
-                (String) row.get("specialization"),
+                (String) row.get("specialization"), (java.math.BigDecimal)row.get("average"),(long)row.get("votes"),
                 services
             );
         }

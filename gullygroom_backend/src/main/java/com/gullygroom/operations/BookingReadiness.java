@@ -41,7 +41,7 @@ class BookingReadiness {
         var scheduled = new HashSet<Long>();
         var offers = access.db.queryForList(
             """
-            select s.id shop,s.name salon,s.instant_booking instant,s.allow_group groups_enabled,t.id staff,t.display_name barber,
+            select s.id shop,s.name salon,s.instant_booking instant,s.allow_group groups_enabled,t.id staff,t.display_name barber,round(b.mean,2) average,coalesce(b.votes,0) votes,
             x.id service,x.name treatment,coalesce(f.custom_price,x.price) price,
             coalesce(f.custom_duration,x.duration) duration,greatest(x.buffer,s.cleanup_floor) buffer,
             exists(select from staff_windows w
@@ -57,6 +57,7 @@ class BookingReadiness {
             from shops s join staff_services f on f.shop_id=s.id and f.active
             left join shop_addresses a on a.shop_id=s.id
             join shop_staff t on t.shop_id=s.id and t.id=f.staff_id and t.status='ACTIVE' and t.bookable
+            left join barber_scores b on b.performer=t.user_id
             join shop_services x on x.shop_id=s.id and x.id=f.service_id and x.status='ACTIVE'
             where s.id=? order by x.display_order,x.name,t.display_name,t.id
             """, shop);

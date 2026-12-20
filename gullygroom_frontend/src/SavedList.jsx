@@ -28,6 +28,13 @@ export function SavedList() {
             {r.staff ? (r.display_name || "Barber") + " at " : ""}
             {r.name}
           </h2>
+          <span>
+            {r.votes === 0
+              ? "New"
+              : r.votes
+                ? r.average + "/5 (" + r.votes + ")"
+                : "Rating unavailable"}
+          </span>
           {r.available ? (
             <Link
               className="underline"
