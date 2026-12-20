@@ -49,6 +49,11 @@ class MediaController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore().cachePrivate()).body(library.avatar(id));
     }
 
+    @GetMapping(value="/shops/{slug}/review-photos/{id}",produces="image/jpeg")
+    ResponseEntity<byte[]> reviewPhoto(@PathVariable String slug,@PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(library.publishedPhoto(id,slug));
+    }
+
     @GetMapping("/shops/{slug}/media")
     List<Item> directory(@PathVariable String slug) { return library.directory(slug); }
 }

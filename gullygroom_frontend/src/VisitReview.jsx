@@ -1,3 +1,5 @@
+import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
+import { apiBaseUrl } from "@/config/brand";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/api/client";
@@ -12,6 +14,17 @@ function Editor({ review, subject, save, busy }) {
   return (
     <fieldset disabled={busy} className="my-3 grid gap-2 rounded-xl border p-3">
       <legend>{title} rating</legend>
+      {review && review.visibility !== "DELETED" && (
+        <MediaPanel label="Review photos">
+          <MediaEditor
+            title="Review photos"
+            kind="REVIEW"
+            target={review.media_target}
+            shop={review.shop}
+            readOnly={!review.editable}
+          />
+        </MediaPanel>
+      )}
       {review && <p>{review.visibility}</p>}
       {!review || review.editable ? (
         <>
@@ -190,6 +203,19 @@ export function PublishedReviews({ slug }) {
               </strong>{" "}
               {row.edited && "(edited)"}
               <p>{row.body}</p>
+              <div className="flex flex-wrap gap-2">
+                {row.photos?.split(",").map((id, index) => (
+                  <img
+                    key={id}
+                    loading="lazy"
+                    width="256"
+                    height="256"
+                    className="max-w-full rounded-xl"
+                    alt={"Visit photo " + (index + 1)}
+                    src={apiBaseUrl + "/shops/" + encodeURIComponent(slug) + "/review-photos/" + id}
+                  />
+                ))}
+              </div>
             </article>
           ))}
           {page > 0 && <button onClick={() => setPage(page - 1)}>Previous reviews</button>}

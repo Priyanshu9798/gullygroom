@@ -35,7 +35,9 @@ class PublicReviews {
             """;
         var summary = db.queryForMap("select count(*) count,round(avg(v.rating),2) average " + source,slug);
         var rows = db.queryForList("""
-            select v.id,v.rating,v.body,v.published,v.edited is not null edited,p.full_name
+            select (select string_agg(m.id::text,',' order by m.position,m.id) from media_assets m
+            where m.shop=r.shop and m.kind='REVIEW' and m.target=v.media_target and m.state='READY') photos,
+            v.id,v.rating,v.body,v.published,v.edited is not null edited,p.full_name
             """ + source + " order by v.published desc,v.id limit 21 offset ?",slug,page*20);
         rows.forEach(row -> row.put("reviewer",display((String)row.remove("full_name"))));
         return Map.of("summary",summary,"more",rows.size()>20,"rows",rows.subList(0,Math.min(rows.size(),20)));

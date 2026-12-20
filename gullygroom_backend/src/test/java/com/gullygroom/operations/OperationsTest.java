@@ -2054,6 +2054,20 @@ class OperationsTest {
         assertThat(inbox.page(0).toString()).contains("review=false","rebook=true","reminders=true").doesNotContain("Review your visit");
         var first = reviews.publish(id,barber,input);
         var second = reviews.publish(id,salon,input);
+        mockMedia();
+        var target=new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,db.queryForObject(
+            "select media_target from visit_reviews where id=?",Long.class,second));
+        var photo=finish(ticket(target).id());
+        assertThat(photo.sources()).isEmpty();
+        finish(ticket(target).id());
+        finish(ticket(target).id());
+        assertThatThrownBy(()->ticket(target)).isInstanceOf(ConflictException.class);
+        assertThat(media.directory(slug)).isEmpty();
+        when(storage.avatar(any(),anyLong())).thenReturn(new byte[]{42});
+        assertThat(media.publishedPhoto(photo.id(),slug)).containsExactly(42);
+        login(owner);
+        assertThatThrownBy(()->media.list(target)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(buyer);
         var publicReviews = new PublicReviews(db);
         assertThat(publicReviews.list(slug,0).toString()).contains("Excellent","count=1").doesNotContain(id.toString(),"full_name");
         assertThat(reviews.status(id)).containsEntry("received",true).containsEntry("performed",true);
@@ -2064,6 +2078,8 @@ class OperationsTest {
         db.update("update visit_reviews set published=now()-interval '48 hours' where id=?",first);
         assertThatThrownBy(()->reviews.edit(first,1,input)).isInstanceOf(ConflictException.class);
         reviews.delete(second,0);
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForObject("select count(*) from media_assets where actor=? and state='DELETING'",Integer.class,buyer)).isEqualTo(3);
         assertThat(publicReviews.list(slug,0).toString()).contains("count=0").doesNotContain("Excellent");
         assertThat(db.queryForObject("select rating is null and body is null from visit_reviews where id=?",Boolean.class,second)).isTrue();
         assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ConflictException.class);

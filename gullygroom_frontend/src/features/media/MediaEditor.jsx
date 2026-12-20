@@ -17,7 +17,7 @@ function Preview({ file, alt }) {
   );
 }
 function Existing({ item, title }) {
-  const privatePhoto = item.kind === "AVATAR";
+  const privatePhoto = item.kind === "AVATAR" || item.kind === "REVIEW";
   const query = useQuery({
     queryKey: ["private-avatar", item.id],
     enabled: privatePhoto,
@@ -30,7 +30,7 @@ function Existing({ item, title }) {
     return query.data ? (
       <Preview file={query.data} alt={title} />
     ) : (
-      <p>{query.isError ? "Avatar unavailable" : "Loading avatar…"}</p>
+      <p>{query.isError ? "Photo unavailable" : "Loading photo…"}</p>
     );
   return (
     <OptimizedImage
@@ -54,7 +54,7 @@ export function MediaPanel({ label, children }) {
     </details>
   );
 }
-export default function MediaEditor({ title, kind, target, shop }) {
+export default function MediaEditor({ title, kind, target, shop, readOnly = false }) {
   const client = useQueryClient();
   const params = { kind, target, ...(shop ? { shop } : {}) };
   const key = "/media?" + new URLSearchParams(params);
@@ -72,7 +72,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
   const controller = useRef(null);
   const input = useRef();
   const data = query.data;
-  const many = kind === "GALLERY" || kind === "PORTFOLIO";
+  const many = kind === "GALLERY" || kind === "PORTFOLIO" || kind === "REVIEW";
   useEffect(() => () => controller.current?.abort(), []);
   if (query.isPending) return <p role="status">Loading {title}…</p>;
   if (query.isError)
@@ -84,7 +84,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
         </button>
       </p>
     );
-  if (!data?.enabled)
+  if (!data?.enabled && !(kind === "REVIEW" && data?.items?.length))
     return (
       <p className="text-sm">
         {title} · Photo uploads unavailable. Uploads are disabled. Your other settings are
@@ -92,6 +92,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
       </p>
     );
   const items = data.items;
+  const writable = !readOnly && data.enabled;
   async function select(files) {
     setError("");
     try {
@@ -124,7 +125,9 @@ export default function MediaEditor({ title, kind, target, shop }) {
       controller.current = null;
       setProgress(null);
       await Promise.all(
-        ["media", "public-media", "shops"].map((k) => client.invalidateQueries({ queryKey: [k] })),
+        ["media", "public-media", "shops", "public-reviews"].map((k) =>
+          client.invalidateQueries({ queryKey: [k] }),
+        ),
       );
     }
   }
@@ -154,14 +157,18 @@ export default function MediaEditor({ title, kind, target, shop }) {
     <section aria-label={title} className="my-4 space-y-3 rounded-2xl border bg-card p-4 min-w-0">
       <h3 className="font-semibold">{title}</h3>
       <p className="text-sm">
-        {kind === "AVATAR" ? "Visible only to you." : "Shown publicly when the salon is published."}{" "}
+        {kind === "AVATAR"
+          ? "Visible only to you."
+          : kind === "REVIEW"
+            ? "Visible with your published review."
+            : "Shown publicly when the salon is published."}{" "}
         JPEG, PNG or WebP · up to {(data.maxBytes / 1048576).toFixed(1)} MiB, {data.maxEdge}px per
         side, {data.maxPixels / 1000000} MP.
       </p>
       <fieldset disabled={progress !== null} className="min-w-0 space-y-3">
         {items.map((item, i) => (
           <div key={item.id} className="flex flex-wrap items-center gap-2">
-            {many && (
+            {many && writable && (
               <button
                 type="button"
                 onClick={() => {
@@ -174,7 +181,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
               </button>
             )}
             <Existing item={item} title={title + " " + (i + 1)} />
-            {many && (
+            {many && writable && (
               <>
                 <button
                   type="button"
@@ -220,32 +227,34 @@ export default function MediaEditor({ title, kind, target, shop }) {
             </button>
           </p>
         )}
-        <div
-          className="rounded-xl border-2 border-dashed p-3 text-center"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (!controller.current) select([...e.dataTransfer.files]);
-          }}
-        >
-          <input
-            hidden
-            ref={input}
-            type="file"
-            aria-label={title + " files"}
-            multiple={many && !replacement}
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => {
-              select([...e.target.files]);
-              e.target.value = "";
+        {writable && (
+          <div
+            className="rounded-xl border-2 border-dashed p-3 text-center"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (!controller.current) select([...e.dataTransfer.files]);
             }}
-          />
-          <Button type="button" variant="outline" onClick={() => input.current.click()}>
-            {!many && items.length ? "Replace photo" : "Choose photos"}
-          </Button>
-          <p className="text-sm">Drop photos here or use your camera or gallery.</p>
-        </div>
-        {!!queue.length && (
+          >
+            <input
+              hidden
+              ref={input}
+              type="file"
+              aria-label={title + " files"}
+              multiple={many && !replacement}
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                select([...e.target.files]);
+                e.target.value = "";
+              }}
+            />
+            <Button type="button" variant="outline" onClick={() => input.current.click()}>
+              {!many && items.length ? "Replace photo" : "Choose photos"}
+            </Button>
+            <p className="text-sm">Drop photos here or use your camera or gallery.</p>
+          </div>
+        )}
+        {writable && !!queue.length && (
           <>
             <div className="flex gap-2 flex-wrap">
               {queue.map(({ file }, i) => (
