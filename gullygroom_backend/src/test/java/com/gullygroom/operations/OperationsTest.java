@@ -90,6 +90,15 @@ class OperationsTest {
 
     @BeforeEach
     void setup() {
+        createSalonFixture();
+        when(mail.send(any())).thenAnswer(call -> {
+            String text = call.<EmailMessage>getArgument(0).textBody();
+            code = text.substring(text.lastIndexOf(' ') + 1);
+            return new DeliveryResult(true, "test", "test");
+        });
+    }
+
+    private void createSalonFixture() {
         slug = UUID.randomUUID().toString();
         owner = user(slug + "@example.org", "OWNER");
         address = slug + "-team@example.org";
@@ -102,11 +111,6 @@ class OperationsTest {
             slug
         );
         staff = (Long) team.save(shop, null, profile()).get("id");
-        when(mail.send(any())).thenAnswer(call -> {
-            String text = call.<EmailMessage>getArgument(0).textBody();
-            code = text.substring(text.lastIndexOf(' ') + 1);
-            return new DeliveryResult(true, "test", "test");
-        });
     }
 
     @Test
@@ -1027,7 +1031,7 @@ class OperationsTest {
         visits.hold(unrelated);
 
         // Set up a new salon using the existing independent fixture, then reserve its slot.
-        setup();
+        createSalonFixture();
         prepare();
         long previous = user(slug + "-previous@example.invalid", "CUSTOMER");
         login(previous);

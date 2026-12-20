@@ -25,6 +25,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
         headers,
       });
       const body = await res.text();
+      if (Array.isArray(expected) && expected.includes(res.status())) return res.status();
       if (expected ? res.status() !== expected : !res.ok())
         throw Error(
           method +
@@ -256,7 +257,18 @@ module.exports = async function onboarding(browser, origin, checkout) {
   const outsider = await account("another");
   await outsider("/visits/readiness/" + id + "/details", "GET", undefined, 403);
   await outsider(link(second.id), "PUT", { version: 0, active: false }, 403);
+  // Use synthetic bytes and mocked storage. The real decoder admits at most one at a time.
+  const grants = await Promise.all([1, 2].map(() => owner("/media", "POST", {
+    kind: "GALLERY", shop: id, target: id, bytes: fixture.buffer.length, format: "png",
+  })));
+  const uploads = grants.map((grant) =>
+    owner("/media/" + grant.id + "/finish", "POST", fixture.buffer, [200, 503]));
+  const slotStart = Date.now();
   const available = await slots();
+  const elapsed = Date.now() - slotStart;
+  const statuses = await Promise.all(uploads);
+  assert.ok(statuses.includes(200));
+  console.log("Concurrent photo finishes", statuses, "slot search ms", elapsed);
   const [quote] = available;
   assert.ok(quote);
   assert.equal(quote.pick.start, date + "T03:30:00Z");
