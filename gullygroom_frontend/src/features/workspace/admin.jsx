@@ -719,7 +719,9 @@ export function Admin({ view, shopId: propShopId }) {
               </>
             )
           )}
-          {tab === "Reviews" && !hasCapability("reviews") ? (
+          {tab === "Reviews" && dataMode === "http" ? (
+            <ReviewList />
+          ) : tab === "Reviews" && !hasCapability("reviews") ? (
             <p className="notice-box">
               Review moderation is not available from the current backend API.
             </p>

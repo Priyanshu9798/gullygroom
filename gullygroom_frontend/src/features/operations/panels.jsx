@@ -1,3 +1,4 @@
+import Reputation from "@/Reputation";
 import { Sessions } from "../workspace/AccessControls";
 import Holidays from "./Holidays";
 import { useState } from "react";
@@ -462,6 +463,7 @@ export function MyTeam({ view = "dashboard", barber = false }) {
             return (
               <>
                 <h2>{person.shop_name}</h2>
+                <Reputation />
                 <MediaPanel label="Manage barber photos">
                   <MediaEditor
                     key={"profile" + person.id}

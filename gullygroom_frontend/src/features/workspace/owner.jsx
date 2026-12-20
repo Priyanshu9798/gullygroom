@@ -1,3 +1,4 @@
+import Reputation from "@/Reputation";
 import { ReviewList } from "@/ReviewDiscussion";
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
@@ -796,7 +797,11 @@ export function Owner({ view, staffId: propStaffId }) {
           />
         )}
         {shops.map((item) => (
-          <Checklist key={item.id} shop={item} />
+          <div key={item.id}>
+            <Checklist shop={item} />
+            <Reputation shop={item} />
+            <Link to="/owner/reviews">Respond to salon reviews</Link>
+          </div>
         ))}
         {shops.map((shop) => (
           <MediaPanel label={"Manage photos · " + shop.name} key={"media" + shop.id}>

@@ -2013,6 +2013,7 @@ class OperationsTest {
     }
 
     @Autowired com.gullygroom.shop.ShopPublicService directoryService;
+    @Autowired Reputation reputation;
     @Autowired ReviewService reviews;
     @Autowired ReviewDiscussion discussion;
     @Autowired Retention retention;
@@ -2086,7 +2087,14 @@ class OperationsTest {
         var message=new ReviewDiscussion.Message("Thanks",0);
         assertThatThrownBy(()->discussion.reply(second,message)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         login(owner);
+        assertThat(reputation.report(shop,7,null,null).toString()).contains("awaiting=1","retention=[]","votes=1").doesNotContain("recipient");
+        assertThatThrownBy(()->reputation.report(shop,7,LocalDate.now().minusDays(365),LocalDate.now())).isInstanceOf(BusinessRuleException.class);
+        login(customer);
+        assertThat(reputation.report(null,90,null,null).toString()).contains("votes=1","Excellent").doesNotContain("retention");
+        assertThatThrownBy(()->reputation.report(shop,30,null,null)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(owner);
         discussion.reply(second,message);
+        assertThat(discussion.owner(shop,0).toString()).contains("Thanks");
         discussion.report(second,ReviewDiscussion.Reason.SPAM);
         assertThatThrownBy(()->discussion.report(second,ReviewDiscussion.Reason.SPAM)).isInstanceOf(ConflictException.class);
         assertThatThrownBy(()->discussion.queue(0)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
