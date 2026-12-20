@@ -21,7 +21,7 @@ import {
   Heart,
 } from "lucide-react";
 import { useStore } from "@/lib/api/hooks";
-import { useFavorites } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
 import { currentUser } from "@/mocks/engine";
 import { Empty } from "@/components/shared/ui";
 

@@ -38,7 +38,8 @@ import {
   weekday,
   availability,
 } from "@/mocks/engine";
-import { useFavorites, useLiveNow } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
+import { useLiveNow } from "@/lib/utils";
 import {
   money,
   brand,
@@ -1123,6 +1124,13 @@ export function ShopDetail({ id: propId }) {
           </div>
           <div>
             <h1>{shop.name}</h1>
+            <button
+              className="p-3 underline"
+              aria-pressed={isFavorite(shop.slug || id)}
+              onClick={() => toggleFavorite(shop.slug || id)}
+            >
+              {isFavorite(shop.slug || id) ? "Remove saved salon" : "Save salon"}
+            </button>
             <a href="#service-menu" className="inline-block py-3 font-bold underline">
               Choose services
             </a>

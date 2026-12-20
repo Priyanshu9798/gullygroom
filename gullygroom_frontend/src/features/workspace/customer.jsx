@@ -1,3 +1,4 @@
+import { SavedList } from "@/SavedList";
 import { Sessions } from "./AccessControls";
 // The customer's area: quick re-book, appointments, saved favorites, profile, notifications and support.
 
@@ -21,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Empty, StatusBadge, Confirm, Photo } from "@/components/shared/ui";
 import { ShopCard } from "@/features/public/catalog";
 import { useStore, useCommand } from "@/lib/api/hooks";
-import { useFavorites, useLiveNow } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
+import { useLiveNow } from "@/lib/utils";
 import {
   currentUser,
   terminal,
@@ -630,13 +632,7 @@ export function Account({ view }) {
             <h1>{titles[view]}</h1>
           </div>
         </div>
-        <p className="notice-box">
-          Favorites are stored in this browser only. The backend does not provide a synchronized
-          favorites list yet; use the Saved salons filter while exploring.
-        </p>
-        <Button asChild>
-          <Link to="/shops?saved=true">View saved salons</Link>
-        </Button>
+        <SavedList />
       </Workspace>
     );
   }

@@ -2073,4 +2073,35 @@ class OperationsTest {
         assertThatThrownBy(()->ReviewService.Content.parse(mapper.valueToTree(Map.of("rating",1,"text",symbol.repeat(501)))))
             .isInstanceOf(BusinessRuleException.class);
     }
+
+    @Autowired Favourites favourites;
+
+    @Test
+    void favouritesAreScopedAndRemovableWhenClosed() throws Exception {
+        prepare();
+        assertThatThrownBy(()->favourites.save(slug,null)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        long buyer=user(slug+"saved@example.invalid","CUSTOMER");
+        login(buyer);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            Callable<Object> save=()->{login(buyer); return favourites.save(slug,null);};
+            for(var result:pool.invokeAll(List.of(save,save))) result.get(10,TimeUnit.SECONDS);
+        } finally { pool.shutdownNow(); }
+        favourites.save(slug,staff);
+        favourites.save(slug,staff);
+        assertThat(db.queryForObject("select count(*) from customer_favourites where customer=?",Integer.class,buyer)).isEqualTo(2);
+        assertThat(favourites.page(0).toString()).contains("available=true");
+        login(user(slug+"different@example.invalid","CUSTOMER"));
+        favourites.remove(slug,null);
+        assertThat(favourites.page(0).toString()).contains("rows=[]");
+        login(buyer);
+        db.update("update shop_staff set bookable=false where id=?",staff);
+        assertThat(favourites.page(0).toString()).contains("available=false","available=true");
+        db.update("update shops set status='SUSPENDED' where id=?",shop);
+        assertThat(favourites.page(0).toString()).doesNotContain("available=true");
+        favourites.remove(slug,staff);
+        favourites.remove(slug,staff);
+        favourites.remove(slug,null);
+        assertThat(favourites.page(0).toString()).contains("rows=[]");
+    }
 }

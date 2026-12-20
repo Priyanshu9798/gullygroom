@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Modal, Confirm } from "./ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import { refreshHttpWorkspace } from "@/lib/api/client";
-import { useFavorites } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
 import { currentUser } from "@/mocks/engine";
 import { brand, dataMode } from "@/config/brand";
 import { roleHome } from "@/features/auth/destinations";

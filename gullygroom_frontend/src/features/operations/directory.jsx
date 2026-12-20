@@ -1,3 +1,4 @@
+import { useFavorites } from "@/lib/favourites";
 import { useState } from "react";
 import OptimizedImage from "@/features/media/OptimizedImage";
 import { Link } from "react-router-dom";
@@ -29,6 +30,7 @@ function Gallery({ items, label }) {
   );
 }
 export function Directory({ slug, media = [] }) {
+  const { account, isFavorite, toggleFavorite } = useFavorites();
   const photo = (kind, target) =>
     media.find((m) => m.kind === kind && m.target === target)?.sources;
   const root = "/shops/" + encodeURIComponent(slug);
@@ -107,6 +109,15 @@ export function Directory({ slug, media = [] }) {
                     />
                   )}
                   <strong>{p.display_name}</strong>
+                  {account && (
+                    <button
+                      className="p-3 underline"
+                      aria-pressed={isFavorite(slug, p.id)}
+                      onClick={() => toggleFavorite(slug, p.id)}
+                    >
+                      {isFavorite(slug, p.id) ? "Remove saved barber" : "Save barber"}
+                    </button>
+                  )}
                   <Gallery
                     label={p.display_name + " portfolio"}
                     items={media.filter((m) => m.kind === "PORTFOLIO" && m.target === p.id)}
