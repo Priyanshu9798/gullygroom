@@ -830,6 +830,15 @@ async function dispatchHttpCommand(command) {
         throw new DomainError("VALIDATION_ERROR", "Set at least one open day.");
       const isNew = !shop.numericId;
       let shopId = shop.numericId;
+      if (!isNew && command.persistPolicy && shop.policy) {
+        const { legacy: _legacy, ...rules } = shop.policy;
+        await request(`/owner/shops/${shopId}/policies`, {
+          method: "PUT",
+          body: JSON.stringify(rules),
+        });
+        await refreshHttpWorkspace();
+        return { shopId, created: false };
+      }
       if (isNew) {
         await ensureCsrf();
         command.onCreateStarted?.();
@@ -888,12 +897,6 @@ async function dispatchHttpCommand(command) {
         await request(`/owner/shops/${shopId}/business-hours`, {
           method: "PUT",
           body: JSON.stringify(businessHours),
-        });
-      }
-      if (command.persistPolicy && shop.policy) {
-        await request(`/owner/shops/${shopId}/policies`, {
-          method: "PUT",
-          body: JSON.stringify(shop.policy),
         });
       }
       if (command.submit) {

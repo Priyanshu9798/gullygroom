@@ -72,6 +72,7 @@ function VisitScreen({ book, owner, staff }) {
   const { shopId, bookingId } = useParams();
   const go = useNavigate();
   const queries = useQueryClient();
+  const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
   const [day, setDay] = useState("");
   const [status, setStatus] = useState("");
@@ -111,7 +112,11 @@ function VisitScreen({ book, owner, staff }) {
         owner +
         "&staff=" +
         staff +
-        (bookingId ? "&visit=" + encodeURIComponent(bookingId) : "");
+        (bookingId
+          ? "&visit=" + encodeURIComponent(bookingId)
+          : page || query || status || day
+            ? "&" + new URLSearchParams({ page, search: query, status, day })
+            : "");
     async function load() {
       try {
         const result = await request(url, { cache: "no-store", signal: controller.signal });
@@ -145,7 +150,7 @@ function VisitScreen({ book, owner, staff }) {
       controller.abort();
       window.removeEventListener("appointments-changed", changed);
     };
-  }, [book, shopId, bookingId, owner, staff, revision]);
+  }, [book, shopId, bookingId, owner, staff, revision, page, query, status, day]);
 
   async function run(fn) {
     if (busy) return;
@@ -170,21 +175,7 @@ function VisitScreen({ book, owner, staff }) {
   const groupQuote = preview?.key === groupKey ? preview : null;
   const dateKey = (value) =>
     new Date(value).toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
-  const rows = data?.rows?.filter(
-    (v) =>
-      (!bookingId || v.id === bookingId) &&
-      (!day || dateKey(v.starts) === day) &&
-      (!status ||
-        (status === "Past"
-          ? Date.parse(v.finishes) < now
-          : status === "Upcoming"
-            ? Date.parse(v.finishes) >= now
-            : v.state === status)) &&
-      [v.id, v.guest, v.salon, v.barber, v.treatment, "chair " + v.seat]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
+  const rows = data?.rows;
   const offers = book && Array.isArray(data) ? data : [];
   const services = [...new Map(offers.map((x) => [x.service, x])).values()];
   const selected = choice ?? (wanted || services[0]?.service);
@@ -279,6 +270,17 @@ function VisitScreen({ book, owner, staff }) {
       )}
       {!data && !error && <p>Loading…</p>}
       {book && <Link to="/account/bookings">My appointments →</Link>}
+      {book &&
+        data &&
+        (missing.length ? (
+          <p>
+            {missing.includes("Salon temporarily unavailable.")
+              ? "Online booking unavailable for this salon"
+              : "Salon not ready for online booking"}
+          </p>
+        ) : (
+          option && <p>{option.instant ? "Automatic approval" : "Manual approval by salon"}</p>
+        ))}
       {book && data && missing.length > 0 && (
         <div role="status" className={card}>
           {missing.map((x) => (
@@ -464,7 +466,8 @@ function VisitScreen({ book, owner, staff }) {
                     </button>
                   </div>
                 ))}
-                {guests.length < 5 && (
+                {option?.groups_enabled === false && <p>Group bookings disabled by salon.</p>}
+                {option?.groups_enabled !== false && guests.length < 5 && (
                   <button
                     onClick={() =>
                       setGuests([...guests, { name: "", services: review.pick.services }])
@@ -561,33 +564,7 @@ function VisitScreen({ book, owner, staff }) {
           <section className={card} key={s.id}>
             <strong>{s.name}</strong>
             <Readiness shop={s.id} />
-            <details>
-              <summary>Booking rules</summary>
-              <form
-                className="grid"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const values = Object.fromEntries(
-                    [...new FormData(e.currentTarget)].map(([k, v]) => [k, Number(v)]),
-                  );
-                  run(() => post("/rules/" + s.id, values));
-                }}
-              >
-                {Object.entries({
-                  step: "slot_minutes",
-                  notice: "notice_minutes",
-                  days: "advance_days",
-                  grace: "grace_minutes",
-                }).map(([name, k]) => (
-                  <label key={k}>
-                    {k.replaceAll("_", " ")}{" "}
-                    <input required name={name} type="number" defaultValue={s[k]} />
-                  </label>
-                ))}
-                <small>Slot minutes 5, 10, 15, 20, 30 or 60. Grace 10–15 minutes.</small>
-                <button disabled={busy}>Save rules</button>
-              </form>
-            </details>
+            <BookingRules shop={s.id} refresh={() => reload((n) => n + 1)} />
             <details>
               <summary>Reception access</summary>
               <p>Allow selected staff to register walk-ins for this salon.</p>
@@ -626,24 +603,48 @@ function VisitScreen({ book, owner, staff }) {
             </label>
           </section>
         ))}
-      {!book && (
+      {!book && !bookingId && (
         <section className={card}>
+          <button disabled={!page} onClick={() => setPage(page - 1)}>
+            Previous page
+          </button>{" "}
+          Page {page + 1}{" "}
+          <button disabled={!data?.hasMore} onClick={() => setPage(page + 1)}>
+            Next page
+          </button>
           <input
+            maxLength={150}
             placeholder="Search service, chair, barber or reference"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setQuery(e.target.value);
+            }}
           />
           <input
             aria-label="Calendar date"
             type="date"
             value={day}
-            onChange={(e) => setDay(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setDay(e.target.value);
+            }}
           />
-          <button onClick={() => setDay(dateKey(now))}>Today</button>
+          <button
+            onClick={() => {
+              setPage(0);
+              setDay(dateKey(now));
+            }}
+          >
+            Today
+          </button>
           <select
             aria-label="Filter appointments"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(e) => {
+              setPage(0);
+              setStatus(e.target.value);
+            }}
           >
             <option value="">All appointments</option>
             {[
@@ -675,7 +676,7 @@ function VisitScreen({ book, owner, staff }) {
           );
           const pending = ["PAY", "REQUESTED"].includes(v.state);
           const expired = pending && Date.parse(v.deadline) <= now;
-          const future = Date.parse(v.starts) > Date.now();
+          const future = Date.parse(v.starts) > now;
           return (
             <article key={v.id} className={card}>
               <strong>
@@ -708,7 +709,9 @@ function VisitScreen({ book, owner, staff }) {
               {v.paid && (
                 <p>
                   ₹{v.token / 100} test payment captured{" "}
-                  {["EXPIRED", "CANCELLED"].includes(v.state) && "· Refund review required"}
+                  {!v.refund &&
+                    (expired || ["EXPIRED", "CANCELLED"].includes(v.state)) &&
+                    "· Refund review required"}
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
@@ -735,6 +738,7 @@ function VisitScreen({ book, owner, staff }) {
                 {!staff &&
                   !v.group_id &&
                   future &&
+                  !expired &&
                   (pending || v.state === "CONFIRMED") &&
                   action("cancel", "Cancel", () => {
                     if (
@@ -744,9 +748,18 @@ function VisitScreen({ book, owner, staff }) {
                     )
                       return post("/" + v.id + (owner ? "/stop" : "/cancel"));
                   })}
-                {(owner || staff) && v.state === "CONFIRMED" && action("checkin", "Check in")}
-                {owner && v.state === "CONFIRMED" && !future && action("noshow", "No show")}
-                {(owner || staff) && v.state === "CHECKED_IN" && action("start", "Start service")}
+                {(owner || staff) &&
+                  v.state === "CONFIRMED" &&
+                  now >= Date.parse(v.starts) - 1800000 &&
+                  action("checkin", "Check in")}
+                {owner &&
+                  v.state === "CONFIRMED" &&
+                  now >= Date.parse(v.starts) + 60000 * v.grace_minutes &&
+                  action("noshow", "No show")}
+                {(owner || staff) &&
+                  v.state === "CHECKED_IN" &&
+                  !future &&
+                  action("start", "Start service")}
                 {(owner || staff) &&
                   v.state === "IN_PROGRESS" &&
                   action("finish", "Complete service")}
@@ -762,11 +775,13 @@ function VisitScreen({ book, owner, staff }) {
                 {!owner && !staff && (
                   <Link to={"/booking/" + v.slug + "/services"}>Book again</Link>
                 )}
-                {v.refund && <p>Refund · {v.refund}</p>}
+                {v.refund && <p>Refund · {v.refund.replaceAll("_", " ")}</p>}
                 {!staff &&
                   !v.group_id &&
                   future &&
                   !v.grouped &&
+                  v.source === "ONLINE" &&
+                  !expired &&
                   ["REQUESTED", "CONFIRMED"].includes(v.state) && (
                     <>
                       <button className={button} disabled={busy} onClick={() => setMove(v.id)}>
@@ -828,5 +843,99 @@ function VisitScreen({ book, owner, staff }) {
           );
         })}
     </main>
+  );
+}
+
+function BookingRules({ shop, refresh }) {
+  const path = "/owner/shops/" + shop + "/policies";
+  const [policy, set] = useState(null);
+  const [message, notify] = useState("");
+  const [busy, wait] = useState(false);
+  async function load(body) {
+    wait(true);
+    notify("");
+    try {
+      const result = await request(
+        path,
+        body ? { method: "PUT", body: JSON.stringify(body) } : { cache: "no-store" },
+      );
+      set(result);
+      if (body) {
+        notify("Booking rules saved.");
+        refresh();
+      }
+    } catch (e) {
+      notify(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <details
+      onToggle={(e) => {
+        if (e.currentTarget.open && !policy) load();
+      }}
+    >
+      <summary>Booking rules</summary>
+      <p role="status">{busy ? "Loading rules…" : message}</p>
+      {message && (
+        <button disabled={busy} onClick={() => load()}>
+          Reload rules
+        </button>
+      )}
+      {policy && (
+        <form
+          className="grid"
+          key={policy.revision}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            const values = Object.fromEntries([...form].map(([k, v]) => [k, Number(v)]));
+            load({
+              ...policy,
+              ...values,
+              walkInsAccepted: form.has("walkInsAccepted"),
+              groupBookingAccepted: form.has("groupBookingAccepted"),
+              reconcile: true,
+            });
+          }}
+        >
+          {policy.legacy && <p>{policy.legacy}</p>}
+          <p>
+            Effective rules below. Online token and salon balance are required. Cancellation is free
+            before start. Cleanup uses the larger of the salon minimum and total service buffers.
+          </p>
+          {Object.entries({
+            slotMinutes: "Slot minutes (5,10,15,20,30,60)",
+            minAdvanceMinutes: "Minimum notice (minutes)",
+            maxAdvanceDays: "Booking window (days)",
+            lateGraceMinutes: "Grace (10–15 minutes)",
+            cleanupBufferMinutes: "Minimum cleanup minutes",
+          }).map(([key, label]) => (
+            <label key={key}>
+              {label} <input required name={key} type="number" defaultValue={policy[key]} />
+            </label>
+          ))}
+          <label>
+            <input type="checkbox" name="walkInsAccepted" defaultChecked={policy.walkInsAccepted} />{" "}
+            Allow walk-ins
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              name="groupBookingAccepted"
+              defaultChecked={policy.groupBookingAccepted}
+            />{" "}
+            Allow groups
+          </label>
+          {policy.revision === 0 && (
+            <label>
+              <input type="checkbox" required /> I reviewed and adopt these effective rules.
+            </label>
+          )}
+          <button disabled={busy}>Save rules</button>
+        </form>
+      )}
+    </details>
   );
 }

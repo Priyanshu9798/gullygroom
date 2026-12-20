@@ -41,9 +41,9 @@ class BookingReadiness {
         var scheduled = new HashSet<Long>();
         var offers = access.db.queryForList(
             """
-            select s.id shop,s.name salon,s.instant_booking instant,t.id staff,t.display_name barber,
+            select s.id shop,s.name salon,s.instant_booking instant,s.allow_group groups_enabled,t.id staff,t.display_name barber,
             x.id service,x.name treatment,coalesce(f.custom_price,x.price) price,
-            coalesce(f.custom_duration,x.duration) duration,x.buffer,
+            coalesce(f.custom_duration,x.duration) duration,greatest(x.buffer,s.cleanup_floor) buffer,
             exists(select from staff_windows w
               left join shop_holidays d on d.shop_id=w.shop_id and w.work_date between d.start_date and d.end_date
               left join shop_business_hours h on h.shop_id=w.shop_id and h.day_of_week=w.weekday and not h.closed
@@ -53,7 +53,7 @@ class BookingReadiness {
               and (case when d.shop_id is not null then not d.closed else i.start_time is not null end)
               and least(w.ends,coalesce(d.special_close_time,i.end_time))
                   - greatest(w.starts,coalesce(d.special_open_time,i.start_time))
-                  >= make_interval(mins => coalesce(f.custom_duration,x.duration)+x.buffer)) scheduled
+                  >= make_interval(mins => coalesce(f.custom_duration,x.duration)+greatest(x.buffer,s.cleanup_floor))) scheduled
             from shops s join staff_services f on f.shop_id=s.id and f.active
             left join shop_addresses a on a.shop_id=s.id
             join shop_staff t on t.shop_id=s.id and t.id=f.staff_id and t.status='ACTIVE' and t.bookable

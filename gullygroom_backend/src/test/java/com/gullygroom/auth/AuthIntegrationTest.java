@@ -61,7 +61,26 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "app.rate-limit.rules.email-otp-send.max-requests=50",
         "app.auth.otp.resend-cooldown-seconds=1"
 })
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class AuthIntegrationTest {
+    @org.junit.jupiter.api.Test
+    void secretCanary(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+        String secret = "canary-" + java.util.UUID.randomUUID();
+        mockMvc.perform(post("/api/v1/auth/login").with(csrf())
+                .contentType("application/json")
+                .content("{\"identifier\":\"none@example.org\",\"password\":\"" + secret + "\"}"))
+                .andExpect(status().isUnauthorized());
+        for (Object dto : java.util.List.of(
+                new AuthDtos.TokenResponse(secret, "Bearer", 10),
+                new AuthDtos.ResetPasswordRequest(secret, secret),
+                new AuthDtos.AcceptStaffInvitationRequest(secret, secret, secret),
+                new AuthDtos.VerifyEmailRequest(secret, secret),
+                new RefreshSessionService.IssuedTokens(secret, 10, secret, null))) {
+            org.junit.jupiter.api.Assertions.assertFalse(dto.toString().contains(secret));
+        }
+        org.junit.jupiter.api.Assertions.assertFalse(output.getAll().contains(secret));
+    }
+
 
     // Stop the client before Testcontainers removes Redis and triggers reconnects.
     @org.junit.jupiter.api.AfterAll
@@ -218,6 +237,13 @@ class AuthIntegrationTest {
         Cookie refreshCookie1 = loginResult.getResponse().getCookie("gg_refresh_token");
         assertThat(refreshCookie1).isNotNull();
 
+        mockMvc.perform(get("/api/v1/users/me/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].current").value(true));
+        mockMvc.perform(get("/api/v1/users/lookup?prefix=example")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isForbidden());
         // 5. Authenticated /users/me succeeds
         mockMvc.perform(get("/api/v1/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))

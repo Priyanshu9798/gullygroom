@@ -1,3 +1,4 @@
+import { Sessions } from "./AccessControls";
 // The customer's area: quick re-book, appointments, saved favorites, profile, notifications and support.
 
 import { useState } from "react";
@@ -931,6 +932,7 @@ export function Account({ view }) {
       {/* ===== Screen: Profile ===== */}
       {view === "profile" && (
         <>
+          {dataMode === "http" && <Sessions />}
           {dataMode === "http" && u.role === "CUSTOMER" && (
             <MediaEditor key={u.id} title="Profile photo" kind="AVATAR" target={u.id} />
           )}

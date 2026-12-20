@@ -29,6 +29,7 @@ public class RefreshSessionService {
             String rawRefreshToken,
             RefreshSession session
     ) {
+        @Override public String toString() { return "IssuedTokens[redacted]"; }
     }
 
     private final RefreshSessionRepository sessionRepository;
@@ -79,7 +80,7 @@ public class RefreshSessionService {
                 now);
         sessionRepository.save(session);
 
-        String accessToken = jwtTokenService.issueAccessToken(user);
+        String accessToken = jwtTokenService.issueAccessToken(user, session.getId());
         return new IssuedTokens(accessToken, jwtTokenService.accessTokenTtlSeconds(), rawRefresh, session);
     }
 
@@ -144,7 +145,7 @@ public class RefreshSessionService {
         sessionRepository.save(existing);
         sessionRepository.save(replacement);
 
-        String accessToken = jwtTokenService.issueAccessToken(user);
+        String accessToken = jwtTokenService.issueAccessToken(user, replacement.getId());
         return new IssuedTokens(
                 accessToken, jwtTokenService.accessTokenTtlSeconds(), newRawRefresh, replacement);
     }

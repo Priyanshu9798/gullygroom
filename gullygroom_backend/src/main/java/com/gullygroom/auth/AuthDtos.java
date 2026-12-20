@@ -36,6 +36,7 @@ public final class AuthDtos {
 
             boolean termsAccepted
     ) {
+        @Override public String toString() { return "RegisterRequest[redacted]"; }
     }
 
     public record RegisterResponse(
@@ -46,6 +47,7 @@ public final class AuthDtos {
             boolean emailVerified,
             String message
     ) {
+        @Override public String toString() { return "RegisterResponse[redacted]"; }
     }
 
     public record VerifyEmailRequest(
@@ -57,6 +59,7 @@ public final class AuthDtos {
             @Pattern(regexp = "^\\d{6}$", message = "Verification code must be 6 digits")
             String otp
     ) {
+        @Override public String toString() { return "VerifyEmailRequest[redacted]"; }
     }
 
     public record ResendEmailOtpRequest(
@@ -64,6 +67,7 @@ public final class AuthDtos {
             @Email(message = "Enter a valid email address")
             String email
     ) {
+        @Override public String toString() { return "ResendEmailOtpRequest[redacted]"; }
     }
 
     public record LoginRequest(
@@ -73,6 +77,7 @@ public final class AuthDtos {
             @NotBlank(message = "Password is required")
             String password
     ) {
+        @Override public String toString() { return "LoginRequest[redacted]"; }
     }
 
     public record TokenResponse(
@@ -80,6 +85,7 @@ public final class AuthDtos {
             String tokenType,
             long expiresInSeconds
     ) {
+        @Override public String toString() { return "TokenResponse[redacted]"; }
     }
 
     public record ForgotPasswordRequest(
@@ -87,6 +93,7 @@ public final class AuthDtos {
             @Email(message = "Enter a valid email address")
             String email
     ) {
+        @Override public String toString() { return "ForgotPasswordRequest[redacted]"; }
     }
 
     public record ResetPasswordRequest(
@@ -97,6 +104,7 @@ public final class AuthDtos {
             @Size(min = 12, max = 72, message = "Password must be between 12 and 72 characters")
             String newPassword
     ) {
+        @Override public String toString() { return "ResetPasswordRequest[redacted]"; }
     }
 
     public record SendMobileOtpRequest(
@@ -105,6 +113,7 @@ public final class AuthDtos {
 
             String currentPassword
     ) {
+        @Override public String toString() { return "SendMobileOtpRequest[redacted]"; }
     }
 
     public record VerifyMobileOtpRequest(
@@ -115,6 +124,7 @@ public final class AuthDtos {
             @Pattern(regexp = "^\\d{6}$", message = "Verification code must be 6 digits")
             String otp
     ) {
+        @Override public String toString() { return "VerifyMobileOtpRequest[redacted]"; }
     }
 
     public record AcceptStaffInvitationRequest(
@@ -129,11 +139,14 @@ public final class AuthDtos {
             @Size(min = 12, max = 72, message = "Password must be between 12 and 72 characters")
             String password
     ) {
+        @Override public String toString() { return "AcceptStaffInvitationRequest[redacted]"; }
     }
 
     public record MessageResponse(String message) {
+        @Override public String toString() { return "MessageResponse[redacted]"; }
     }
 
     public record CsrfTokenResponse(String token, String headerName, String parameterName) {
+        @Override public String toString() { return "CsrfTokenResponse[redacted]"; }
     }
 }

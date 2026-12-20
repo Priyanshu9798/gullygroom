@@ -41,7 +41,7 @@ class OperationsTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.12-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(Boolean.getBoolean("rc.pg18") ? "postgres:18.7-alpine" : "postgres:17.12-alpine");
 
     @Autowired
     JdbcTemplate db;
@@ -870,6 +870,265 @@ class OperationsTest {
     }
 
     @Test
+    void groupAndWalkPoliciesBothEnabled() {
+        independentBookingPolicies(true, true);
+    }
+
+    @Test
+    void groupEnabledWhileWalkDisabled() {
+        independentBookingPolicies(false, true);
+    }
+
+    @Test
+    void walkEnabledWhileGroupDisabled() {
+        independentBookingPolicies(true, false);
+    }
+
+    @Test
+    void groupAndWalkPoliciesBothDisabled() {
+        independentBookingPolicies(false, false);
+    }
+
+    private void setBookingFlags(boolean walk, boolean group) {
+        var policy = policyService.getPolicy(owner, shop);
+        policyService.putPolicy(owner, shop, new com.gullygroom.shop.ShopDtos.PolicyRequest(
+            20, 14, 0, 0, 10, walk, true, true, group, policy.revision(), 15, true
+        ));
+    }
+
+    private void assertBookingRows(UUID id, int expected) {
+        assertThat(db.queryForObject(
+            "select count(*) from gg_visits where id=? or group_id=?", Integer.class, id, id
+        )).isEqualTo(expected);
+    }
+
+    private void independentBookingPolicies(boolean walkEnabled, boolean groupEnabled) {
+        prepare();
+        // Obtain a valid group quote first, also when the final policy will disable groups.
+        // A stale but otherwise valid signature must not bypass the current policy.
+        setBookingFlags(walkEnabled, true);
+        long buyer = user(slug + "policy-group@example.invalid", "CUSTOMER");
+        login(buyer);
+        var primary = request(false);
+        var guests = List.of(new Visits.Guest("Friend", List.of(sid)));
+        var previewRequest = new Visits.Group(primary, guests, false, null);
+        var preview = (Map<?, ?>) visits.group(previewRequest);
+        assertBookingRows(primary.id(), 0);
+        var guest = (Allocation.Quote) ((List<?>) preview.get("guests")).getFirst();
+        assertThat(guest.token()).isZero();
+        assertThat(primary.token()).isEqualTo(500);
+        assertThat((BigDecimal) preview.get("total"))
+            .isEqualByComparingTo(primary.price().add(guest.price()));
+        var finalRequest = new Visits.Group(primary, guests, false, (String) preview.get("signature"));
+
+        login(owner);
+        if (!groupEnabled) setBookingFlags(walkEnabled, false);
+        var walk = new Visits.Walk(UUID.randomUUID(), new Allocation.Pick(
+            shop, staff, cid, List.of(sid), Allocation.Mode.SPECIFIC, bookingTime().plusSeconds(5 * 3600)
+        ), "Walk-in guest", null, "CASH", false);
+
+        if (walkEnabled) {
+            assertThat((List<?>) visits.walkMenu(shop)).isNotEmpty();
+            visits.walk(walk);
+            assertThat(state(walk.id())).isEqualTo("CONFIRMED");
+            assertThat(visits.walk(walk)).isEqualTo(Map.of("id", walk.id()));
+        } else {
+            assertThat((List<?>) visits.walkMenu(shop)).isEmpty();
+            assertThatThrownBy(() -> visits.walk(walk)).isInstanceOf(ConflictException.class);
+            var offline = new Visits.Walk(UUID.randomUUID(), walk.pick(), walk.name(), null, "CASH", true);
+            assertThatThrownBy(() -> visits.walk(offline)).isInstanceOf(ConflictException.class);
+            assertBookingRows(walk.id(), 0);
+            assertBookingRows(offline.id(), 0);
+        }
+
+        login(buyer);
+        if (!groupEnabled) {
+            assertThatThrownBy(() -> visits.group(previewRequest)).isInstanceOf(ConflictException.class);
+            assertBookingRows(primary.id(), 0);
+            assertThatThrownBy(() -> visits.group(finalRequest)).isInstanceOf(ConflictException.class);
+            assertBookingRows(primary.id(), 0);
+            // Single-customer online bookings remain available when groups are disabled.
+            assertThat(visits.hold(primary)).isEqualTo(Map.of("id", primary.id()));
+            assertBookingRows(primary.id(), 1);
+            return;
+        }
+
+        // This fixture has one chair and one barber: a parallel guest cannot be allocated.
+        assertThatThrownBy(() -> visits.group(new Visits.Group(primary, guests, true, null)))
+            .isInstanceOf(ConflictException.class);
+        assertBookingRows(primary.id(), 0);
+        assertThat(visits.group(finalRequest)).isEqualTo(Map.of("id", primary.id()));
+        assertBookingRows(primary.id(), 2);
+        assertThat(visits.group(finalRequest)).isEqualTo(Map.of("id", primary.id()));
+        assertBookingRows(primary.id(), 2);
+        assertThat(db.queryForObject(
+            "select token from gg_visits where group_id=?", Integer.class, primary.id()
+        )).isZero();
+
+        // Existing successful, identical requests must still resolve after a policy change.
+        login(owner);
+        setBookingFlags(false, false);
+        if (walkEnabled) assertThat(visits.walk(walk)).isEqualTo(Map.of("id", walk.id()));
+        login(buyer);
+        assertThat(visits.group(finalRequest)).isEqualTo(Map.of("id", primary.id()));
+        assertBookingRows(primary.id(), 2);
+    }
+
+    @Test
+    void rcClockBoundaries() {
+        prepare();
+        var clockStart=bookingTime();
+        var tx=new TransactionTemplate(transactions);
+        var pick=new Allocation.Pick(shop,staff,cid,List.of(sid),Allocation.Mode.SPECIFIC,clockStart);
+        var id=UUID.randomUUID();
+        visits.walk(new Visits.Walk(id,pick,"Boundary",null,"CASH",false));
+        for(String action:List.of("checkin","stop","noshow")) {
+            long edge=switch(action){case "checkin" -> -1800; case "stop" -> 0; default -> 600;};
+            for(int delta:List.of(-1,0,1)) {
+                var server=Clock.fixed(clockStart.plusSeconds(edge).plusMillis(delta),ZoneOffset.UTC);
+                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments);
+                tx.executeWithoutResult(status->{
+                    status.setRollbackOnly();
+                    if(action.equals("stop") ? delta<0 : delta>=0) actions.apply(id,action,null,10);
+                    else assertThatThrownBy(()->actions.apply(id,action,null,10)).isInstanceOf(GullyGroomException.class);
+                });
+                assertThat(state(id)).isEqualTo("CONFIRMED");
+            }
+        }
+        var rules=policyService.getPolicy(owner,shop);
+        assertThatThrownBy(()->policyService.putPolicy(owner,shop,new com.gullygroom.shop.ShopDtos.PolicyRequest(
+                30,14,0,0,15,true,true,true,true,rules.revision(),15,true))).isInstanceOf(ConflictException.class);
+        assertThat(state(id)).isEqualTo("CONFIRMED");
+    }
+
+    @Autowired com.gullygroom.user.UserService users;
+    @Autowired com.gullygroom.user.UserAccountRepository accounts;
+
+    @Test
+    void rcAdministratorRace() throws Exception {
+        long a=user(slug+"a@example.invalid","ADMIN"), b=user(slug+"b@example.invalid","ADMIN");
+        long target=user(slug+"target@example.invalid","CUSTOMER");
+        var barrier=new CyclicBarrier(2);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            var calls=new ArrayList<Future<Boolean>>();
+            for(long actor:List.of(a,b)) calls.add(pool.submit(()->{
+                login(actor);
+                var jwt=(Jwt)SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+                SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,List.of(
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+                var req=new org.springframework.mock.web.MockHttpServletRequest();
+                var next=actor==a?com.gullygroom.user.AccountStatus.SUSPENDED:com.gullygroom.user.AccountStatus.BANNED;
+                try {
+                    for(long protectedId:List.of(a,b)) assertThatThrownBy(()->users.updateAccountStatus(actor,protectedId,next,"blocked",req))
+                        .isInstanceOf(BusinessRuleException.class);
+                    new TransactionTemplate(transactions).executeWithoutResult(status->{
+                        accounts.findById(target).orElseThrow();
+                        try {barrier.await(10,TimeUnit.SECONDS);} catch(Exception e){throw new IllegalStateException(e);}
+                        users.updateAccountStatus(actor,target,next,"race",req);
+                    });
+                    return true;
+                } catch(org.springframework.dao.OptimisticLockingFailureException stale){return false;}
+                finally{clear();}
+            }));
+            boolean first=calls.getFirst().get(20,TimeUnit.SECONDS);
+            assertThat(calls.getLast().get(20,TimeUnit.SECONDS)).isNotEqualTo(first);
+            String expected=first?"SUSPENDED":"BANNED";
+            assertThat(db.queryForObject("select account_status from users where id=?",String.class,target)).isEqualTo(expected);
+            assertThat(db.queryForList("select detail from auth_audit_events where event_type='ADMIN_STATUS_CHANGE' and outcome='SUCCESS' and user_id in (?,?,?)",String.class,target,a,b))
+                .containsExactly("By="+(first?a:b)+", Status="+expected+", Reason=race");
+        }
+    }
+
+    @Test
+    void reconcilesPolicyOnlyWithOwnerRevision() throws Exception {
+        prepare();
+        var initial = policyService.getPolicy(owner, shop);
+        assertThat(initial.minAdvanceMinutes()).isEqualTo(20);
+        assertThat(initial.maxAdvanceDays()).isEqualTo(14);
+        assertThat(initial.cleanupBufferMinutes()).isZero();
+        assertThat(initial.revision()).isZero();
+        db.update("insert into shop_policies(shop_id,min_advance_minutes) values(?,71)",shop);
+        assertThat(policyService.getPolicy(owner,shop).legacy()).contains("71 min");
+        assertThatThrownBy(()->policyService.putPolicy(owner,shop,new com.gullygroom.shop.ShopDtos.PolicyRequest(
+                30,14,0,0,10,true,true,true,true,0L,15,false))).isInstanceOf(ConflictException.class);
+        var change = new com.gullygroom.shop.ShopDtos.PolicyRequest(
+                45, 21, 0, 7, 10, false, true, true, false, initial.revision(), 15, true);
+        assertThatThrownBy(() -> policyService.putPolicy(customer, shop, change)).isInstanceOf(RuntimeException.class);
+        assertThat(race(owner, () -> policyService.putPolicy(owner, shop, change))).isOne();
+        assertThat(policyService.getPolicy(owner,shop).revision()).isEqualTo(1L);
+        assertThat(policyService.getPolicy(owner, shop).minAdvanceMinutes()).isEqualTo(45);
+        assertThatThrownBy(() -> policyService.putPolicy(owner, shop, change)).isInstanceOf(RuntimeException.class);
+        assertThat(visits.walkMenu(shop).toString()).isEqualTo("[]");
+        login(user(slug + "policybuyer@example.org", "CUSTOMER"));
+        var quote = visits.quote(new Allocation.Pick(shop,staff,cid,List.of(sid),
+                Allocation.Mode.SPECIFIC,bookingTime()));
+        assertThat(quote.release()).isEqualTo(quote.completion().plusSeconds(7*60));
+        assertThatThrownBy(() -> visits.quote(new Allocation.Pick(shop, staff, cid, List.of(sid),
+                Allocation.Mode.SPECIFIC, bookingTime().plusSeconds(28*86400L)))).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> visits.quote(new Allocation.Pick(shop, staff, cid, List.of(sid),
+                Allocation.Mode.SPECIFIC, Instant.now().plusSeconds(60)))).isInstanceOf(RuntimeException.class);
+    }
+
+    @Autowired
+    com.gullygroom.shop.ShopOwnerService policyService;
+
+    @Test
+    void historyBeyondThreeHundredIsScopedAndStable() {
+        prepare();
+        db.update("""
+            insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,source)
+            select gen_random_uuid(),?,?,?,?,now()-interval '3 hours',now()-interval '2 hours',
+                now()-interval '1 hour',100,0,'','CANCELLED',now(),'WALK_IN' from generate_series(1,301)
+            """,shop,staff,cid,sid);
+        var last = (Map<?, ?>) visits.list(true,false,null,6,"","CANCELLED",null);
+        var rows = (List<?>) last.get("rows");
+        assertThat(rows.size()).isOne();
+        String ref = ((Map<?, ?>) rows.getFirst()).get("id").toString();
+        assertThat(visits.list(true,false,null,6,"","CANCELLED",null).toString()).contains(ref);
+        assertThat(visits.list(true,false,null,0,ref,"CANCELLED",null).toString()).contains(ref);
+        login(user(slug+"other@example.org","OWNER"));
+        assertThat(visits.list(true,false,null,0,ref,"",null).toString()).doesNotContain(ref);
+    }
+
+    @Test
+    void holidayRevisionsAreScopedAndProtectReservations() {
+        prepare();
+        var date=bookingTime().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate();
+        var request=new com.gullygroom.shop.ShopDtos.HolidayRequest(date,date,true,null,null,"Closed",null);
+        var created=policyService.createHoliday(owner,shop,request);
+        var current=policyService.listHolidays(owner,shop).getFirst();
+        assertThatThrownBy(()->policyService.deleteHoliday(customer,shop,created.id(),current.revision())).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(()->policyService.updateHoliday(owner,shop,created.id(),request)).isInstanceOf(RuntimeException.class);
+        policyService.updateHoliday(owner,shop,created.id(),new com.gullygroom.shop.ShopDtos.HolidayRequest(
+                date,date,true,null,null,"Updated reason",current.revision()));
+        assertThatThrownBy(()->policyService.deleteHoliday(owner,shop,created.id(),current.revision())).isInstanceOf(RuntimeException.class);
+        policyService.deleteHoliday(owner,shop,created.id(),policyService.listHolidays(owner,shop).getFirst().revision());
+        visits.walk(new Visits.Walk(UUID.randomUUID(),new Allocation.Pick(shop,staff,cid,List.of(sid),
+                Allocation.Mode.SPECIFIC,bookingTime()),"Guest",null,"CASH",false));
+        assertThatThrownBy(()->policyService.createHoliday(owner,shop,request)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void selectionModesWithCompetingBarbers() {
+        prepare();
+        long faster=db.queryForObject("""
+            insert into shop_staff(shop_id,user_id,display_name,level,bookable)
+            values(?,?,'Fast','SENIOR',true) returning id
+            """, Long.class,shop,customer);
+        assignments.assign(shop,faster,sid,new AssignmentService.Link(null,15,true,null));
+        calendar.replace(shop,faster,new ScheduleService.Week(0L,List.of(w("SHIFT",9,18))));
+        visits.walk(new Visits.Walk(UUID.randomUUID(),new Allocation.Pick(shop,staff,cid,List.of(sid),
+                Allocation.Mode.SPECIFIC,bookingTime().plusSeconds(7200)),"Guest",null,"CASH",false));
+        login(user(slug+"buyer@example.invalid","CUSTOMER"));
+        for (var mode : Allocation.Mode.values()) {
+            var q=visits.quote(new Allocation.Pick(shop,mode==Allocation.Mode.SPECIFIC?staff:0,
+                    cid,List.of(sid),mode,bookingTime()));
+            assertThat(q.pick().staff()).as(mode.name()).isEqualTo(
+                    mode==Allocation.Mode.FASTEST || mode==Allocation.Mode.AUTO?faster:staff);
+        }
+    }
+
+    @Test
     void offlineWalk() {
         prepare();
         var pick = new Allocation.Pick(
@@ -883,6 +1142,9 @@ class OperationsTest {
         var w = new Visits.Walk(UUID.randomUUID(), pick, "Guest", null, "CASH", true);
         visits.walk(w);
         visits.walk(w);
+        assertThat(visits.list(true, false, null, 0, w.id().toString(), "", null).toString()).contains(w.id().toString());
+        assertThat(visits.list(true, false, null, 1, w.id().toString(), "", null).toString()).doesNotContain(w.id().toString());
+
         assertThat(state(w.id())).isEqualTo("CONFIRMED");
         assertThatThrownBy(() ->
             visits.walk(new Visits.Walk(UUID.randomUUID(), pick, "Second", null, "CASH", false))

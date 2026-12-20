@@ -68,7 +68,9 @@ const adminLinks = [
   { to: "/admin/approvals", name: "Approvals", icon: ShieldCheck },
   { to: "/admin/shops", name: "Salons", icon: Store },
   { to: "/admin/users", name: "Users", icon: Users },
-  { to: "/admin/operations", name: "Operations", icon: ClipboardList },
+  ...(dataMode === "http"
+    ? []
+    : [{ to: "/admin/operations", name: "Operations", icon: ClipboardList }]),
 ];
 
 // Draws the side menu for the signed-in user's role, with live badge counts.

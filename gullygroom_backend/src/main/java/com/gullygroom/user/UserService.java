@@ -125,6 +125,21 @@ public class UserService {
         }
     }
 
+    public record AccountRow(Long id, String email, UserRole role, AccountStatus status) {}
+    public record AccountPage(java.util.List<AccountRow> rows, boolean more) {}
+
+    @PreAuthorize("hasRole('ADMIN')")
+    @Transactional(readOnly = true)
+    public AccountPage lookup(String prefix, int page) {
+        String term = prefix.strip();
+        if (term.length() < 5 || term.length() > 254 || page < 0 || page > 1000)
+            throw new BusinessRuleException("Enter at least five characters of the account email.");
+        var slice = userAccountRepository.findByEmailStartingWithIgnoreCaseOrderByIdAsc(
+                term, org.springframework.data.domain.PageRequest.of(page, 10));
+        return new AccountPage(slice.stream().map(u -> new AccountRow(
+                u.getId(), u.getEmail(), u.getRole(), u.getAccountStatus())).toList(), slice.hasNext());
+    }
+
     @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public void updateAccountStatus(
@@ -139,6 +154,10 @@ public class UserService {
         }
         UserAccount target = userAccountRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Target user not found."));
+        if (target.getRole() == UserRole.ADMIN || target.getAccountStatus() == AccountStatus.DELETED
+                || target.getAccountStatus() == AccountStatus.PENDING_VERIFICATION
+                || nextStatus == AccountStatus.PENDING_VERIFICATION)
+            throw new BusinessRuleException("Account cannot be changed through this action.");
         target.setAccountStatus(nextStatus);
         userAccountRepository.save(target);
 

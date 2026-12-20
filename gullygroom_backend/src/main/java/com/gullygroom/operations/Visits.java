@@ -86,6 +86,7 @@ class Visits {
     @GetMapping("/walk-menu/{shop}")
     public Object walkMenu(@PathVariable long shop) {
         receptionAccess(shop);
+        if (!a.exists("select 1 from shops where id=? and allow_walk", shop)) return List.of();
         return a.db.queryForList(
             "select t.id staff,t.display_name barber,x.id service,x.name treatment,c.id chair,c.number seat from staff_services f join shop_staff t on t.id=f.staff_id join shop_services x on x.id=f.service_id join shop_chairs c on c.shop_id=f.shop_id where f.shop_id=? and f.active and t.bookable and t.status='ACTIVE' and x.status='ACTIVE' and c.status='ACTIVE' order by x.name,t.display_name,c.number",
             shop
@@ -260,6 +261,8 @@ class Visits {
         if (
             a.exists("select 1 from gg_visits where id=? and shop=? and fingerprint=?", w.id, shop, hash(w))
         ) return Map.of("id", w.id);
+        // The salon row is locked above. Check only new walk-ins, after idempotent replay.
+        require(a.exists("select 1 from shops where id=? and allow_walk", shop));
         var q = availability.quote(w.pick, 0, null, true);
         expireBlockingHolds(null, q);
         var p = q.pick();
@@ -307,6 +310,7 @@ class Visits {
         ) return Map.of("id", h.id);
         require(!a.exists("select 1 from gg_visits where id=?", h.id));
         hold(h);
+        require(a.exists("select 1 from shops where id=? and allow_group", h.pick.shop()));
         var root = a.one("select * from gg_visits where id=?", h.id);
         var quotes = new ArrayList<Quote>();
         BigDecimal total = h.price;
@@ -360,12 +364,21 @@ class Visits {
         return list(owner, staff, null);
     }
 
+    public Object list(boolean owner, boolean staff, UUID visit) {
+        return list(owner, staff, visit, 0, "", "", null);
+    }
+
     @GetMapping
     public Object list(
         @RequestParam(defaultValue = "false") boolean owner,
         @RequestParam(defaultValue = "false") boolean staff,
-        @RequestParam(required = false) UUID visit
+        @RequestParam(required = false) UUID visit,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "") String search,
+        @RequestParam(defaultValue = "") String status,
+        @RequestParam(required = false) LocalDate day
     ) {
+        require(page >= 0 && search.length() <= 150);
         long id = owner || staff ? a.actor() : a.customer();
         String scope = staff
             ? "t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')"
@@ -374,7 +387,7 @@ class Visits {
               : "coalesce(v.customer,(select g.customer from gg_visits g where g.id=v.group_id))=?";
         var rows = a.db.queryForList(
             """
-                       select v.id,split_part(trim(profile.full_name),' ',1) customer_name,(select string_agg(to_char(n.created at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' '||n.event,' → ' order by n.id) from visit_notifications n where n.visit=v.id) timeline,
+                       select * from (select s.grace_minutes,v.id,split_part(trim(profile.full_name),' ',1) customer_name,(select string_agg(to_char(n.created at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' '||n.event,' → ' order by n.id) from visit_notifications n where n.visit=v.id) timeline,
             (select status from visit_attempts where visit=v.id order by updated desc limit 1) payment_status,v.source,v.method,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
                        v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
                        case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
@@ -382,17 +395,27 @@ class Visits {
                        join shop_services x on x.id=v.service join shop_chairs c on c.id=v.chair where
                        """ +
                 scope +
-                " and (?::uuid is null or v.id=?) order by case when v.finishes>=now() then 0 else 1 end,abs(extract(epoch from v.starts-now())) limit 300",
-            id,
-            visit,
-            visit
+                """
+                  and (?::uuid is null or v.id=?)) scoped
+                  where (?::date is null or (starts at time zone 'Asia/Kolkata')::date=?)
+                    and case ? when '' then true when 'Upcoming' then finishes>=now()
+                        when 'Past' then finishes<now() else state=? end
+                    and strpos(lower(concat_ws(' ',id,guest,salon,barber,treatment,'chair '||seat)),lower(?))>0
+                  order by (finishes>=now()) desc,
+                    case when finishes>=now() then starts end asc, starts desc, id
+                  limit 51 offset ?
+                """,
+            id, visit, visit, day, day, status, status, search.strip(), page * 50L
         );
+        boolean more = rows.size() > 50;
+        if (more) rows.removeLast();
         for (var row : rows)
             for (String k : List.of("starts", "finishes", "deadline"))
                 row.put(k, ((Timestamp) row.get(k)).toInstant().toString());
         return Map.of(
             "rows",
             rows,
+            "hasMore", more,
             "queueScope",
             hash("actor-" + id),
             "delegates",
@@ -427,21 +450,6 @@ class Visits {
     }
 
     record Decision(String reason, Instant time) {}
-
-    record Rules(int step, int notice, int days, int grace) {}
-
-    @PostMapping("/rules/{shop}")
-    public void rules(@PathVariable long shop, @RequestBody Rules r) {
-        a.lock(shop);
-        a.db.update(
-            "update shops set slot_minutes=?,notice_minutes=?,advance_days=?,grace_minutes=? where id=?",
-            r.step,
-            r.notice,
-            r.days,
-            r.grace,
-            shop
-        );
-    }
 
     @PostMapping("/{id}/{action}")
     public Object action(

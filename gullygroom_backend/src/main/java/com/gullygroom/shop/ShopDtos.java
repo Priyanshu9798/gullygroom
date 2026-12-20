@@ -118,7 +118,7 @@ public final class ShopDtos {
             boolean closed,
             LocalTime specialOpenTime,
             LocalTime specialCloseTime,
-            @NotBlank @Size(max = 300) String reason
+            @NotBlank @Size(max = 300) String reason, java.time.Instant revision
     ) {
     }
 
@@ -129,12 +129,12 @@ public final class ShopDtos {
             boolean closed,
             LocalTime specialOpenTime,
             LocalTime specialCloseTime,
-            String reason
+            String reason, java.time.Instant revision
     ) {
         public static HolidayResponse from(ShopHoliday h) {
             return new HolidayResponse(
                     h.getId(), h.getStartDate(), h.getEndDate(), h.isClosed(),
-                    h.getSpecialOpenTime(), h.getSpecialCloseTime(), h.getReason());
+                    h.getSpecialOpenTime(), h.getSpecialCloseTime(), h.getReason(), h.getUpdatedAt());
         }
     }
 
@@ -175,29 +175,26 @@ public final class ShopDtos {
             boolean walkInsAccepted,
             boolean onlinePaymentAccepted,
             boolean payAtSalonAccepted,
-            boolean groupBookingAccepted
+            boolean groupBookingAccepted, @NotNull Long revision, int slotMinutes, boolean reconcile
     ) {
     }
 
     public record PolicyResponse(
-            int minAdvanceMinutes,
-            int maxAdvanceDays,
-            int freeCancellationHours,
-            int cleanupBufferMinutes,
-            int lateGraceMinutes,
-            boolean walkInsAccepted,
-            boolean onlinePaymentAccepted,
-            boolean payAtSalonAccepted,
-            boolean groupBookingAccepted
+            int minAdvanceMinutes, int maxAdvanceDays, int freeCancellationHours,
+            int cleanupBufferMinutes, int lateGraceMinutes, boolean walkInsAccepted,
+            boolean onlinePaymentAccepted, boolean payAtSalonAccepted, boolean groupBookingAccepted,
+            long revision, int slotMinutes, String legacy
     ) {
-        public static PolicyResponse from(ShopPolicy p) {
-            if (p == null) return null;
-            return new PolicyResponse(
-                    p.getMinAdvanceMinutes(), p.getMaxAdvanceDays(),
-                    p.getFreeCancellationHours(), p.getCleanupBufferMinutes(),
-                    p.getLateGraceMinutes(), p.isWalkInsAccepted(),
-                    p.isOnlinePaymentAccepted(), p.isPayAtSalonAccepted(),
-                    p.isGroupBookingAccepted());
+        public static PolicyResponse from(Shop s, ShopPolicy p) {
+            String previous = s.getBookingRevision() != 0 || p == null ? null :
+                    "Previously stored settings: notice " + p.getMinAdvanceMinutes() + " min, window " +
+                    p.getMaxAdvanceDays() + " days, cleanup " + p.getCleanupBufferMinutes() +
+                    " min, grace " + p.getLateGraceMinutes() + " min, walk-ins " + p.isWalkInsAccepted() +
+                    ", groups " + p.isGroupBookingAccepted() + ", online payment " + p.isOnlinePaymentAccepted() +
+                    ", salon payment " + p.isPayAtSalonAccepted() + ", free cancellation hours " + p.getFreeCancellationHours();
+            return new PolicyResponse(s.getNoticeMinutes(), s.getAdvanceDays(), 0, s.getCleanupFloor(),
+                    s.getGraceMinutes(), s.isAllowWalk(), true, true, s.isAllowGroup(),
+                    s.getBookingRevision(), s.getSlotMinutes(), previous);
         }
     }
 

@@ -16,7 +16,9 @@ class InvitationService {
 
     record Invite(@NotBlank @Email @Size(max = 255) String email, @NotBlank @Size(max = 100) String name) {}
 
-    record Answer(@NotBlank @Size(max = 256) String token, @Size(max = 100) String displayName) {}
+    record Answer(@NotBlank @Size(max = 256) String token, @Size(max = 100) String displayName) {
+        @Override public String toString() { return "Answer[redacted]"; }
+    }
 
     private final SalonAccess access;
     private final TokenCryptoService crypto;

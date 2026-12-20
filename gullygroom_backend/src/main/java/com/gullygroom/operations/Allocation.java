@@ -96,6 +96,8 @@ class Allocation {
         );
         long shop = p.shop;
         var settings = a.one("select * from shops where id=? and status='ACTIVE'", shop);
+        // The walk flag also serves group guests: it skips the individual lead time
+        // and token, not the salon's walk-in policy.
         var zone = schedule.zone(shop);
         var now = clock.instant();
         int step = (int) settings.get("slot_minutes");
@@ -209,7 +211,7 @@ class Allocation {
             final Instant at = start;
             for (var c : candidates) {
                 var finish = at.plusSeconds(c.minutes * 60L);
-                var release = finish.plusSeconds(c.buffer * 60L);
+                var release = finish.plusSeconds(Math.max(c.buffer, (int) settings.get("cleanup_floor")) * 60L);
                 var from = at.atZone(zone).toLocalTime();
                 var to = release.atZone(zone).toLocalTime();
                 var shifts = windows.getOrDefault(c.staff, List.of());

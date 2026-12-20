@@ -96,7 +96,7 @@ public class UserController {
         return refreshSessionService.listActiveSessions(userId).stream()
                 .map(s -> new UserDtos.SessionResponse(
                         s.getId(),
-                        s.getDeviceLabel(),
+                        s.getId().toString().equals(jwt.getClaimAsString("sid")), s.getDeviceLabel(),
                         s.getIpAddress(),
                         s.getCreatedAt(),
                         s.getLastUsedAt(),
@@ -113,6 +113,12 @@ public class UserController {
     ) {
         Long userId = Long.parseLong(jwt.getSubject());
         refreshSessionService.revokeSessionForUser(userId, sessionId);
+    }
+
+    @GetMapping("/lookup")
+    public UserService.AccountPage lookup(@org.springframework.web.bind.annotation.RequestParam String prefix,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page) {
+        return userService.lookup(prefix, page);
     }
 
     @PatchMapping("/{userId}/status")
