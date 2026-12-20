@@ -2013,6 +2013,7 @@ class OperationsTest {
     }
 
     @Autowired ReviewService reviews;
+    @Autowired Retention retention;
 
     @Test
     void reviewProofAndConsumption() throws Exception {
@@ -2035,13 +2036,22 @@ class OperationsTest {
         assertThatThrownBy(()->reviews.confirm(id,ReviewService.Confirmation.PERFORMED))
             .isInstanceOf(ResourceNotFoundException.class);
         login(buyer);
+        assertThat(inbox.page(0).toString()).contains("review=false","rebook=false");
+        retention.consent(Retention.Kind.REVIEW,true);
+        retention.consent(Retention.Kind.REBOOK,true);
         reviews.confirm(id,ReviewService.Confirmation.RECEIVED);
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=?",Integer.class,id)).isZero();
         assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
         login(customer);
         reviews.confirm(id,ReviewService.Confirmation.PERFORMED);
         login(user(slug+"otherbuyer@example.invalid","CUSTOMER"));
         assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
         login(buyer);
+        retention.dispatch();
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW' and delivery='SKIPPED' and not obsolete",Integer.class,id)).isOne();
+        retention.consent(Retention.Kind.REVIEW,false);
+        assertThat(inbox.page(0).toString()).contains("review=false","rebook=true","reminders=true").doesNotContain("Review your visit");
         var first = reviews.publish(id,barber,input);
         var second = reviews.publish(id,salon,input);
         var publicReviews = new PublicReviews(db);
@@ -2058,6 +2068,9 @@ class OperationsTest {
         assertThat(db.queryForObject("select rating is null and body is null from visit_reviews where id=?",Boolean.class,second)).isTrue();
         assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ConflictException.class);
         db.update("update review_receipts set completed=now()-interval '720 hours' where visit=?",id);
+        db.update("update retention_jobs set due=now() where visit=? and kind='REBOOK'",id);
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REBOOK' and delivery='SKIPPED'",Integer.class,id)).isOne();
         assertThatThrownBy(()->reviews.confirm(id,ReviewService.Confirmation.RECEIVED)).isInstanceOf(ResourceNotFoundException.class);
     }
 
