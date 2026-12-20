@@ -68,7 +68,7 @@ public final class UserDtos {
 
     public record SessionResponse(
             UUID id,
-            String deviceLabel,
+            boolean current, String deviceLabel,
             String ipAddress,
             Instant createdAt,
             Instant lastUsedAt,

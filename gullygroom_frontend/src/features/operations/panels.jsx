@@ -245,7 +245,13 @@ function ShopPanel({ shop, tab, initial }) {
   const people = (team.data || []).filter((p) => p.status !== "ARCHIVED");
   const services = (catalog.data || []).filter((s) => s.status !== "ARCHIVED");
   const staff = people.find((p) => p.id === person)?.id ?? people[0]?.id;
-  if (tab === "holidays") return <><Holidays key={root} path={root+"/holidays"}/><Leaves root={root} people={team.data} zone={zone} /></>;
+  if (tab === "holidays")
+    return (
+      <>
+        <Holidays key={root} path={root + "/holidays"} />
+        <Leaves root={root} people={team.data} zone={zone} />
+      </>
+    );
   if (tab === "readiness")
     return (
       <>

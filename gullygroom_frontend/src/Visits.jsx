@@ -72,7 +72,7 @@ function VisitScreen({ book, owner, staff }) {
   const { shopId, bookingId } = useParams();
   const go = useNavigate();
   const queries = useQueryClient();
-  const [page,setPage]=useState(0);
+  const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
   const [day, setDay] = useState("");
   const [status, setStatus] = useState("");
@@ -112,7 +112,11 @@ function VisitScreen({ book, owner, staff }) {
         owner +
         "&staff=" +
         staff +
-        (bookingId ? "&visit=" + encodeURIComponent(bookingId) : page||query||status||day ? "&"+new URLSearchParams({page,search:query,status,day}) : "");
+        (bookingId
+          ? "&visit=" + encodeURIComponent(bookingId)
+          : page || query || status || day
+            ? "&" + new URLSearchParams({ page, search: query, status, day })
+            : "");
     async function load() {
       try {
         const result = await request(url, { cache: "no-store", signal: controller.signal });
@@ -266,7 +270,13 @@ function VisitScreen({ book, owner, staff }) {
       )}
       {!data && !error && <p>Loading…</p>}
       {book && <Link to="/account/bookings">My appointments →</Link>}
-      {book && data && (missing.length ? <p>Salon not ready for online booking</p> : option && <p>{option.instant?"Automatic approval":"Manual approval by salon"}</p>)}
+      {book &&
+        data &&
+        (missing.length ? (
+          <p>Salon not ready for online booking</p>
+        ) : (
+          option && <p>{option.instant ? "Automatic approval" : "Manual approval by salon"}</p>
+        ))}
       {book && data && missing.length > 0 && (
         <div role="status" className={card}>
           {missing.map((x) => (
@@ -616,23 +626,46 @@ function VisitScreen({ book, owner, staff }) {
         ))}
       {!book && !bookingId && (
         <section className={card}>
-          <button disabled={!page} onClick={()=>setPage(page-1)}>Previous page</button> Page {page+1} <button disabled={!data?.hasMore} onClick={()=>setPage(page+1)}>Next page</button>
-          <input maxLength={150}
+          <button disabled={!page} onClick={() => setPage(page - 1)}>
+            Previous page
+          </button>{" "}
+          Page {page + 1}{" "}
+          <button disabled={!data?.hasMore} onClick={() => setPage(page + 1)}>
+            Next page
+          </button>
+          <input
+            maxLength={150}
             placeholder="Search service, chair, barber or reference"
             value={query}
-            onChange={(e) => {setPage(0);setQuery(e.target.value)}}
+            onChange={(e) => {
+              setPage(0);
+              setQuery(e.target.value);
+            }}
           />
           <input
             aria-label="Calendar date"
             type="date"
             value={day}
-            onChange={(e) => {setPage(0);setDay(e.target.value)}}
+            onChange={(e) => {
+              setPage(0);
+              setDay(e.target.value);
+            }}
           />
-          <button onClick={() => {setPage(0);setDay(dateKey(now))}}>Today</button>
+          <button
+            onClick={() => {
+              setPage(0);
+              setDay(dateKey(now));
+            }}
+          >
+            Today
+          </button>
           <select
             aria-label="Filter appointments"
             value={status}
-            onChange={(e) => {setPage(0);setStatus(e.target.value)}}
+            onChange={(e) => {
+              setPage(0);
+              setStatus(e.target.value);
+            }}
           >
             <option value="">All appointments</option>
             {[
@@ -697,7 +730,9 @@ function VisitScreen({ book, owner, staff }) {
               {v.paid && (
                 <p>
                   ₹{v.token / 100} test payment captured{" "}
-                  {!v.refund && (expired || ["EXPIRED", "CANCELLED"].includes(v.state)) && "· Refund review required"}
+                  {!v.refund &&
+                    (expired || ["EXPIRED", "CANCELLED"].includes(v.state)) &&
+                    "· Refund review required"}
                 </p>
               )}
               <div className="flex flex-wrap gap-2">
@@ -733,9 +768,18 @@ function VisitScreen({ book, owner, staff }) {
                     )
                       return post("/" + v.id + (owner ? "/stop" : "/cancel"));
                   })}
-                {(owner || staff) && v.state === "CONFIRMED" && now>=Date.parse(v.starts)-1800000 && action("checkin", "Check in")}
-                {owner && v.state === "CONFIRMED" && now>=Date.parse(v.starts)+60000*v.grace_minutes && action("noshow", "No show")}
-                {(owner || staff) && v.state === "CHECKED_IN" && !future && action("start", "Start service")}
+                {(owner || staff) &&
+                  v.state === "CONFIRMED" &&
+                  now >= Date.parse(v.starts) - 1800000 &&
+                  action("checkin", "Check in")}
+                {owner &&
+                  v.state === "CONFIRMED" &&
+                  now >= Date.parse(v.starts) + 60000 * v.grace_minutes &&
+                  action("noshow", "No show")}
+                {(owner || staff) &&
+                  v.state === "CHECKED_IN" &&
+                  !future &&
+                  action("start", "Start service")}
                 {(owner || staff) &&
                   v.state === "IN_PROGRESS" &&
                   action("finish", "Complete service")}
@@ -751,11 +795,13 @@ function VisitScreen({ book, owner, staff }) {
                 {!owner && !staff && (
                   <Link to={"/booking/" + v.slug + "/services"}>Book again</Link>
                 )}
-                {v.refund && <p>Refund · {v.refund.replaceAll("_"," ")}</p>}
+                {v.refund && <p>Refund · {v.refund.replaceAll("_", " ")}</p>}
                 {!staff &&
                   !v.group_id &&
                   future &&
-                  !v.grouped && v.source==="ONLINE" && !expired &&
+                  !v.grouped &&
+                  v.source === "ONLINE" &&
+                  !expired &&
                   ["REQUESTED", "CONFIRMED"].includes(v.state) && (
                     <>
                       <button className={button} disabled={busy} onClick={() => setMove(v.id)}>

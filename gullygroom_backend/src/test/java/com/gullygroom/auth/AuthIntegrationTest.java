@@ -237,6 +237,13 @@ class AuthIntegrationTest {
         Cookie refreshCookie1 = loginResult.getResponse().getCookie("gg_refresh_token");
         assertThat(refreshCookie1).isNotNull();
 
+        mockMvc.perform(get("/api/v1/users/me/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].current").value(true));
+        mockMvc.perform(get("/api/v1/users/lookup?prefix=example")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isForbidden());
         // 5. Authenticated /users/me succeeds
         mockMvc.perform(get("/api/v1/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))

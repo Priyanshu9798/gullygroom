@@ -154,7 +154,7 @@ function ScopedWalk({ shop, scope, refresh }) {
       </p>
       {pending.map((row) => (
         <div key={row.id}>
-          {row.name} · {row.pick.start}{" "}
+          {localStart(row.pick.start)} · {row.id.slice(0,8)} · {row.problem || (!row.name ? "Re-enter contact details" : "Pending")}{" "}
           <button
             disabled={busy}
             onClick={() => {

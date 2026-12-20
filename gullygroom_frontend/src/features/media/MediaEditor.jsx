@@ -65,7 +65,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
     staleTime: 30000,
     gcTime: 0,
   });
-  const [replacement,setReplacement]=useState(null);
+  const [replacement, setReplacement] = useState(null);
   const [queue, setQueue] = useState([]);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState(null);
@@ -87,7 +87,8 @@ export default function MediaEditor({ title, kind, target, shop }) {
   if (!data?.enabled)
     return (
       <p className="text-sm">
-        {title} · Photo uploads unavailable. Uploads are disabled. Your other settings are unchanged.
+        {title} · Photo uploads unavailable. Uploads are disabled. Your other settings are
+        unchanged.
       </p>
     );
   const items = data.items;
@@ -160,7 +161,18 @@ export default function MediaEditor({ title, kind, target, shop }) {
       <fieldset disabled={progress !== null} className="min-w-0 space-y-3">
         {items.map((item, i) => (
           <div key={item.id} className="flex flex-wrap items-center gap-2">
-            {many && <button type="button" onClick={()=>{setQueue([]);setReplacement(item.id);input.current.click()}}>Replace photo {i+1}</button>}
+            {many && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQueue([]);
+                  setReplacement(item.id);
+                  input.current.click();
+                }}
+              >
+                Replace photo {i + 1}
+              </button>
+            )}
             <Existing item={item} title={title + " " + (i + 1)} />
             {many && (
               <>
@@ -194,7 +206,20 @@ export default function MediaEditor({ title, kind, target, shop }) {
             </Button>
           </div>
         ))}
-        {replacement && <p role="status">Replacing photo {items.findIndex(x=>x.id===replacement)+1}. <button type="button" onClick={()=>{setReplacement(null);setQueue([])}}>Cancel replacement</button></p>}
+        {replacement && (
+          <p role="status">
+            Replacing photo {items.findIndex((x) => x.id === replacement) + 1}.{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setReplacement(null);
+                setQueue([]);
+              }}
+            >
+              Cancel replacement
+            </button>
+          </p>
+        )}
         <div
           className="rounded-xl border-2 border-dashed p-3 text-center"
           onDragOver={(e) => e.preventDefault()}

@@ -128,10 +128,27 @@ it("refreshes the correct salon checklist after changing approval mode", async (
   );
 });
 
-it("guards early walk-in attendance, proposals and processed refunds",async()=>{
- const v={id:"testvisit",source:"WALK",starts:new Date(Date.now()+86400000).toISOString(), finishes:new Date(Date.now()+90000000).toISOString(),price:100,token:500,state:"CONFIRMED",treatment:"Test trim"};
- request.mockResolvedValue({shops:[],rows:[v,{...v,id:"refunded",state:"CANCELLED",paid:true,refund:"PROCESSED"}]});
- render(<MemoryRouter><Visits owner/></MemoryRouter>);
- expect(await screen.findByText(/PROCESSED/)).toBeTruthy();
- for(const text of [/Refund review required/,/Suggest another time/,/^Check in$/]) expect(screen.queryByText(text)).toBeNull();
+it("guards early walk-in attendance, proposals and processed refunds", async () => {
+  const v = {
+    id: "testvisit",
+    source: "WALK",
+    starts: new Date(Date.now() + 86400000).toISOString(),
+    finishes: new Date(Date.now() + 90000000).toISOString(),
+    price: 100,
+    token: 500,
+    state: "CONFIRMED",
+    treatment: "Test trim",
+  };
+  request.mockResolvedValue({
+    shops: [],
+    rows: [v, { ...v, id: "refunded", state: "CANCELLED", paid: true, refund: "PROCESSED" }],
+  });
+  render(
+    <MemoryRouter>
+      <Visits owner />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/PROCESSED/)).toBeTruthy();
+  for (const text of [/Refund review required/, /Suggest another time/, /^Check in$/])
+    expect(screen.queryByText(text)).toBeNull();
 });

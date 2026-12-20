@@ -1,3 +1,4 @@
+import { Accounts } from "./AccessControls";
 // The platform admin's area: overview, salon approvals, salons, users and operations.
 
 import { useEffect, useState } from "react";
@@ -505,9 +506,7 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Users ===== */}
       {view === "users" &&
         (!hasCapability("users") ? (
-          <p className="notice-box">
-            User directory is not available from the current backend API.
-          </p>
+          <Accounts/>
         ) : (
           <>
             <div className="flex flex-wrap gap-3 mb-5">
