@@ -12,8 +12,19 @@ export function Load({ query, children }) {
   if (query.error)
     return (
       <div role="alert" className="notice-box">
-        {query.error.message} <Button onClick={() => query.refetch()}>Retry</Button>
+        {[401, 403].includes(query.error.status)
+          ? "Sign in with an authorized account to continue."
+          : query.error.status >= 500 || query.error.code === "NETWORK_ERROR"
+            ? "The salon service is unavailable."
+            : query.error.message}{" "}
+        <Button onClick={() => query.refetch()}>Retry</Button>
       </div>
+    );
+  if (query.data == null)
+    return (
+      <p role="status">
+        No data returned. <Button onClick={() => query.refetch()}>Retry</Button>
+      </p>
     );
   return children(query.data);
 }

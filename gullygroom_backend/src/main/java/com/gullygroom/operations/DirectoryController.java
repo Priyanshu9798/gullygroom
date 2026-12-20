@@ -19,17 +19,20 @@ class DirectoryController {
     private final AssignmentService links;
     private final OperationalAvailabilityService availability;
     private final Clock clock;
+    private final BookingReadiness setup;
 
     DirectoryController(
         SalonAccess access,
         AssignmentService links,
         OperationalAvailabilityService availability,
+        BookingReadiness setup,
         Clock clock
     ) {
         this.access = access;
         this.links = links;
         this.availability = availability;
         this.clock = clock;
+        this.setup = setup;
     }
 
     private long active(String slug) {
@@ -38,16 +41,19 @@ class DirectoryController {
 
     @GetMapping("/shops/{slug}/services")
     List<Responses.PublicService> services(@PathVariable String slug) {
+        long shop = active(slug);
+        var unavailable = new HashMap<Long, String>();
+        setup.inspect(shop).options().unavailable().forEach(item -> unavailable.put(item.service(), item.message()));
         return access.db
             .queryForList(
                 """
                 select id,name,category,description,price,duration,buffer,featured,image is not null as has_image
                 from shop_services where shop_id=? and status='ACTIVE' order by featured desc,display_order,name
                 """,
-                active(slug)
+                shop
             )
             .stream()
-            .map(Responses.PublicService::from)
+            .map(row -> Responses.PublicService.from(row, unavailable.get(row.get("id"))))
             .toList();
     }
 

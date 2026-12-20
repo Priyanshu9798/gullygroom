@@ -14,23 +14,7 @@ import { currentUser } from "@/mocks/engine";
 import { dataMode } from "@/config/brand";
 
 // Where each kind of user lands after signing in.
-export const roleHome = {
-  CUSTOMER: "/account/bookings",
-  OWNER: "/owner/dashboard",
-  STAFF: "/staff/dashboard",
-  ADMIN: "/admin/dashboard",
-};
-
-// Only allow returning to a page inside this site after sign-in.
-export function safeNext(next) {
-  return next?.startsWith("/") &&
-    !next.startsWith("//") &&
-    !next.includes("\\") &&
-    !next.startsWith("/login")
-    ? next
-    : undefined;
-}
-
+import { roleHome, safeNext } from "./destinations";
 // React Router role guard: not signed in -> sign-in page; wrong role -> 'not allowed' page.
 export function RequireRole({ role, children }) {
   const location = useLocation();

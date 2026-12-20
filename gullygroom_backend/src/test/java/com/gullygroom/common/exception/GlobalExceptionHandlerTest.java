@@ -195,6 +195,8 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/api/v1/test-probes/not-found")
                         .header(CorrelationIdFilter.HEADER_NAME, "bad\r\ninjection"))
                 .andExpect(status().isNotFound())
-                .andExpect(header().string(CorrelationIdFilter.HEADER_NAME, not(containsString("bad"))));
+                // "bad" can legitimately occur in a generated hexadecimal UUID.
+                .andExpect(header().string(CorrelationIdFilter.HEADER_NAME, org.hamcrest.Matchers.matchesPattern(
+                        "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")));
     }
 }

@@ -1,0 +1,7 @@
+# Managed media environment
+
+Keep MEDIA_INGESTION_ENABLED=false. No credentials are required for booking. After separate approval, follow [the staged security test](phase-05-15-13-cloudinary-acceptance.md) with protected MEDIA_CLOUD, MEDIA_API_KEY, MEDIA_API_SECRET and MEDIA_SIGNED_PRESET=gullygroom_staging_signed. Do not provide provider credentials or upload parameters to the browser. Require authenticated originals, signed-only preset, immutable server IDs, JPG-only provider input, no forced transformations or publication, strict transformations and restricted credentials. Confirm signed automatic format delivery and deny unsigned access. Disable old browser grants and reconcile old keys before allowing any new uploads.
+
+The backend defaults are MEDIA_MAX_BYTES=5000000, MEDIA_MAX_EDGE=6000, MEDIA_MAX_PIXELS=20000000, MEDIA_GALLERY_LIMIT=12, MEDIA_SHOP_LIMIT=100, MEDIA_GRANTS_PER_HOUR=30 and MEDIA_SWEEP_MS=300000. Use positive values. The decimal byte ceiling is stricter than 5 MiB. Allow the same-origin binary finish request through the Worker and nginx. Disable API and authenticated caching. Allow res.cloudinary.com for public images and blob previews. Preserve format negotiation and versioned paths. No direct browser upload permission is needed.
+
+Use spend alerts and review plan limits, cleanup failures, memory, CPU, queue depth and slow requests before rollout. No provider-dependent startup or readiness check is required.

@@ -43,11 +43,59 @@ const proxy = http.createServer((req, res) => {
   );
   fs.createReadStream(file).pipe(res);
 });
+async function checkout(page, origin) {
+  await page.route("**/*", (route) =>
+    route
+      .request()
+      .url()
+      .startsWith(origin + "/")
+      ? route.continue()
+      : route.abort(),
+  );
+  await page.exposeFunction("fakeCapture", (order) => {
+    if (
+      order.amount !== 500 ||
+      order.currency !== "INR" ||
+      order.key !== "rzp_test_fixture"
+    )
+      throw Error("Invalid order");
+    const pid = order.order_id.replace("order_", "pay_");
+    return {
+      razorpay_order_id: order.order_id,
+      razorpay_payment_id: pid,
+      razorpay_signature: crypto
+        .createHmac("sha256", process.env.TEST_SIGN)
+        .update(order.order_id + "|" + pid)
+        .digest("hex"),
+    };
+  });
+  await page.addInitScript(() => {
+    window.Razorpay = class {
+      constructor(o) {
+        this.o = o;
+      }
+      async open() {
+        this.o.handler(
+          await window.fakeCapture({
+            amount: this.o.amount,
+            order_id: this.o.order_id,
+            key: this.o.key,
+            currency: this.o.currency,
+          }),
+        );
+      }
+    };
+  });
+}
 proxy.listen(0, "127.0.0.1", async () => {
   const origin = "http://127.0.0.1:" + proxy.address().port;
   let browser, page;
   try {
     browser = await chromium.launch({ channel: "msedge", headless: true });
+    if (process.env.TEST_MAILBOX) {
+      await require("./onboarding.cjs")(browser, origin, checkout);
+      return;
+    }
     for (const [index, width] of [1366, 390].entries()) {
       page = await browser.newPage({ viewport: { width, height: 850 } });
       page.setDefaultTimeout(10000);
@@ -58,48 +106,7 @@ proxy.listen(0, "127.0.0.1", async () => {
         if (r.status() >= 400)
           console.log("Browser HTTP", r.status(), new URL(r.url()).pathname);
       });
-      await page.route("**/*", (route) =>
-        route
-          .request()
-          .url()
-          .startsWith(origin + "/")
-          ? route.continue()
-          : route.abort(),
-      );
-      await page.exposeFunction("fakeCapture", (order) => {
-        if (
-          order.amount !== 500 ||
-          order.currency !== "INR" ||
-          order.key !== "rzp_test_fixture"
-        )
-          throw Error("Invalid order");
-        const pid = order.order_id.replace("order_", "pay_");
-        return {
-          razorpay_order_id: order.order_id,
-          razorpay_payment_id: pid,
-          razorpay_signature: crypto
-            .createHmac("sha256", process.env.TEST_SIGN)
-            .update(order.order_id + "|" + pid)
-            .digest("hex"),
-        };
-      });
-      await page.addInitScript(() => {
-        window.Razorpay = class {
-          constructor(o) {
-            this.o = o;
-          }
-          async open() {
-            this.o.handler(
-              await window.fakeCapture({
-                amount: this.o.amount,
-                order_id: this.o.order_id,
-                key: this.o.key,
-                currency: this.o.currency,
-              }),
-            );
-          }
-        };
-      });
+      await checkout(page, origin);
       const go = (route) => page.goto(origin + route);
       const click = (name) =>
         page.getByRole("button", { name }).first().click();

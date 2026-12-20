@@ -1,0 +1,235 @@
+GullyGroom linux/amd64 | selected local events, UTC, grouped by log stream
+
+--- blind v6 ---
+[0.025s][info][gc,init] Heap Max Capacity: 1984M
+2026-12-19T09:45:05.409829536Z Successfully validated 15 migrations (execution time 00:00.038s)
+2026-12-19T09:45:05.432897165Z Schema "public" is up to date. No migration necessary.
+2026-12-19T09:45:13.49959972Z Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T09:45:13.546865567Z Started GullyGroomApplication in 12.606 seconds (process running for 13.737)
+2026-12-19T09:44:59Z startup nginx pid=9 port=9000
+2026-12-19T09:44:59Z startup java pid=14 port=8080 diagnostics=1
+2026-12-19T09:44:59Z startup cgroup=2 quota=200000 period=100000 cpu.stat.usage_usec=185724 cpu.stat.nr_periods=2 cpu.stat.nr_throttled=0 cpu.stat.throttled_usec=0 memory.max=1073741824 memory.current=7782400 memory.peak=8110080 memory.events.low=0 memory.events.high=0 memory.events.max=0 memory.events.oom=0 memory.events.oom_kill=0 memory.events.oom_group_kill=0
+2026-12-19T09:45:00.117506990Z startup availableProcessors=12
+2026-12-19T09:45:09Z startup cgroup=2 quota=200000 period=100000 cpu.stat.usage_usec=13867155 cpu.stat.nr_periods=103 cpu.stat.nr_throttled=11 cpu.stat.throttled_usec=530359 memory.max=1073741824 memory.current=293281792 memory.peak=293806080 memory.events.low=0 memory.events.high=0 memory.events.max=0 memory.events.oom=0 memory.events.oom_kill=0 memory.events.oom_group_kill=0
+2026-12-19T09:45:09Z startup gc_pauses=25 max_gc_ms=32.481 safepoints=31 max_safepoint_ms=32.769
+2026-12-19T09:45:14Z startup watchdog=ready elapsed_s=14
+2026-12-19T09:45:14Z startup cgroup=2 quota=200000 period=100000 cpu.stat.usage_usec=19445857 cpu.stat.nr_periods=147 cpu.stat.nr_throttled=15 cpu.stat.throttled_usec=861656 memory.max=1073741824 memory.current=481943552 memory.peak=482754560 memory.events.low=0 memory.events.high=0 memory.events.max=0 memory.events.oom=0 memory.events.oom_kill=0 memory.events.oom_group_kill=0
+2026-12-19T09:45:14Z startup gc_pauses=36 max_gc_ms=49.690 safepoints=44 max_safepoint_ms=49.930
+
+--- existing v7 ---
+2026-12-19T09:50:56Z startup elapsed_s=0 observer=unavailable  cgroup=2 quota_us=200000 period_us=100000 usage_us=374590 throttled_us=11052 periods=4 throttled=1 limit=1073741824 current=5283840 peak=5603328 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=R utime_ticks=3 stime_ticks=1 threads=1 leader_cpu=9 policy=0 rss_kb=3200 leader_voluntary=0 leader_involuntary=1 leader_runtime_ns=51340725 leader_wait_ns=7966821 leader_slices=2
+2026-12-19T09:51:01.000656868Z Successfully validated 15 migrations (execution time 00:00.067s)
+2026-12-19T09:51:01.032837271Z Schema "public" is up to date. No migration necessary.
+2026-12-19T09:51:05Z startup elapsed_s=10 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=11923853 throttled_us=115329 periods=95 throttled=5 limit=1073741824 current=265330688 peak=265371648 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=965 stime_ticks=169 threads=24 leader_cpu=9 policy=0 rss_kb=270880 leader_voluntary=1 leader_involuntary=1 leader_runtime_ns=84260884 leader_wait_ns=7966821 leader_slices=2
+2026-12-19T09:51:08.17197638Z Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T09:51:08.198981868Z Started GullyGroomApplication in 10.958 seconds (process running for 11.962)
+2026-12-19T09:51:09Z startup elapsed_s=13 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=16418011 throttled_us=115329 periods=133 throttled=5 limit=1073741824 current=329891840 peak=331386880 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1365 stime_ticks=208 threads=35 leader_cpu=9 policy=0 rss_kb=335188 leader_voluntary=1 leader_involuntary=1 leader_runtime_ns=84260884 leader_wait_ns=7966821 leader_slices=2
+2026-12-19T09:50:56Z startup nginx pid=9 port=9000
+2026-12-19T09:50:56Z startup java pid=14 port=8080 diagnostics=1
+2026-12-19T09:50:56.603239038Z startup availableProcessors=2
+2026-12-19T09:50:57.239990297Z trace count=0
+2026-12-19T09:51:02.242233874Z trace count=179 step=spring.beans.instantiate bean=&entityManagerFactory ms=1826 step=spring.context.refresh bean=- ms=4338
+2026-12-19T09:51:05Z startup gc_pauses=58 max_gc_ms=186.395 safepoints=57 max_safepoint_ms=186.610
+2026-12-19T09:51:07.242560729Z trace count=548 step=spring.beans.instantiate bean=shopOwnerService ms=65 step=spring.beans.instantiate bean=ownerShopController ms=68 step=spring.context.refresh bean=- ms=9338
+2026-12-19T09:51:08Z startup tomcat listening elapsed_s=13
+2026-12-19T09:51:09Z startup watchdog=ready elapsed_s=13 action=stop_sampling java_pid=14
+2026-12-19T09:51:09Z startup gc_pauses=75 max_gc_ms=186.395 safepoints=73 max_safepoint_ms=186.610
+Readiness, memory.peak bytes and events
+{"status":"UP"} poll=12
+331386880
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+/actuator/health HTTP/1.1 200
+/actuator/health/readiness HTTP/1.1 200
+/api/v1/shops HTTP/1.1 200
+/api/v1/visits HTTP/1.1 401
+/v3/api-docs HTTP/1.1 401
+/api/v1/auth/refresh HTTP/1.1 403
+
+--- freshrelease v7 ---
+2026-12-19T09:51:15Z startup elapsed_s=0 observer=unavailable  cgroup=2 quota_us=200000 period_us=100000 usage_us=208538 throttled_us=0 periods=3 throttled=0 limit=1073741824 current=8409088 peak=8433664 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=0 stime_ticks=2 threads=2 leader_cpu=4 policy=0 rss_kb=15104 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=11093909 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:51:20.705299248Z Successfully validated 15 migrations (execution time 00:00.029s)
+2026-12-19T09:51:21.690452603Z Successfully applied 15 migrations to schema "public", now at version v15 (execution time 00:00.684s)
+2026-12-19T09:51:25Z startup elapsed_s=10 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=12328676 throttled_us=227431 periods=104 throttled=7 limit=1073741824 current=271597568 peak=271605760 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1038 stime_ticks=148 threads=23 leader_cpu=4 policy=0 rss_kb=277316 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=11093909 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:51:27.912127567Z Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T09:51:27.948814506Z Started GullyGroomApplication in 11.32 seconds (process running for 12.239)
+2026-12-19T09:51:28Z startup elapsed_s=13 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=15948306 throttled_us=227431 periods=134 throttled=7 limit=1073741824 current=330838016 peak=332038144 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1360 stime_ticks=181 threads=34 leader_cpu=4 policy=0 rss_kb=336336 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=11093909 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:51:15Z startup nginx pid=9 port=9000
+2026-12-19T09:51:15Z startup java pid=14 port=8080 diagnostics=1
+2026-12-19T09:51:15Z startup gc_pauses=0 max_gc_ms=0.000 safepoints=0 max_safepoint_ms=0.000
+2026-12-19T09:51:15.923191281Z startup availableProcessors=2
+2026-12-19T09:51:16.628380775Z trace count=0
+2026-12-19T09:51:21.630158465Z trace count=166 step=spring.beans.instantiate bean=flywayInitializer ms=1200 step=spring.beans.instantiate bean=&entityManagerFactory ms=1412 step=spring.context.refresh bean=- ms=4356
+2026-12-19T09:51:25Z startup gc_pauses=60 max_gc_ms=187.106 safepoints=60 max_safepoint_ms=187.262
+2026-12-19T09:51:26.645499412Z trace count=485 step=spring.data.repository.proxy bean=- ms=48 step=spring.data.repository.init bean=- ms=48 step=spring.beans.instantiate bean=shopAmenityRepository ms=53 step=spring.beans.instantiate bean=shopAdminService ms=533 step=spring.beans.instantiate bean=adminShopController ms=536 step=spring.context.refresh bean=- ms=9372
+2026-12-19T09:51:28Z startup tomcat listening elapsed_s=13
+2026-12-19T09:51:28Z startup watchdog=ready elapsed_s=13 action=stop_sampling java_pid=14
+2026-12-19T09:51:28Z startup gc_pauses=76 max_gc_ms=187.106 safepoints=75 max_safepoint_ms=187.262
+Readiness, memory.peak bytes and events
+{"status":"UP"} poll=12
+332038144
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+/actuator/health HTTP/1.1 200
+/actuator/health/readiness HTTP/1.1 200
+/api/v1/shops HTTP/1.1 200
+/api/v1/visits HTTP/1.1 401
+/v3/api-docs HTTP/1.1 401
+/api/v1/auth/refresh HTTP/1.1 403
+
+--- throttled v7 ---
+2026-12-19T09:53:24Z startup elapsed_s=0 observer=unavailable  cgroup=2 quota_us=25000 period_us=100000 usage_us=274412 throttled_us=1961308 periods=10 throttled=9 limit=1073741824 current=5029888 peak=9072640 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=R utime_ticks=0 stime_ticks=1 threads=1 leader_cpu=9 policy=0 rss_kb=1536 leader_voluntary=0 leader_involuntary=5 leader_runtime_ns=19853841 leader_wait_ns=284384068 leader_slices=5
+2026-12-19T09:53:34Z startup elapsed_s=10 observer=armed  cgroup=2 quota_us=25000 period_us=100000 usage_us=2701681 throttled_us=14922226 periods=108 throttled=107 limit=1073741824 current=59817984 peak=61202432 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=135 stime_ticks=89 threads=16 leader_cpu=9 policy=0 rss_kb=70660 leader_voluntary=1 leader_involuntary=8 leader_runtime_ns=50241820 leader_wait_ns=551383278 leader_slices=9
+2026-12-19T09:53:44Z startup elapsed_s=20 observer=armed  cgroup=2 quota_us=25000 period_us=100000 usage_us=5186493 throttled_us=27641742 periods=207 throttled=206 limit=1073741824 current=99045376 peak=99672064 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=310 stime_ticks=141 threads=16 leader_cpu=9 policy=0 rss_kb=108988 leader_voluntary=1 leader_involuntary=8 leader_runtime_ns=50241820 leader_wait_ns=551383278 leader_slices=9
+2026-12-19T09:53:55Z startup elapsed_s=30 observer=armed  cgroup=2 quota_us=25000 period_us=100000 usage_us=7852425 throttled_us=41123231 periods=314 throttled=313 limit=1073741824 current=144084992 peak=144281600 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=499 stime_ticks=197 threads=19 leader_cpu=9 policy=0 rss_kb=152512 leader_voluntary=1 leader_involuntary=8 leader_runtime_ns=50241820 leader_wait_ns=551383278 leader_slices=9
+2026-12-19T09:53:56.713064014Z Successfully validated 15 migrations (execution time 00:00.221s)
+2026-12-19T09:53:56.738385171Z Schema "public" is up to date. No migration necessary.
+2026-12-19T09:54:05Z startup elapsed_s=40 observer=armed  cgroup=2 quota_us=25000 period_us=100000 usage_us=10302479 throttled_us=52637138 periods=412 throttled=411 limit=1073741824 current=201687040 peak=201818112 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=688 stime_ticks=234 threads=21 leader_cpu=9 policy=0 rss_kb=209252 leader_voluntary=1 leader_involuntary=8 leader_runtime_ns=50241820 leader_wait_ns=551383278 leader_slices=9
+2026-12-19T09:54:14Z startup elapsed_s=50 observer=armed  cgroup=2 quota_us=25000 period_us=100000 usage_us=12680463 throttled_us=63075591 periods=507 throttled=506 limit=1073741824 current=238379008 peak=238936064 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=886 stime_ticks=259 threads=21 leader_cpu=9 policy=0 rss_kb=245388 leader_voluntary=1 leader_involuntary=8 leader_runtime_ns=50241820 leader_wait_ns=551383278 leader_slices=9
+2026-12-19T09:54:25Z startup elapsed_s=60 observer=capturing_1  cgroup=2 quota_us=25000 period_us=100000 usage_us=15321989 throttled_us=73919676 periods=613 throttled=613 limit=1073741824 current=298545152 peak=299028480 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1108 stime_ticks=287 threads=22 leader_cpu=9 policy=0 rss_kb=304792 leader_voluntary=1 leader_involuntary=8 leader_runtime_ns=50241820 leader_wait_ns=551383278 leader_slices=9
+2026-12-19T09:54:31.535095042Z Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T09:54:32.120280274Z Started GullyGroomApplication in 61.398 seconds (process running for 67.002)
+2026-12-19T09:54:36Z startup elapsed_s=71 observer=complete_2  cgroup=2 quota_us=25000 period_us=100000 usage_us=18215781 throttled_us=90371441 periods=729 throttled=728 limit=1073741824 current=344854528 peak=346148864 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1351 stime_ticks=316 threads=39 leader_cpu=9 policy=0 rss_kb=347296 leader_voluntary=1 leader_involuntary=8 leader_runtime_ns=50241820 leader_wait_ns=551383278 leader_slices=9
+2026-12-19T09:53:24Z startup nginx pid=11 port=9000
+2026-12-19T09:53:24Z startup java pid=20 port=8080 diagnostics=1
+2026-12-19T09:53:26.418290572Z startup availableProcessors=1
+2026-12-19T09:53:30.721261356Z trace count=0
+2026-12-19T09:53:34Z startup gc_pauses=13 max_gc_ms=89.338 safepoints=14 max_safepoint_ms=89.549
+2026-12-19T09:53:35.724065340Z trace count=10 step=spring.context.config-classes.parse bean=- ms=406 step=spring.context.beandef-registry.post-process bean=- ms=489 step=spring.context.beans.post-process bean=- ms=608 step=spring.context.refresh bean=- ms=699
+2026-12-19T09:53:40.724525218Z trace count=10 step=spring.context.config-classes.parse bean=- ms=5406 step=spring.context.beandef-registry.post-process bean=- ms=5490 step=spring.context.beans.post-process bean=- ms=5608 step=spring.context.refresh bean=- ms=5699
+2026-12-19T09:53:44Z startup gc_pauses=31 max_gc_ms=192.605 safepoints=31 max_safepoint_ms=197.797
+2026-12-19T09:53:45.724890381Z trace count=18 step=spring.context.config-classes.enhance bean=- ms=93 step=spring.context.bean-factory.post-process bean=- ms=93 step=spring.context.beans.post-process bean=- ms=10608 step=spring.context.refresh bean=- ms=10700
+2026-12-19T09:53:50.829508132Z trace count=103 step=spring.boot.webserver.create bean=- ms=2101 step=spring.context.refresh bean=- ms=15804
+2026-12-19T09:53:55Z startup gc_pauses=42 max_gc_ms=220.231 safepoints=44 max_safepoint_ms=220.393
+2026-12-19T09:53:55.829939105Z trace count=166 step=spring.beans.instantiate bean=flywayInitializer ms=905 step=spring.beans.instantiate bean=&entityManagerFactory ms=3214 step=spring.context.refresh bean=- ms=20805
+2026-12-19T09:54:00.830220701Z trace count=179 step=spring.beans.instantiate bean=&entityManagerFactory ms=8214 step=spring.context.refresh bean=- ms=25805
+2026-12-19T09:54:05Z startup gc_pauses=49 max_gc_ms=293.780 safepoints=56 max_safepoint_ms=293.962
+2026-12-19T09:54:05.830523295Z trace count=179 step=spring.beans.instantiate bean=&entityManagerFactory ms=13214 step=spring.context.refresh bean=- ms=30805
+2026-12-19T09:54:10.830792749Z trace count=191 step=spring.beans.instantiate bean=userAccountRepository ms=617 step=spring.beans.instantiate bean=adminBootstrapRunner ms=1215 step=spring.context.refresh bean=- ms=35806
+2026-12-19T09:54:14Z startup gc_pauses=55 max_gc_ms=403.872 safepoints=68 max_safepoint_ms=404.058
+2026-12-19T09:54:15.831113234Z trace count=282 step=spring.beans.instantiate bean=brevoEmailSender ms=410 step=spring.beans.instantiate bean=verificationChallengeService ms=608 step=spring.beans.instantiate bean=authService ms=3300 step=spring.beans.instantiate bean=authController ms=3308 step=spring.context.refresh bean=- ms=40806
+2026-12-19T09:54:20.831438492Z trace count=379 step=spring.beans.instantiate bean=jacksonJsonMapper ms=0 step=spring.beans.instantiate bean=visitPayments ms=1 step=spring.beans.instantiate bean=visitActions ms=2 step=spring.context.refresh bean=- ms=45806
+2026-12-19T09:54:25.214681894Z startup dump=1 uptime_ms=60001 threads=16
+2026-12-19T09:54:25.419060988Z startup dump_complete=1
+2026-12-19T09:54:25Z startup gc_pauses=71 max_gc_ms=494.487 safepoints=87 max_safepoint_ms=581.835
+2026-12-19T09:54:25.831748629Z trace count=516 step=spring.beans.instantiate bean=shopAdminService ms=3999 step=spring.beans.instantiate bean=adminShopController ms=4001 step=spring.context.refresh bean=- ms=50807
+2026-12-19T09:54:30.832033706Z trace count=792 step=spring.beans.instantiate bean=org.springframework.boot.servlet.autoconfigure.actuate.web.ServletManagementContextAutoConfiguration ms=1 step=spring.context.refresh bean=- ms=55807
+2026-12-19T09:54:31Z startup tomcat listening elapsed_s=67
+2026-12-19T09:54:35.118838949Z startup dump=2 uptime_ms=70001 threads=29
+2026-12-19T09:54:35.213588338Z startup dump_complete=2
+2026-12-19T09:54:36Z startup watchdog=ready elapsed_s=71 action=stop_sampling java_pid=20
+2026-12-19T09:54:36Z startup gc_pauses=76 max_gc_ms=494.487 safepoints=100 max_safepoint_ms=581.835
+Readiness, memory.peak bytes and events
+{"status":"UP"} poll=65
+345886720
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+
+--- invalid v7 ---
+2026-12-19T09:51:35Z startup elapsed_s=0 observer=unavailable  cgroup=2 quota_us=200000 period_us=100000 usage_us=150648 throttled_us=0 periods=2 throttled=0 limit=1073741824 current=6823936 peak=7016448 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=0 stime_ticks=1 threads=2 leader_cpu=6 policy=0 rss_kb=11136 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=8305866 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:51:39.537097494Z Successfully validated 15 migrations (execution time 00:00.043s)
+2026-12-19T09:51:39.555922496Z Schema "public" is up to date. No migration necessary.
+2026-12-19T09:51:41.516759994Z Application run failed
+2026-12-19T09:51:35Z startup nginx pid=9 port=9000
+2026-12-19T09:51:35Z startup java pid=14 port=8080 diagnostics=1
+2026-12-19T09:51:35Z startup gc_pauses=0 max_gc_ms=0.000 safepoints=0 max_safepoint_ms=0.000
+2026-12-19T09:51:36.062876420Z startup availableProcessors=2
+2026-12-19T09:51:36.504576474Z trace count=0
+2026-12-19T09:51:41.506569115Z trace count=180
+2026-12-19T09:51:41Z startup java (pid 14) exited with status 1
+2026-12-19T09:51:42Z startup supervisor shutdown complete
+Schema validation: missing column [meta_value] in table [app_metadata]","logger
+
+--- deadline v7 ---
+2026-12-19T09:51:14Z startup elapsed_s=0 observer=unavailable  cgroup=2 quota_us=200000 period_us=100000 usage_us=322829 throttled_us=0 periods=5 throttled=0 limit=1073741824 current=4571136 peak=5242880 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=R utime_ticks=1 stime_ticks=1 threads=1 leader_cpu=4 policy=0 rss_kb=1664 leader_voluntary=0 leader_involuntary=1 leader_runtime_ns=28866995 leader_wait_ns=30358 leader_slices=2
+2026-12-19T09:51:20.360665855Z Successfully validated 15 migrations (execution time 00:00.043s)
+2026-12-19T09:51:20.380984323Z Schema "public" is up to date. No migration necessary.
+2026-12-19T09:51:24Z startup elapsed_s=10 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=9152932 throttled_us=172068 periods=80 throttled=6 limit=1073741824 current=166846464 peak=171950080 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=T utime_ticks=732 stime_ticks=135 threads=22 leader_cpu=4 policy=0 rss_kb=176104 leader_voluntary=2 leader_involuntary=1 leader_runtime_ns=73940896 leader_wait_ns=30358 leader_slices=3
+2026-12-19T09:51:33Z startup elapsed_s=20 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=9261382 throttled_us=172068 periods=99 throttled=6 limit=1073741824 current=167403520 peak=171950080 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=T utime_ticks=732 stime_ticks=135 threads=22 leader_cpu=4 policy=0 rss_kb=176104 leader_voluntary=2 leader_involuntary=1 leader_runtime_ns=73940896 leader_wait_ns=30358 leader_slices=3
+2026-12-19T09:51:38Z startup elapsed_s=25 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=9319791 throttled_us=172068 periods=109 throttled=6 limit=1073741824 current=167235584 peak=171950080 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=T utime_ticks=732 stime_ticks=135 threads=22 leader_cpu=4 policy=0 rss_kb=176104 leader_voluntary=2 leader_involuntary=1 leader_runtime_ns=73940896 leader_wait_ns=30358 leader_slices=3
+2026-12-19T09:51:13Z startup nginx pid=9 port=9000
+2026-12-19T09:51:14Z startup java pid=14 port=8080 diagnostics=1
+2026-12-19T09:51:14.494935284Z startup availableProcessors=2
+2026-12-19T09:51:15.595896044Z trace count=0
+2026-12-19T09:51:20.599375964Z trace count=179 step=spring.beans.instantiate bean=&entityManagerFactory ms=897 step=spring.context.refresh bean=- ms=3988
+2026-12-19T09:51:24Z startup gc_pauses=45 max_gc_ms=82.364 safepoints=43 max_safepoint_ms=89.303
+2026-12-19T09:51:33Z startup gc_pauses=45 max_gc_ms=82.364 safepoints=43 max_safepoint_ms=89.303
+2026-12-19T09:51:38Z startup startup bind deadline expired elapsed_s=25 exit=124
+2026-12-19T09:51:38Z startup gc_pauses=45 max_gc_ms=82.364 safepoints=43 max_safepoint_ms=89.303
+2026-12-19T09:52:08Z startup shutdown grace expired
+2026-12-19T09:52:08Z startup supervisor shutdown complete
+docker wait 124, OOMKilled=false
+
+--- limited v7 ---
+[0.014s][info][gc,init] Heap Max Capacity: 718M
+2026-12-19T09:51:43Z startup elapsed_s=0 observer=unavailable  cgroup=2 quota_us=200000 period_us=100000 usage_us=111031 throttled_us=0 periods=2 throttled=0 limit=1073741824 current=7741440 peak=7958528 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=0 stime_ticks=1 threads=2 leader_cpu=4 policy=0 rss_kb=13056 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=3851499 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:51:48.145291317Z Successfully validated 15 migrations (execution time 00:00.039s)
+2026-12-19T09:51:48.167909704Z Schema "public" is up to date. No migration necessary.
+2026-12-19T09:51:54Z startup elapsed_s=10 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=14390696 throttled_us=443734 periods=103 throttled=11 limit=1073741824 current=426897408 peak=426942464 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1186 stime_ticks=220 threads=40 leader_cpu=4 policy=0 rss_kb=429008 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=3851499 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:51:54.798152334Z Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T09:51:54.825717011Z Started GullyGroomApplication in 9.86 seconds (process running for 10.926)
+2026-12-19T09:51:55Z startup elapsed_s=11 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=16422040 throttled_us=453461 periods=120 throttled=12 limit=1073741824 current=448524288 peak=449499136 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1361 stime_ticks=244 threads=57 leader_cpu=4 policy=0 rss_kb=450656 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=3851499 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:51:43Z startup nginx pid=9 port=9000
+2026-12-19T09:51:43Z startup java pid=14 port=8080 diagnostics=1
+2026-12-19T09:51:43Z startup gc_pauses=0 max_gc_ms=0.000 safepoints=0 max_safepoint_ms=0.000
+2026-12-19T09:51:43.995912952Z startup availableProcessors=12
+2026-12-19T09:51:54Z startup gc_pauses=51 max_gc_ms=12.670 safepoints=55 max_safepoint_ms=46.969
+2026-12-19T09:51:55Z startup tomcat listening elapsed_s=11
+2026-12-19T09:51:55Z startup watchdog=ready elapsed_s=11 action=stop_sampling java_pid=14
+2026-12-19T09:51:55Z startup gc_pauses=52 max_gc_ms=13.185 safepoints=57 max_safepoint_ms=46.969
+Readiness, memory.peak bytes and events
+{"status":"UP"} poll=11
+449499136
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+
+--- recover v7 ---
+2026-12-19T09:52:18Z startup elapsed_s=0 observer=unavailable  cgroup=2 quota_us=200000 period_us=100000 usage_us=164484 throttled_us=0 periods=2 throttled=0 limit=1073741824 current=5906432 peak=5992448 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=R utime_ticks=0 stime_ticks=0 threads=1 leader_cpu=8 policy=0 rss_kb=2176 leader_voluntary=0 leader_involuntary=0 leader_runtime_ns=16968134 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:52:22.622923Z Successfully validated 15 migrations (execution time 00:00.036s)
+2026-12-19T09:52:22.650939493Z Schema "public" is up to date. No migration necessary.
+2026-12-19T09:52:28.107477772Z Tomcat started on port 8080 (http) with context path '/'
+2026-12-19T09:52:28.133369538Z Started GullyGroomApplication in 8.973 seconds (process running for 9.753)
+2026-12-19T09:52:29Z startup elapsed_s=10 observer=armed  cgroup=2 quota_us=200000 period_us=100000 usage_us=13428618 throttled_us=120301 periods=109 throttled=4 limit=1073741824 current=334917632 peak=336875520 low=0 high=0 max=0 oom=0 oom_kill=0 oom_group_kill=0 state=S utime_ticks=1097 stime_ticks=206 threads=36 leader_cpu=8 policy=0 rss_kb=340908 leader_voluntary=1 leader_involuntary=0 leader_runtime_ns=36602934 leader_wait_ns=0 leader_slices=1
+2026-12-19T09:52:36.806635469Z Redis health check failed
+2026-12-19T09:52:18Z startup nginx pid=9 port=9000
+2026-12-19T09:52:18Z startup java pid=14 port=8080 diagnostics=1
+2026-12-19T09:52:18.638974605Z startup availableProcessors=2
+2026-12-19T09:52:19.160679720Z trace count=0
+2026-12-19T09:52:24.163237113Z trace count=179 step=spring.beans.instantiate bean=&entityManagerFactory ms=1996 step=spring.context.refresh bean=- ms=4428
+2026-12-19T09:52:28Z startup tomcat listening elapsed_s=10
+2026-12-19T09:52:29Z startup watchdog=ready elapsed_s=10 action=stop_sampling java_pid=14
+2026-12-19T09:52:29Z startup gc_pauses=75 max_gc_ms=102.840 safepoints=75 max_safepoint_ms=103.014
+readiness during Redis loss, liveness during loss, readiness after restore twice: ['HTTP/1.1 503', 'HTTP/1.1 200', 'HTTP/1.1 200', 'HTTP/1.1 200']
+Readiness, memory.peak bytes and events
+{"status":"UP"} poll=10
+336875520
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+
+--- regression logs ---
+[INFO] Tests run: 94, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+Test Files  8 passed (8)
+Tests  82 passed (82)
+✖ 10 problems (0 errors, 10 warnings)
+✓ built in 1.63s

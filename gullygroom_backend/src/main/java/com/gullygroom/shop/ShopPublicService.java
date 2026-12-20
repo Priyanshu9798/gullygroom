@@ -20,6 +20,7 @@ public class ShopPublicService {
 
     private static final int MAX_PAGE_SIZE = 50;
 
+    private final com.gullygroom.operations.MediaLibrary media;
     private final ShopRepository shopRepository;
     private final ShopAddressRepository addressRepository;
     private final ShopBusinessHourRepository businessHourRepository;
@@ -28,6 +29,7 @@ public class ShopPublicService {
     private final AmenityRepository amenityRepository;
 
     public ShopPublicService(
+            com.gullygroom.operations.MediaLibrary media,
             ShopRepository shopRepository,
             ShopAddressRepository addressRepository,
             ShopBusinessHourRepository businessHourRepository,
@@ -35,6 +37,7 @@ public class ShopPublicService {
             ShopPolicyRepository policyRepository,
             AmenityRepository amenityRepository
     ) {
+        this.media = media;
         this.shopRepository = shopRepository;
         this.addressRepository = addressRepository;
         this.businessHourRepository = businessHourRepository;
@@ -82,6 +85,7 @@ public class ShopPublicService {
                                 row -> ShopDtos.AmenityResponse.from((Amenity) row[1]),
                                 Collectors.toList())));
 
+        var covers = media.covers(shopIds);
         Page<ShopDtos.PublicShopSummaryResponse> mapped = result.map(s -> {
             ShopAddress a = addresses.get(s.getId());
             return new ShopDtos.PublicShopSummaryResponse(
@@ -94,7 +98,7 @@ public class ShopPublicService {
                     a != null ? a.getCity() : null,
                     a != null ? a.getLatitude() : null,
                     a != null ? a.getLongitude() : null,
-                    amenitiesByShop.getOrDefault(s.getId(), List.of()));
+                    amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()));
         });
         return PageResponse.from(mapped);
     }

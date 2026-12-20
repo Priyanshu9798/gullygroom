@@ -1,0 +1,192 @@
+// Optional second instance of the actual application on the browser test's disposable data.
+// No published ports, registry pulls, mounted files, provider credentials or hosted endpoints.
+const { spawnSync } = require("node:child_process");
+const { randomUUID, generateKeyPairSync } = require("node:crypto");
+const assert = require("node:assert/strict");
+const env = process.env;
+assert.match(env.GG_ACCEPT_IMAGE, /^sha256:[0-9a-f]{64}$/);
+assert.match(env.FIXTURE_PG, /^[0-9a-f]{64}$/);
+const network = "gg-accept-" + randomUUID();
+function docker(args, input, cleanup = false) {
+  const result = spawnSync("docker", args, {
+    input,
+    encoding: "utf8",
+    timeout: input ? 140000 : 25000,
+  });
+  if (!cleanup && result.status !== 0)
+    throw Error("Docker " + args[0] + " failed " + result.stderr.slice(-440));
+  if (input) console.log(result.stdout.trim());
+  return result.stdout?.trim();
+}
+const pair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+Object.assign(env, {
+  JWT_PRIVATE_KEY_PEM: pair.privateKey.export({ type: "pkcs8", format: "pem" }),
+  JWT_PUBLIC_KEY_PEM: pair.publicKey.export({ type: "spki", format: "pem" }),
+  REDIS_PASSWORD: randomUUID(),
+  OTP_HMAC_SECRET: randomUUID() + randomUUID(),
+});
+const run = ["run", "--pull=never", "--network", network];
+const ids = [];
+docker(["network", "create", "--internal", network]);
+try {
+  docker([
+    "network",
+    "connect",
+    "--alias",
+    "fixture-pg",
+    network,
+    env.FIXTURE_PG,
+  ]);
+  ids.push(
+    docker([
+      ...run,
+      "-d",
+      "--network-alias",
+      "cache",
+      "-e",
+      "REDIS_PASSWORD",
+      "redis:7.4.12-alpine",
+      "sh",
+      "-c",
+      'exec redis-server --requirepass "$REDIS_PASSWORD"',
+    ]),
+  );
+  ids.push(
+    docker([
+      ...run,
+      "-d",
+      "--network-alias",
+      "app",
+      "--cpus=2",
+      "--memory=1024m",
+      ...[
+        "DB_USERNAME",
+        "DB_PASSWORD",
+        "DB_URL",
+        "JWT_PRIVATE_KEY_PEM",
+        "JWT_PUBLIC_KEY_PEM",
+        "REDIS_PASSWORD",
+        "OTP_HMAC_SECRET",
+        "SPRING_PROFILES_ACTIVE=prod",
+        "JWT_ISSUER=https://accept.invalid",
+        "JWT_AUDIENCE=accept",
+        "REDIS_HOST=cache",
+        "REDIS_PORT=6379",
+        "CORS_ALLOWED_ORIGINS=https://accept.invalid",
+        "BOOKING_EMAIL_ENABLED=false",
+        "EMAIL_PROVIDER=none",
+        "ADMIN_BOOTSTRAP_ENABLED=false",
+      ].flatMap((v) => ["-e", v]),
+      env.GG_ACCEPT_IMAGE,
+    ]),
+  );
+  docker(
+    [
+      ...run,
+      "--rm",
+      "-i",
+      "-e",
+      "FIXTURE_LOGIN",
+      "node:22-bookworm-slim",
+      "node",
+      "--input-type=module",
+    ],
+    "import assert from 'node:assert/strict'; await (" +
+      smoke.toString() +
+      ")();",
+  );
+} finally {
+  for (const id of ids.reverse()) {
+    docker(["stop", "-t", "38", id], undefined, true);
+    docker(["rm", id], undefined, true);
+  }
+  docker(["network", "disconnect", network, env.FIXTURE_PG], undefined, true);
+  docker(["network", "rm", network], undefined, true);
+}
+
+async function smoke() {
+  const root = "http://app:9000";
+  const url = root + "/api/v1";
+  let ready = false;
+  for (let i = 0; i < 100; i++) {
+    try {
+      const r = await fetch(root + "/actuator/health/readiness", {
+        signal: AbortSignal.timeout(1800),
+      });
+      if (r.ok && (await r.json()).status === "UP") {
+        ready = true;
+        break;
+      }
+    } catch {
+      /* waiting for nginx */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  assert.ok(ready, "prod readiness");
+  async function login(role) {
+    const csrf = await fetch(url + "/auth/csrf");
+    const cookie = csrf.headers.get("set-cookie").split(";")[0];
+    const token = await csrf.json();
+    const r = await fetch(url + "/auth/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        cookie,
+        [token.headerName]: token.token,
+      },
+      body: JSON.stringify({
+        identifier: role + "@example.invalid",
+        password: process.env.FIXTURE_LOGIN,
+      }),
+    });
+    assert.equal(r.status, 200, "prod login " + role + " " + r.status);
+    const access = (await r.json()).accessToken;
+    return async (path, data, expected = 200) => {
+      const res = await fetch(url + path, {
+        method: data ? "POST" : "GET",
+        headers: {
+          Authorization: "Bearer " + access,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+      });
+      assert.equal(res.status, expected, path + " HTTP " + res.status);
+      return res.json();
+    };
+  }
+  const owner = await login("owner");
+  const [shop] = await owner("/owner/shops");
+  const details = "/visits/readiness/" + shop.id + "/details";
+  assert.ok((await owner(details)).ready);
+  const customer = await login("customer");
+  await customer(details, undefined, 403);
+  const options = await customer("/visits/options?slug=" + shop.slug);
+  assert.equal(options.offers.length, 2);
+  assert.equal(options.unavailable.length, 1);
+  const visit = (await customer("/visits?owner=false&staff=false")).rows.find(
+    (v) => v.state === "CONFIRMED",
+  );
+  assert.ok(visit);
+  const date = new Date(visit.starts).toISOString().slice(0, 10);
+  const offer = options.offers.find((o) => o.barber === "Second Barber");
+  const slots = await customer("/visits/slots", {
+    date,
+    pick: {
+      shop: shop.id,
+      chair: 0,
+      mode: "SPECIFIC",
+      staff: offer.staff,
+      services: [offer.service],
+    },
+  });
+  assert.ok(
+    slots.length &&
+      slots.every((s) => Date.parse(s.pick.start) > Date.parse(visit.starts)),
+  );
+  assert.equal(slots[0].pick.start, date + "T04:15:00Z");
+  const quote = await customer("/visits/quote", slots[0].pick);
+  assert.equal(quote.pick.start, slots[0].pick.start);
+  console.log(
+    "Prod image verified login, owner readiness, customer denial, 2 offers, 1 unavailable, confirmed visit, next slot 09:45 IST and quote",
+  );
+}

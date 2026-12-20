@@ -49,6 +49,7 @@ class CatalogService {
 
     Map<String, Object> save(long shop, Long id, Item p) {
         access.lock(shop);
+        if (id != null && !"ACTIVE".equals(p.status)) access.protectVisits(shop, null, null, id);
         if (!Set.of(0, 5, 10).contains(p.buffer)) throw new BusinessRuleException(
             "Cleanup must be 0, 5 or 10 minutes."
         );
@@ -98,6 +99,7 @@ class CatalogService {
 
     void archive(long shop, long id, long version) {
         access.lock(shop);
+        access.protectVisits(shop, null, null, id);
         SalonAccess.changed(
             access.db.update(
                 """

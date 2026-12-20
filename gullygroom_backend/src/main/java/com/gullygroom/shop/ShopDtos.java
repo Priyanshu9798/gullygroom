@@ -255,7 +255,8 @@ public final class ShopDtos {
             String city,
             BigDecimal latitude,
             BigDecimal longitude,
-            List<AmenityResponse> amenities
+            List<AmenityResponse> amenities,
+            java.util.Map<Integer,String> cover
     ) {
     }
 

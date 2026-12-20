@@ -1,6 +1,7 @@
 // The customer's area: quick re-book, appointments, saved favorites, profile, notifications and support.
 
 import { useState } from "react";
+import MediaEditor from "@/features/media/MediaEditor";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -30,7 +31,8 @@ import {
 } from "@/mocks/engine";
 import { formatDate, formatTime, money, nextDate, brand, dataMode } from "@/config/brand";
 import { Workspace } from "./layout";
-import { visibleBookings, BookingRow } from "./appointment";
+import { visibleBookings } from "./visibleBookings";
+import { BookingRow } from "./appointment";
 
 // Computes up to 3 upcoming one-tap open slots for a past visit.
 function findQuickSlots(state, shop, serviceIds, preferredStaffId) {
@@ -929,6 +931,9 @@ export function Account({ view }) {
       {/* ===== Screen: Profile ===== */}
       {view === "profile" && (
         <>
+          {dataMode === "http" && u.role === "CUSTOMER" && (
+            <MediaEditor key={u.id} title="Profile photo" kind="AVATAR" target={u.id} />
+          )}
           <div className="two-col">
             <form
               className="form-grid"

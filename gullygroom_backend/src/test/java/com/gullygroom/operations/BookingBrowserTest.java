@@ -22,13 +22,19 @@ import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = { "server.address=127.0.0.1", "app.rate-limit.enabled=true" }
+    properties = { "logging.level.org.springframework.web=INFO", "server.address=127.0.0.1", "app.rate-limit.enabled=true" }
 )
 @ActiveProfiles("test")
-@EnabledIfEnvironmentVariable(named = "GG_BROWSER", matches = "true")
-class BookingBrowserTest {
+abstract class BrowserFixture {
+
+    // Stop the client before Testcontainers removes Redis and triggers reconnects.
+    @org.junit.jupiter.api.AfterAll
+    static void stopRedisClient(@Autowired org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory client) {
+        client.stop();
+    }
 
     @Container
     @ServiceConnection
@@ -59,12 +65,7 @@ class BookingBrowserTest {
     @MockitoBean
     EmailSender email;
 
-    @Test
-    void browser() throws Exception {
-        String pwd = "Aa1!" + UUID.randomUUID();
-        var seed = new BookingDemo(db, encoder);
-        seed.password = pwd;
-        seed.seed();
+    void launch(String pwd, java.nio.file.Path mailbox) throws Exception {
         gateway.key = "rzp_test_fixture";
         gateway.secret = UUID.randomUUID().toString();
         doAnswer(call ->
@@ -99,20 +100,35 @@ class BookingBrowserTest {
             .fetch(anyString());
         var runner = new ProcessBuilder("node", "src/test/browser/booking.cjs")
             .redirectErrorStream(true)
-            .inheritIO();
+            .redirectOutput(ProcessBuilder.Redirect.PIPE);
         runner.environment().put("TEST_PORT", "" + port);
         runner.environment().put("TEST_LOGIN", pwd);
         runner.environment().put("TEST_SIGN", gateway.secret);
         runner
             .environment()
             .put("TEST_DATE", LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(2).toString());
+        if (mailbox != null) runner.environment().put("TEST_MAILBOX", mailbox.toString());
         var proc = runner.start();
         try {
             assertThat(proc.waitFor(150, TimeUnit.SECONDS)).isTrue();
+            System.out.println(new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             assertThat(proc.exitValue()).isZero();
         } finally {
             if (proc.isAlive()) proc.destroyForcibly();
         }
+    }
+}
+
+@EnabledIfEnvironmentVariable(named = "GG_BROWSER", matches = "true")
+class BookingBrowserTest extends BrowserFixture {
+
+    @Test
+    void browser() throws Exception {
+        String pwd = "Aa1!" + UUID.randomUUID();
+        var seed = new BookingDemo(db, encoder);
+        seed.password = pwd;
+        seed.seed();
+        launch(pwd, null);
         assertThat(
             db.queryForObject("select count(*) from gg_visits where state='CONFIRMED'", Integer.class)
         ).isEqualTo(2);

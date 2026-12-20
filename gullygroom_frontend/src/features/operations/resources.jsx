@@ -1,3 +1,4 @@
+import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
 import { useState } from "react";
 import { Armchair, Scissors, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -78,9 +79,14 @@ function Editor({ kind, path, record: r = {}, people, close }) {
             />
             <Field name="bio" label="Biography" value={r.bio} optional maxLength={800} />
             <Toggle name="bookable" value={r.bookable}>
-              Include in operational checks
+              Accept online bookings as a barber
             </Toggle>
-            {!r.id && <p>This profile will use your own owner account.</p>}
+            {!r.id && (
+              <p>
+                This uses your owner account. Choose whether to take appointments, then assign
+                services and add working shifts.
+              </p>
+            )}
           </>
         ) : (
           <>
@@ -228,7 +234,13 @@ function Maintenance({ path, zone }) {
   );
 }
 export function Resources({ kind, root, rows, people = [], links = [], zone }) {
-  const [edit, setEdit] = useState(null);
+  const [edit, setEdit] = useState(() =>
+    kind === "staff" &&
+    !rows.some((r) => r.self) &&
+    new URLSearchParams(window.location.search).get("tab") === "self"
+      ? {}
+      : null,
+  );
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
   const [block, setBlock] = useState(null);
@@ -277,15 +289,23 @@ export function Resources({ kind, root, rows, people = [], links = [], zone }) {
           }}
         />
         <Button
-          disabled={kind === "chairs" && rows.filter((r) => r.status !== "ARCHIVED").length >= 4}
+          disabled={
+            (kind === "staff" && rows.some((r) => r.self)) ||
+            (kind === "chairs" && rows.filter((r) => r.status !== "ARCHIVED").length >= 4)
+          }
           onClick={() => setEdit({})}
         >
-          {kind === "staff" ? "I also provide services" : "Add " + names[kind]}
+          {kind === "staff"
+            ? rows.some((r) => r.self)
+              ? "Owner profile added"
+              : "I also provide services"
+            : "Add " + names[kind]}
         </Button>
       </div>
       {kind === "staff" && (
         <p className="text-sm">
-          Use Invitations to add employees. Each employee must verify a staff account.
+          Use Invitations to add employees. After they accept, edit their profile to enable online
+          bookings, assign services and save shifts.
         </p>
       )}
       {last > 0 && (
@@ -335,7 +355,7 @@ export function Resources({ kind, root, rows, people = [], links = [], zone }) {
                   </p>
                   <p>{r.bio}</p>
                   <p>
-                    {r.bookable ? "Enabled for checks" : "Excluded from checks"} ·{" "}
+                    {r.bookable ? "Online bookings enabled" : "Online bookings disabled"} ·{" "}
                     {r.linked ? "Linked account" : "Offline profile"}
                   </p>
                   <Action
@@ -384,24 +404,14 @@ export function Resources({ kind, root, rows, people = [], links = [], zone }) {
                         }{" "}
                         assigned · Order {r.display_order}
                       </p>
-                      <details>
-                        <summary className="cursor-pointer">
-                          {r.has_image ? "Replace" : "Upload"} service image
-                        </summary>
-                        <Form
-                          path={url + "/image?version=" + r.version}
-                          method="PUT"
-                          build={(_, form) => form}
-                          label="Upload"
-                        >
-                          <Field
-                            type="file"
-                            label="JPEG or PNG up to 1 MiB"
-                            name="file"
-                            accept="image/jpeg,image/png"
-                          />
-                        </Form>
-                      </details>
+                      <MediaPanel label={"Manage image · " + r.name}>
+                        <MediaEditor
+                          title="Service image"
+                          kind="SERVICE"
+                          shop={Number(root.split("/").pop())}
+                          target={r.id}
+                        />
+                      </MediaPanel>
                     </>
                   )}
                 </>
@@ -436,14 +446,16 @@ export function Assignments({ root, staff, services, links }) {
             <p>
               Base · {rupees(s.price)} / {s.duration} min · {s.status}
             </p>
+            <p>{link?.active ? "Assigned" : "Not assigned"} · Save each service separately.</p>
             <Form
+              label="Save assignment"
               path={root + "/staff/" + staff + "/services/" + s.id}
               method="PUT"
               build={(d) => ({
                 customPrice: d.price || null,
                 customDuration: d.duration ? +d.duration : null,
                 version: link?.version,
-                active: !!d.active,
+                active: d.active === "yes",
               })}
             >
               <Field
@@ -466,9 +478,16 @@ export function Assignments({ root, staff, services, links }) {
                 value={link?.custom_duration}
                 placeholder="Inherit"
               />
-              <Toggle name="active" value={link?.active}>
-                Assigned
-              </Toggle>
+              <Field
+                name="active"
+                label="Offer this service"
+                value={link ? (link.active ? "yes" : "no") : ""}
+                options={[
+                  ["", "Choose assignment"],
+                  ["yes", "Assign to this barber"],
+                  ["no", "Keep unassigned"],
+                ]}
+              />
             </Form>
           </Card>
         );

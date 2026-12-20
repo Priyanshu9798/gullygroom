@@ -25,7 +25,8 @@ function problem(input) {
 }
 const isoDay = (date) => new Date(date + "T12:00Z").getUTCDay() || 7;
 
-function Editor({ path, week }) {
+function Editor({ path, week, root }) {
+  const hours = useResource(root + "/business-hours");
   const [rows, setRows] = useState(week.windows);
   const [date, setDate] = useState("");
   const [source, setSource] = useState(1);
@@ -123,6 +124,47 @@ function Editor({ path, week }) {
   }
   return (
     <>
+      <Card title="Use salon opening hours">
+        <p>
+          Copy open intervals into weekly shifts. This replaces weekly hours and breaks, keeps date
+          overrides and only takes effect after you save.
+        </p>
+        <Load query={hours}>
+          {(businessDays) => {
+            if (!Array.isArray(businessDays))
+              return <p role="alert">Opening hours could not be read.</p>;
+            const shifts = businessDays
+              .filter((d) => !d.closed)
+              .flatMap((d) =>
+                (d.intervals || []).map((i) => ({
+                  weekday: d.dayOfWeek,
+                  workDate: null,
+                  kind: "SHIFT",
+                  starts: i.startTime,
+                  ends: i.endTime,
+                })),
+              );
+            return shifts.length ? (
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  if (
+                    rows.some((r) => !r.workDate) &&
+                    !window.confirm("Replace weekly shifts and breaks in this draft?")
+                  )
+                    return;
+                  setRows([...rows.filter((r) => r.workDate), ...shifts]);
+                }}
+              >
+                Copy salon business hours
+              </Button>
+            ) : (
+              <p>Set salon opening hours first.</p>
+            );
+          }}
+        </Load>
+      </Card>
       <Card title="Copy weekly hours">
         <label>
           Copy from{" "}
@@ -220,7 +262,7 @@ function Editor({ path, week }) {
     </>
   );
 }
-export function Schedule({ path, readOnly }) {
+export function Schedule({ path, readOnly, root }) {
   const query = useResource(path);
   return (
     <Load query={query}>
@@ -247,7 +289,7 @@ export function Schedule({ path, readOnly }) {
               ))}
           </Card>
         ) : (
-          <Editor key={path + ":" + week.version} path={path} week={week} />
+          <Editor root={root} key={path + ":" + week.version} path={path} week={week} />
         )
       }
     </Load>
