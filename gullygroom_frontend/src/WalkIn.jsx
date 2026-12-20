@@ -1,43 +1,95 @@
 import { useEffect, useState, useRef } from "react";
 import { request } from "@/lib/api/client";
 
-export default function WalkIn({ shop, scope, refresh }) {
+import { draft, localStart, sanitizeQueues } from "./walkQueue";
+
+export default function WalkIn(props) {
+  return <ScopedWalk key={props.scope + "." + props.shop} {...props} />;
+}
+function ScopedWalk({ shop, scope, refresh }) {
   const key = "visitQueue." + scope + "." + shop;
   const [menu, setMenu] = useState([]);
-  const [pending, setPending] = useState(() => JSON.parse(localStorage.getItem(key) || "[]"));
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => sanitizeQueues());
+  const [pending, setPending] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) || "[]").map((r) => draft(r, shop));
+    } catch {
+      return [];
+    }
+  });
+  const rows = useRef(pending);
+  const [editing, setEditing] = useState(null);
+  const formRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const active = useRef(false);
+  const alive = useRef(true);
+  const [warning, warn] = useState("");
   function save(next) {
-    localStorage.setItem(key, JSON.stringify(next));
+    rows.current = next;
     setPending(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next.map((r) => draft(r, shop))));
+      warn("");
+    } catch {
+      warn("Could not save drafts. Keep this page open and check the calendar before retrying.");
+    }
   }
-  async function send(rows) {
+  async function send(batch) {
     if (active.current) return;
     active.current = true;
     setBusy(true);
     try {
-      for (const row of rows) {
-        await request("/visits/walk", { method: "POST", body: JSON.stringify(row) });
-        save(JSON.parse(localStorage.getItem(key) || "[]").filter((x) => x.id !== row.id));
-        setMessage("Appointment registered.");
-        refresh();
+      for (const row of batch) {
+        if (!alive.current) break;
+        if (!row.name || row.problem === "Review conflict") continue;
+        let problem;
+        if (Date.now() - row.created >= 86400000 || Date.parse(row.pick.start) <= Date.now())
+          problem = "Choose a future start";
+        else
+          try {
+            await request("/visits/walk", {
+              method: "POST",
+              body: JSON.stringify({
+                ...draft(row, shop),
+                created: undefined,
+                name: row.name,
+                phone: row.phone,
+              }),
+            });
+          } catch (e) {
+            problem =
+              !e.status || e.status >= 500 || [408, 429].includes(e.status)
+                ? "Retry on reconnect"
+                : "Review conflict";
+          }
+        if (!alive.current) break;
+        save(
+          rows.current.flatMap((r) => (r.id !== row.id ? [r] : problem ? [{ ...r, problem }] : [])),
+        );
+        setMessage(
+          problem
+            ? "Provisional entry needs review. Check history first."
+            : "Appointment registered.",
+        );
+        if (!problem) refresh();
       }
-    } catch (e) {
-      setMessage("Provisional entry needs review. " + e.message);
     } finally {
       active.current = false;
       setBusy(false);
     }
   }
   useEffect(() => {
+    alive.current = true;
     request("/visits/walk-menu/" + shop)
       .then(setMenu)
       .catch((e) => setMessage(e.message));
+    return () => {
+      alive.current = false;
+    };
   }, [shop]);
   useEffect(() => {
     const sync = () => {
-      if (pending.length) send(pending);
+      if (rows.current.some((r) => r.name)) send(rows.current);
     };
     window.addEventListener("online", sync);
     return () => window.removeEventListener("online", sync);
@@ -48,11 +100,12 @@ export default function WalkIn({ shop, scope, refresh }) {
     const form = new FormData(e.currentTarget);
     const { chair, staff, service } = menu[Number(form.get("item"))];
     const row = {
-      id: crypto.randomUUID(),
+      id: editing?.id ?? crypto.randomUUID(),
+      created: editing?.created ?? Date.now(),
       name: form.get("guest"),
       phone: form.get("phone"),
       method: form.get("method"),
-      offline: !navigator.onLine,
+      offline: editing?.offline ?? !navigator.onLine,
       pick: {
         shop,
         chair,
@@ -62,15 +115,17 @@ export default function WalkIn({ shop, scope, refresh }) {
         start: new Date(form.get("time") + ":00+05:30").toISOString(),
       },
     };
-    save([...pending, row]);
+    save([...rows.current.filter((r) => r.id !== row.id), row]);
+    setEditing(null);
     if (navigator.onLine) send([row]);
-    else setMessage("Provisional until connected.");
+    else
+      setMessage("Provisional until connected. Re-enter contact details if you leave this screen.");
     e.currentTarget.reset();
   }
   return (
     <details>
       <summary>Register walk-in ({pending.length} provisional)</summary>
-      <form onSubmit={submit} className="grid gap-3 py-3">
+      <form ref={formRef} onSubmit={submit} className="grid gap-3 py-3">
         <input name="guest" required maxLength={80} placeholder="Customer name" />
         <input name="phone" type="tel" placeholder="Optional phone" />
         <select name="item" aria-label="Service and chair">
@@ -89,22 +144,52 @@ export default function WalkIn({ shop, scope, refresh }) {
           ))}
         </select>
         <small>
-          Provisional entries stay on this device until accepted or discarded. Use a private device.
+          Drafts expire after 24 hours. Names and phones stay only on this screen. Re-enter after
+          leaving or signing out. Check history before correcting an uncertain submission.
         </small>
-        <button disabled={busy || !menu.length}>Register</button>
+        <button disabled={busy || !menu.length}>{editing ? "Resubmit draft" : "Register"}</button>
       </form>
-      <p role="status">{message}</p>
+      <p role="status">
+        {message} {warning}
+      </p>
       {pending.map((row) => (
         <div key={row.id}>
           {row.name} · {row.pick.start}{" "}
-          <button disabled={busy} onClick={() => send([row])}>
-            Retry
+          <button
+            disabled={busy}
+            onClick={() => {
+              const i = menu.findIndex(
+                (m) =>
+                  m.staff === row.pick.staff &&
+                  m.chair === row.pick.chair &&
+                  m.service === row.pick.services[0],
+              );
+              if (i < 0)
+                return setMessage(
+                  "Assignment unavailable. Check the calendar and register another valid service.",
+                );
+              const fields = formRef.current.elements;
+              fields.item.value = String(i);
+              fields.method.value = row.method;
+              fields.time.value = new Date(Date.parse(row.pick.start) + 330 * 60000)
+                .toISOString()
+                .slice(0, 16);
+              fields.guest.value = row.name || "";
+              fields.phone.value = row.phone || "";
+              setEditing(row);
+              fields.guest.focus();
+            }}
+          >
+            Review and retry
           </button>{" "}
           <button
             disabled={busy}
             onClick={() => {
-              if (window.confirm("Discard local entry? Check the calendar first."))
-                save(pending.filter((x) => x.id !== row.id));
+              if (window.confirm("Discard local entry? Check the calendar first.")) {
+                save(rows.current.filter((x) => x.id !== row.id));
+                setEditing(null);
+                formRef.current.reset();
+              }
             }}
           >
             Discard local copy
