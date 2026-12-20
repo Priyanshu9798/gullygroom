@@ -92,6 +92,10 @@ proxy.listen(0, "127.0.0.1", async () => {
   let browser, page;
   try {
     browser = await chromium.launch({ channel: "msedge", headless: true });
+    if (process.env.TEST_COMPLETED) {
+      await require("./reputation.cjs")(browser,origin,process.env.TEST_COMPLETED);
+      return;
+    }
     if (process.env.TEST_MAILBOX) {
       await require("./onboarding.cjs")(browser, origin, checkout);
       return;

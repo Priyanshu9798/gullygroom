@@ -66,6 +66,10 @@ abstract class BrowserFixture {
     EmailSender email;
 
     void launch(String pwd, java.nio.file.Path mailbox) throws Exception {
+        launch(pwd,mailbox,null);
+    }
+
+    void launch(String pwd, java.nio.file.Path mailbox,UUID completed) throws Exception {
         gateway.key = "rzp_test_fixture";
         gateway.secret = UUID.randomUUID().toString();
         doAnswer(call ->
@@ -107,6 +111,7 @@ abstract class BrowserFixture {
         runner
             .environment()
             .put("TEST_DATE", LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(2).toString());
+        if(completed!=null) runner.environment().put("TEST_COMPLETED",completed.toString());
         if (mailbox != null) runner.environment().put("TEST_MAILBOX", mailbox.toString());
         var proc = runner.start();
         try {
@@ -123,7 +128,8 @@ abstract class BrowserFixture {
 class BookingBrowserTest extends BrowserFixture {
 
     @Test
-    void browser() throws Exception {
+    void browser(@Autowired Allocation allocator,@Autowired VisitPayments payments,
+                 @Autowired org.springframework.transaction.support.TransactionTemplate tx) throws Exception {
         String pwd = "Aa1!" + UUID.randomUUID();
         var seed = new BookingDemo(db, encoder);
         seed.password = pwd;
@@ -135,6 +141,27 @@ class BookingBrowserTest extends BrowserFixture {
         assertThat(
             db.queryForObject("select count(*) from booking_inbox where event='CONFIRMED'", Integer.class)
         ).isEqualTo(6);
+        verifyNoInteractions(email);
+        var visit=db.queryForMap("""
+            select v.id,v.starts,s.owner_user_id from gg_visits v join shops s on s.id=v.shop
+            join users u on u.id=v.customer where u.email='gg05-customer1@example.invalid'
+            """);
+        var id=(UUID)visit.get("id");
+        var clock=Clock.fixed(((java.sql.Timestamp)visit.get("starts")).toInstant(),ZoneOffset.UTC);
+        var actions=new VisitActions(new SalonAccess(db),allocator,clock,payments);
+        var jwt=org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
+            .subject(visit.get("owner_user_id").toString()).header("alg","RS256").build();
+        var context=org.springframework.security.core.context.SecurityContextHolder.getContext();
+        context.setAuthentication(new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,List.of()));
+        try {
+            for(String action:List.of("checkin","start","finish"))
+                tx.executeWithoutResult(status->actions.apply(id,action,null,10));
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        launch(pwd,null,id);
+        assertThat(db.queryForObject("select count(*) from visit_reviews where visit=?",Integer.class,id)).isEqualTo(2);
         verifyNoInteractions(email);
     }
 }
