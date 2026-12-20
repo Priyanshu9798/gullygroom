@@ -152,6 +152,7 @@ class VisitActions {
         }
         if (action.equals("propose") || action.equals("rejectProposal")) {
             require(state.equals("CONFIRMED") || (state.equals("REQUESTED") && fresh));
+            require("ONLINE".equals(v.get("source")) && start.isAfter(now));
             boolean propose = action.equals("propose");
             require(
                 propose

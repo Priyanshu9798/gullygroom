@@ -258,6 +258,7 @@ public class ShopOwnerService {
         lockCalendar(shopId);
         ShopHoliday holiday = holidayRepository.findByIdAndShopId(holidayId, shopId)
                 .orElseThrow(() -> new ResourceNotFoundException("Holiday override not found."));
+        checkHolidayRevision(holiday, req.revision());
         validateHolidayRequest(req, shopId, holidayId);
 
         holiday.update(
@@ -269,11 +270,12 @@ public class ShopOwnerService {
     }
 
     @Transactional
-    public void deleteHoliday(Long ownerUserId, Long shopId, UUID holidayId) {
+    public void deleteHoliday(Long ownerUserId, Long shopId, UUID holidayId, java.time.Instant revision) {
         requireOwnedShop(shopId, ownerUserId);
         lockCalendar(shopId);
         ShopHoliday holiday = holidayRepository.findByIdAndShopId(holidayId, shopId)
                 .orElseThrow(() -> new ResourceNotFoundException("Holiday override not found."));
+        checkHolidayRevision(holiday, revision);
         holidayRepository.delete(holiday);
         validateCalendar(shopId);
     }
@@ -474,6 +476,11 @@ public class ShopOwnerService {
             """).setParameter("shop", shopId).getResultList();
         if (!conflicts.isEmpty()) throw new ConflictException(
                 "Reschedule or cancel affected appointments before changing opening hours.");
+    }
+
+    private void checkHolidayRevision(ShopHoliday holiday, java.time.Instant revision) {
+        if (revision == null || !revision.equals(holiday.getUpdatedAt()))
+            throw new BusinessRuleException("Holiday changed. Reload before editing.");
     }
 
     private void validateHolidayRequest(ShopDtos.HolidayRequest req, Long shopId, UUID excludeId) {

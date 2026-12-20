@@ -1,3 +1,4 @@
+import Holidays from "./Holidays";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -221,7 +222,7 @@ const tabs = {
   services: "Services",
   assignments: "Assignments",
   schedule: "Schedule",
-  holidays: "Leave",
+  holidays: "Holidays and leave",
   readiness: "Readiness",
 };
 function ShopPanel({ shop, tab, initial }) {
@@ -244,7 +245,7 @@ function ShopPanel({ shop, tab, initial }) {
   const people = (team.data || []).filter((p) => p.status !== "ARCHIVED");
   const services = (catalog.data || []).filter((s) => s.status !== "ARCHIVED");
   const staff = people.find((p) => p.id === person)?.id ?? people[0]?.id;
-  if (tab === "holidays") return <Leaves root={root} people={team.data} zone={zone} />;
+  if (tab === "holidays") return <><Holidays key={root} path={root+"/holidays"}/><Leaves root={root} people={team.data} zone={zone} /></>;
   if (tab === "readiness")
     return (
       <>

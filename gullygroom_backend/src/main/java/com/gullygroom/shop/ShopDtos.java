@@ -118,7 +118,7 @@ public final class ShopDtos {
             boolean closed,
             LocalTime specialOpenTime,
             LocalTime specialCloseTime,
-            @NotBlank @Size(max = 300) String reason
+            @NotBlank @Size(max = 300) String reason, java.time.Instant revision
     ) {
     }
 
@@ -129,12 +129,12 @@ public final class ShopDtos {
             boolean closed,
             LocalTime specialOpenTime,
             LocalTime specialCloseTime,
-            String reason
+            String reason, java.time.Instant revision
     ) {
         public static HolidayResponse from(ShopHoliday h) {
             return new HolidayResponse(
                     h.getId(), h.getStartDate(), h.getEndDate(), h.isClosed(),
-                    h.getSpecialOpenTime(), h.getSpecialCloseTime(), h.getReason());
+                    h.getSpecialOpenTime(), h.getSpecialCloseTime(), h.getReason(), h.getUpdatedAt());
         }
     }
 

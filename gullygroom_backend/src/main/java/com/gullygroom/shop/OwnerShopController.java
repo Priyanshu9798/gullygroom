@@ -135,9 +135,9 @@ public class OwnerShopController {
     public void deleteHoliday(
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long shopId,
-            @PathVariable UUID holidayId
+            @PathVariable UUID holidayId, @org.springframework.web.bind.annotation.RequestParam java.time.Instant revision
     ) {
-        ownerService.deleteHoliday(ownerId(jwt), shopId, holidayId);
+        ownerService.deleteHoliday(ownerId(jwt), shopId, holidayId, revision);
     }
 
     @PutMapping("/{shopId}/amenities")

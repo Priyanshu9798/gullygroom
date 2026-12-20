@@ -883,6 +883,9 @@ class OperationsTest {
         var w = new Visits.Walk(UUID.randomUUID(), pick, "Guest", null, "CASH", true);
         visits.walk(w);
         visits.walk(w);
+        assertThat(visits.list(true, false, null, 0, w.id().toString(), "", null).toString()).contains(w.id().toString());
+        assertThat(visits.list(true, false, null, 1, w.id().toString(), "", null).toString()).doesNotContain(w.id().toString());
+
         assertThat(state(w.id())).isEqualTo("CONFIRMED");
         assertThatThrownBy(() ->
             visits.walk(new Visits.Walk(UUID.randomUUID(), pick, "Second", null, "CASH", false))
