@@ -870,16 +870,25 @@ class OperationsTest {
     }
 
     @Test
-    void reconcilesPolicyOnlyWithOwnerRevision() {
+    void reconcilesPolicyOnlyWithOwnerRevision() throws Exception {
         prepare();
         var initial = policyService.getPolicy(owner, shop);
         var change = new com.gullygroom.shop.ShopDtos.PolicyRequest(
                 45, 21, 0, 7, 10, false, true, true, false, initial.revision(), 15, true);
         assertThatThrownBy(() -> policyService.putPolicy(customer, shop, change)).isInstanceOf(RuntimeException.class);
-        assertThat(policyService.putPolicy(owner, shop, change).revision()).isEqualTo(1L);
+        assertThat(race(owner, () -> policyService.putPolicy(owner, shop, change))).isOne();
+        assertThat(policyService.getPolicy(owner,shop).revision()).isEqualTo(1L);
         assertThat(policyService.getPolicy(owner, shop).minAdvanceMinutes()).isEqualTo(45);
         assertThatThrownBy(() -> policyService.putPolicy(owner, shop, change)).isInstanceOf(RuntimeException.class);
         assertThat(visits.walkMenu(shop).toString()).isEqualTo("[]");
+        login(user(slug + "policybuyer@example.org", "CUSTOMER"));
+        var quote = visits.quote(new Allocation.Pick(shop,staff,cid,List.of(sid),
+                Allocation.Mode.SPECIFIC,bookingTime()));
+        assertThat(quote.release()).isEqualTo(quote.completion().plusSeconds(7*60));
+        assertThatThrownBy(() -> visits.quote(new Allocation.Pick(shop, staff, cid, List.of(sid),
+                Allocation.Mode.SPECIFIC, bookingTime().plusSeconds(28*86400L)))).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> visits.quote(new Allocation.Pick(shop, staff, cid, List.of(sid),
+                Allocation.Mode.SPECIFIC, Instant.now().plusSeconds(60)))).isInstanceOf(RuntimeException.class);
     }
 
     @Autowired
