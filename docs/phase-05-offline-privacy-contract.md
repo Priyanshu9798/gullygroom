@@ -22,3 +22,13 @@ WalkIn.jsx binds a mounted form to the API queue scope and numeric salon ID. Swi
 4. Re-enter the original identity for an unchanged request. The UUID stays stable. A duplicate identical request can resolve to its prior result. An altered payload cannot override a committed reservation. Confirm acceptance or explicitly discard the local copy after checking the calendar.
 
 There is no automatic backdating, background worker or cross-tab locking. Simultaneous edits in multiple tabs can lose a draft. Do not use this queue to reconstruct historical attendance. No durable offline customer contact recovery is promised.
+
+## Phase 05.17.1 verification
+
+Verification tests in c099b4d3953348eac5f0119a604cde38a5edd6f0. No runtime changes from be76764e220da1056b9d7a23d49317397d872221.
+
+The contract at be76764e220da1056b9d7a23d49317397d872221 is **offline drafts and reconciliation only**. It does not provide complete historical walk-in accounting. An elapsed service cannot be recorded as if it had reserved resources earlier. Do not change the clock, bypass allocation or create a future appointment solely to account for past work.
+
+The focused Vitest run passed all 12 cases across walkQueue.test.js and stabilization.test.jsx, including related account and media tests. The queue checks cover legacy allowlisting across two scopes, mismatched shops, corrupt JSON, expired creation time, quota failure, total browser storage denial, identity switch, cold reload, an elapsed draft and a failed entry followed by an independent success. The browser-denial fixture verifies that access failure raises a warning and subsequent successful sanitization retains the draft ID while removing name and phone. It cannot erase bytes while access is denied.
+
+The test introduced in 516b7fc99d8a272b9ede136958edc0a1df23615e retains the UUID and converts 09:00 IST to 03:30 UTC once after explicit correction. OperationsTest.offlineWalk submits an identical payload twice to the local backend and verifies a single confirmed appointment and rejection of a resource conflict. These tests do not establish durable offline identity recovery, periodic background expiry, or multi-tab merge safety.
