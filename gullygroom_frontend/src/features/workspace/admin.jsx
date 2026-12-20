@@ -1,4 +1,4 @@
-import { Accounts } from "./AccessControls";
+import { Accounts, Sessions } from "./AccessControls";
 // The platform admin's area: overview, salon approvals, salons, users and operations.
 
 import { useEffect, useState } from "react";
@@ -280,6 +280,7 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Overview ===== */}
       {view === "dashboard" && (
         <>
+          {dataMode === "http" && <Sessions />}
           <div className="stats">
             {[
               {

@@ -4,10 +4,10 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 
+const warning = sanitizeQueues();
 createRoot(document.getElementById("root")).render(
   <StrictMode>
+    {warning && <p role="alert">{warning}</p>}
     <App />
   </StrictMode>,
 );
-
-sanitizeQueues();

@@ -99,6 +99,8 @@ public class OperationalAvailabilityService {
             );
         }
         var terms = offers.getFirst().terms();
+        int minimum = access.db.queryForObject("select cleanup_floor from shops where id=?", Integer.class, shop);
+        terms = new ServiceTerms(terms.price(), terms.duration(), Math.max(terms.buffer(), minimum));
         Instant release = terms.release(p.start);
         var zone = schedule.zone(shop);
         var start = p.start.atZone(zone);

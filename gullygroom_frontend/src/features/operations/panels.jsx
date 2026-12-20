@@ -1,3 +1,4 @@
+import { Sessions } from "../workspace/AccessControls";
 import Holidays from "./Holidays";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -447,6 +448,7 @@ export function MyTeam({ view = "dashboard", barber = false }) {
                 ? "My profile"
                 : "My workplace"}
         </h1>
+        {view === "profile" && <Sessions />}
         <Load query={query}>
           {(rows) => {
             if (rows.length > 1) return <p>Multiple workplaces found. Contact support.</p>;

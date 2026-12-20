@@ -91,6 +91,8 @@ function ScopedWalk({ shop, scope, refresh }) {
     const sync = () => {
       if (rows.current.some((r) => r.name)) send(rows.current);
     };
+    if (navigator.onLine && !active.current && rows.current.some((r) => r.name && !r.problem))
+      sync();
     window.addEventListener("online", sync);
     return () => window.removeEventListener("online", sync);
   });

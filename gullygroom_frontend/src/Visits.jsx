@@ -273,7 +273,11 @@ function VisitScreen({ book, owner, staff }) {
       {book &&
         data &&
         (missing.length ? (
-          <p>Salon not ready for online booking</p>
+          <p>
+            {missing.includes("Salon temporarily unavailable.")
+              ? "Online booking unavailable for this salon"
+              : "Salon not ready for online booking"}
+          </p>
         ) : (
           option && <p>{option.instant ? "Automatic approval" : "Manual approval by salon"}</p>
         ))}
@@ -462,7 +466,8 @@ function VisitScreen({ book, owner, staff }) {
                     </button>
                   </div>
                 ))}
-                {guests.length < 5 && (
+                {option?.groups_enabled === false && <p>Group bookings disabled by salon.</p>}
+                {option?.groups_enabled !== false && guests.length < 5 && (
                   <button
                     onClick={() =>
                       setGuests([...guests, { name: "", services: review.pick.services }])
