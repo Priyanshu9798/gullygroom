@@ -64,6 +64,17 @@ module.exports = async function onboarding(browser, origin, checkout) {
     await editor.getByRole("button",{name:"Delete",exact:true}).nth(total-1).waitFor();
     await fits(page);
   }
+  async function deletePhoto(page,title,count){
+    const editor=page.getByRole("region",{name:title,exact:true});
+    const buttons=editor.getByRole("button",{name:"Delete",exact:true});
+    await buttons.nth(count-1).waitFor();
+    page.once("dialog",dialog=>dialog.accept());
+    const deleted=page.waitForResponse(r=>r.request().method()==="DELETE" && r.url().includes("/media/") && r.ok());
+    await buttons.last().click();
+    await deleted;
+    await buttons.nth(count-1).waitFor({state:"detached"});
+    await fits(page);
+  }
   async function login(role, width) {
     const page = await browser.newPage({
       timezoneId,
@@ -199,6 +210,8 @@ module.exports = async function onboarding(browser, origin, checkout) {
   const gallery=panel.getByRole("region",{name:"Salon gallery",exact:true});
   await gallery.getByRole("button",{name:"Replace photo 2"}).click();
   await uploadPhotos(panel,"Salon gallery");
+  await deletePhoto(panel,"Choose salon cover",1);
+  await deletePhoto(panel,"Salon gallery",2);
   await panel.setViewportSize({width:430,height:850});
   await panel.goto(origin+"/owner/services");
   await panel.getByText(/Manage image · Signature cut/).click();
@@ -206,6 +219,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await panel.reload();
   await panel.getByText(/Manage image · Signature cut/).click();
   await panel.getByRole("region",{name:"Service image"}).getByRole("button",{name:"Delete"}).waitFor();
+  await deletePhoto(panel,"Service image",1);
   console.log("Verified 360 gallery replacement, 430 service image persistence");
   await panel.goto(origin+"/owner/dashboard");
   await panel.locator("summary").filter({hasText:"Booking rules"}).first().click();
@@ -263,6 +277,14 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await staffPage.getByText("Manage barber photos",{exact:true}).click();
   await uploadPhotos(staffPage,"Barber profile photo");
   await uploadPhotos(staffPage,"Barber portfolio",2);
+  await staffPage.setViewportSize({width:390,height:850});
+  await staffPage.reload();
+  await staffPage.getByText("Manage barber photos",{exact:true}).click();
+  const portfolio=staffPage.getByRole("region",{name:"Barber portfolio",exact:true});
+  await portfolio.getByRole("button",{name:"Replace photo 2"}).click();
+  await uploadPhotos(staffPage,"Barber portfolio");
+  await deletePhoto(staffPage,"Barber profile photo",1);
+  await deletePhoto(staffPage,"Barber portfolio",2);
   await staffPage.close();
   const customer = await account("customer");
   await customer("/visits/readiness/" + id + "/details", "GET", undefined, 403);
@@ -435,6 +457,9 @@ module.exports = async function onboarding(browser, origin, checkout) {
   assert.equal((await report()).options.unavailable[0].service, other.id);
   await page.goto(origin+"/account/profile");
   await uploadPhotos(page,"Profile photo");
+  await page.reload();
+  await deletePhoto(page,"Profile photo",1);
+  console.log("Verified mobile reload and deletion for six media types including portfolio replacement");
   await page.close();
   const lookup=await admin("/users/lookup?prefix=another");
   const user=lookup.rows.find(x=>x.email===address("another"));

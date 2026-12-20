@@ -125,3 +125,55 @@ it("retains the active walk-in in memory when storage quota is exhausted", async
   expect(await screen.findByText(/Could not save drafts/)).toBeInTheDocument();
   expect(screen.getByText(/1 provisional/)).toBeInTheDocument();
 });
+
+it("requires re-entry after logout and never backdates an elapsed draft on online startup", async () => {
+  const id = crypto.randomUUID();
+  const key = "visitQueue.identity.1";
+  localStorage.setItem(
+    key,
+    JSON.stringify([
+      {
+        id,
+        name: "Old guest",
+        phone: "1111111111",
+        created: Date.now(),
+        offline: true,
+        method: "CASH",
+        pick: {
+          shop: 1,
+          services: [1],
+          staff: 1,
+          chair: 1,
+          mode: "SPECIFIC",
+          start: "2020-01-01T03:30:00.000Z",
+        },
+      },
+    ]),
+  );
+  request.mockResolvedValue([{ staff: 1, chair: 1, service: 1, treatment: "Trim" }]);
+  const first = render(<WalkIn scope="other" shop={1} refresh={vi.fn()} />);
+  await screen.findByText(/Trim/);
+  expect(screen.queryByText(/Review and retry/)).toBeNull();
+  expect(localStorage.getItem(key)).not.toMatch(/Old guest|1111111111/);
+  first.unmount();
+  const refresh = vi.fn();
+  const { container } = render(<WalkIn scope="identity" shop={1} refresh={refresh} />);
+  await screen.findByText(/Trim/);
+  expect(screen.getByText(/09:00.*IST/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Review and retry"));
+  const name = screen.getByPlaceholderText("Customer name");
+  expect(name.value).toBe("");
+  fireEvent.change(name, { target: { value: "New entry" } });
+  fireEvent.submit(container.querySelector("form"));
+  await screen.findByText(/Choose a future start/);
+  expect(request.mock.calls.some(([path]) => path === "/visits/walk")).toBe(false);
+  fireEvent.click(screen.getByText("Review and retry"));
+  fireEvent.change(container.querySelector("[name=time]"), {
+    target: { value: "2099-01-01T09:00" },
+  });
+  fireEvent.submit(container.querySelector("form"));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  const body = JSON.parse(request.mock.calls.find(([path]) => path === "/visits/walk")[1].body);
+  expect(body.id).toBe(id);
+  expect(body.pick.start).toBe("2099-01-01T03:30:00.000Z");
+});
