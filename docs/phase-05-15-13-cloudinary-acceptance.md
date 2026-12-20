@@ -47,9 +47,9 @@ The test is excluded from normal Surefire discovery. It requires both gates and 
 
 Require expired timestamp denial, immutable replay with existing object and matching version/bytes, denied unsigned original and transformation, successful signed JPEG delivery with no EXIF/GPS indicators, no public avatar URL, valid private JPEG and acknowledged deletion. Treat any failure as a release blocker. Also verify dashboard strict mode independently, inspect alternate negotiated WebP/AVIF variants and purge propagation before wider use. A 404 alone cannot distinguish an inaccessible asset from a nonexistent one. Cross-user avatar authorization is exercised in local application tests.
 
-## Release boundary
+## Integrated release boundary
 
-Use only the reviewed 8b22b5b application tree for a future combined rebuild, replacing old 4e2fbc1 references, tag and hash in the earlier release procedure. Rebuild frontend with VITE_DATA_MODE=http, VITE_BASE_PATH=/ and VITE_API_BASE_URL=/api/v1. Stage backend and frontend together with uploads off. Require explicit release approval, provider acceptance, CDN checks and container memory review before enabling MEDIA_INGESTION_ENABLED=true. Use MEDIA_MAX_BYTES=5000000, MEDIA_MAX_EDGE=6000 and MEDIA_MAX_PIXELS=20000000. Keep existing booking settings unchanged. For rollback disable media first and keep credentials away from any old browser-grant implementation. Preserve V16 and all existing appointments.
+Follow the [integration report](phase-05-15-14-integration-report.md) and [release runbook](phase-05-14-15-combined-deployment.md). Refund retries now use V16 and managed media V17. Keep MEDIA_INGESTION_ENABLED=false even with credentials present until provider acceptance and explicit release authorization. Earlier image identifiers below are historical evidence only.
 
 ## Local evidence and reproduction
 
@@ -74,7 +74,7 @@ Set-Location "$root/gullygroom_backend"
 $env:GG_BROWSER='true'
 $env:GG_BROWSER_ZONE='UTC'
 $env:JAVA_TOOL_OPTIONS='-Duser.timezone=Asia/Kolkata'
-$env:GG_ACCEPT_IMAGE=docker image inspect gullygroom-backend:phase515-8b22b5b --format '{{.Id}}'
+$env:GG_ACCEPT_IMAGE=docker image inspect gullygroom-backend:phase515-integrated --format '{{.Id}}'
 if (!$env:GG_ACCEPT_IMAGE) { throw 'Missing reviewed image' }
 .\mvnw.cmd -o -ntp verify
 ~~~

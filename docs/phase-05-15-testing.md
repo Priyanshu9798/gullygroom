@@ -3,7 +3,7 @@
 > Historical 626920a behavior. [05.15.13](phase-05-15-13-cloudinary-acceptance.md) supersedes the browser grant, upload protocol, provider controls and deployment gates below. Do not enable the old direct upload path.
 
 
-Use isolated Docker Desktop, Java 21, Node, Edge and an out-of-tree playwright-core 1.66.0 installation. Clear inherited provider and production settings. Build the frontend first per the [combined plan](phase-05-14-15-combined-deployment.md). Do not point this suite at hosted infrastructure.
+For current results see the [integration report](phase-05-15-14-integration-report.md). Use isolated Docker Desktop, Java 21, Node, Edge and an out-of-tree playwright-core 1.66.0 installation. Clear inherited provider and production settings. Build the frontend first per the [combined plan](phase-05-14-15-combined-deployment.md). Do not point this suite at hosted infrastructure.
 
 ~~~powershell
 $root=(Get-Location).Path
@@ -17,12 +17,12 @@ Set-Location "$root/gullygroom_backend"
 $env:GG_BROWSER='true'
 $env:GG_BROWSER_ZONE='UTC'
 $env:JAVA_TOOL_OPTIONS='-Duser.timezone=Asia/Kolkata'
-$env:GG_ACCEPT_IMAGE=docker image inspect gullygroom-backend:phase515-0180119 --format '{{.Id}}'
+$env:GG_ACCEPT_IMAGE=docker image inspect gullygroom-backend:phase515-integrated --format '{{.Id}}'
 if (!$env:GG_ACCEPT_IMAGE) { throw 'Missing production image' }
 .\mvnw.cmd -o -ntp verify
 ~~~
 
-## Results
+## Historical results at 626920a
 
 Maven verify passed 101 tests with zero failures, errors or skips in 2 min 59 s. The final log contained zero rejectedExecution or listener submission failures. Vitest passed 92 tests in nine files. ESLint completed without warnings and the same-origin production build passed. Together these cover the original 184 plus nine new cases.
 
