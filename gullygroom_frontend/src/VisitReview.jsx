@@ -1,0 +1,201 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { request } from "@/lib/api/client";
+
+function Editor({ review, subject, save, busy }) {
+  const [score, setScore] = useState(review?.rating ?? "");
+  const [text, setText] = useState(review?.body ?? "");
+  const [deleting, setDeleting] = useState(false);
+  const title = subject === "BARBER" ? "Barber" : "Salon";
+  const count = Array.from(text).length;
+  const path = review && "/reviews/" + review.id + "?revision=" + review.revision;
+  return (
+    <fieldset disabled={busy} className="my-3 grid gap-2 rounded-xl border p-3">
+      <legend>{title} rating</legend>
+      {review && <p>{review.visibility}</p>}
+      {!review || review.editable ? (
+        <>
+          <label>
+            {title} stars
+            <select value={score} onChange={(e) => setScore(e.target.value)}>
+              <option value="">Choose stars</option>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {title} comments (optional)
+            <textarea
+              className="block w-full border"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </label>
+          <span aria-live="polite">{count}/500</span>
+          <button
+            type="button"
+            disabled={!score || count > 500}
+            onClick={() =>
+              save({
+                path,
+                subject,
+                method: review ? "PUT" : "POST",
+                body: { rating: Number(score), text },
+              })
+            }
+          >
+            {review ? "Update" : "Publish"} {title.toLowerCase()} rating
+          </button>
+        </>
+      ) : (
+        review.visibility !== "DELETED" && (
+          <p>
+            {review.rating}/5 {review.body}
+          </p>
+        )
+      )}
+      {review &&
+        review.visibility !== "DELETED" &&
+        (deleting ? (
+          <>
+            <p>Deleting permanently closes this rating opportunity.</p>
+            <button type="button" onClick={() => save({ path, method: "DELETE" })}>
+              Confirm deletion
+            </button>
+            <button type="button" onClick={() => setDeleting(false)}>
+              Keep rating
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={() => setDeleting(true)}>
+            Delete {title.toLowerCase()} rating
+          </button>
+        ))}
+    </fieldset>
+  );
+}
+
+export function VisitReview({ visit, scope }) {
+  const [open, setOpen] = useState(false);
+  const client = useQueryClient();
+  const base = "/reviews/visits/" + visit;
+  const key = ["visit-review", scope, visit];
+  const status = useQuery({
+    queryKey: key,
+    enabled: open,
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => request(base, { signal, cache: "no-store" }),
+  });
+  const change = useMutation({
+    mutationFn: ({ path, subject, method, body }) =>
+      request(path || base + "/" + subject, { method, body: JSON.stringify(body) }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: key }),
+        client.invalidateQueries({ queryKey: ["public-reviews"] }),
+      ]),
+  });
+  const info = status.data;
+  const confirmed = info?.customer ? info.received : info?.performed;
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        Service confirmation and ratings
+      </button>
+      {open && (
+        <>
+          {status.isPending && <p role="status">Checking eligibility...</p>}
+          {status.isError && (
+            <button type="button" onClick={() => status.refetch()}>
+              Retry eligibility check
+            </button>
+          )}
+          {change.isError && (
+            <p role="alert">Could not save. Refresh and check your eligibility.</p>
+          )}
+          {info && !info.available && <p>No verified review opportunity for this appointment.</p>}
+          {info?.available && (
+            <>
+              {!info.open && <p>This review opportunity is closed.</p>}
+              {info.open && !confirmed && (
+                <button
+                  type="button"
+                  disabled={change.isPending}
+                  onClick={() =>
+                    change.mutate({
+                      method: "PUT",
+                      path: base + "/confirm/" + (info.customer ? "RECEIVED" : "PERFORMED"),
+                    })
+                  }
+                >
+                  {info.customer
+                    ? "I personally received this service"
+                    : "I personally performed this service"}
+                </button>
+              )}
+              {confirmed && <p role="status">Confirmation saved.</p>}
+              {confirmed && info.open && !(info.received && info.performed) && (
+                <p>Waiting for the other confirmation.</p>
+              )}
+              {info.customer &&
+                ["SALON", "BARBER"].map((subject) => {
+                  const review = info.reviews.find((item) => item.subject === subject);
+                  if (!review && !(info.open && info.received && info.performed)) return null;
+                  return (
+                    <Editor
+                      key={subject + review?.revision}
+                      subject={subject}
+                      review={review}
+                      save={change.mutate}
+                      busy={change.isPending}
+                    />
+                  );
+                })}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function PublishedReviews({ slug }) {
+  const [page, setPage] = useState(0);
+  const { data, isPending, isError, refetch } = useQuery({
+    queryKey: ["public-reviews", slug, page],
+    queryFn: ({ signal }) =>
+      request("/shops/" + encodeURIComponent(slug) + "/reviews?page=" + page, {
+        signal,
+        skipAuth: true,
+      }),
+  });
+  return (
+    <section id="reviews" className="detail-section">
+      <h2>Verified salon reviews</h2>
+      {isPending && <p role="status">Loading reviews...</p>}
+      {isError && <button onClick={() => refetch()}>Retry loading reviews</button>}
+      {data && (
+        <>
+          <p>
+            {data.summary.count
+              ? data.summary.average + "/5 from " + data.summary.count + " reviews"
+              : "No verified reviews yet."}
+          </p>
+          {data.rows.map((row) => (
+            <article className="my-3 break-words" key={row.id}>
+              <strong>
+                {row.reviewer} - {row.rating}/5
+              </strong>{" "}
+              {row.edited && "(edited)"}
+              <p>{row.body}</p>
+            </article>
+          ))}
+          {page > 0 && <button onClick={() => setPage(page - 1)}>Previous reviews</button>}
+          {data.more && <button onClick={() => setPage(page + 1)}>More reviews</button>}
+        </>
+      )}
+    </section>
+  );
+}

@@ -1,3 +1,4 @@
+import { VisitReview } from "./VisitReview";
 import { useQueryClient } from "@tanstack/react-query";
 import WalkIn from "./WalkIn";
 import { useEffect, useState } from "react";
@@ -774,6 +775,9 @@ function VisitScreen({ book, owner, staff }) {
                 </p>
                 {!owner && !staff && (
                   <Link to={"/booking/" + v.slug + "/services"}>Book again</Link>
+                )}
+                {v.state === "DONE" && !v.group_id && v.source === "ONLINE" && (
+                  <VisitReview visit={v.id} scope={data.queueScope} />
                 )}
                 {v.refund && <p>Refund · {v.refund.replaceAll("_", " ")}</p>}
                 {!staff &&

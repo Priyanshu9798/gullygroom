@@ -1,3 +1,4 @@
+import { PublishedReviews } from "@/VisitReview";
 // Public salon pages: the search box, salon cards, the salon list with filters, and one salon's detail page.
 
 import { useEffect, useRef, useState } from "react";
@@ -1163,6 +1164,7 @@ export function ShopDetail({ id: propId }) {
         ) : (
           !media.data?.some((x) => x.kind === "GALLERY") && <p>No gallery photos yet.</p>
         )}
+        <PublishedReviews key={id} slug={shop.slug || id} />
         <Directory slug={shop.slug || id} media={media.data ?? []} />
       </section>
     );
@@ -1418,7 +1420,7 @@ export function ShopDetail({ id: propId }) {
                 ))}
             </div>
           </section>
-          <ShopReviews shopId={dataMode === "http" ? null : Number(id)} shopName={shop.name} />
+          <ShopReviews shopId={Number(id)} shopName={shop.name} />
           <section className="detail-section" id="about">
             <h2>About &amp; hours</h2>
             <p>{shop.address}</p>

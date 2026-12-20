@@ -2011,4 +2011,66 @@ class OperationsTest {
         for(int i=media.galleryLimit;i<media.grants;i++)ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop));
         assertThatThrownBy(()->ticket(gallery)).isInstanceOf(RateLimitExceededException.class);
     }
+
+    @Autowired ReviewService reviews;
+
+    @Test
+    void reviewProofAndConsumption() throws Exception {
+        var id = ordered().id();
+        long buyer = db.queryForObject("select customer from gg_visits where id=?", Long.class, id);
+        db.update("update shop_staff set user_id=? where id=?",customer,staff);
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var bytes = mapper.writeValueAsBytes(Map.of("event","payment.captured","payload",
+            Map.of("payment",Map.of("entity",payment("captured",500)))));
+        payments.webhook(bytes,sign(bytes));
+        var salon = ReviewService.Subject.SALON;
+        var barber = ReviewService.Subject.BARBER;
+        var input = mapper.valueToTree(Map.of("rating",5,"text","Excellent"));
+        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
+        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments);
+        login(owner);
+        for(String action : List.of("checkin","start","finish"))
+            new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));
+        assertThat(state(id)).isEqualTo("DONE");
+        assertThatThrownBy(()->reviews.confirm(id,ReviewService.Confirmation.PERFORMED))
+            .isInstanceOf(ResourceNotFoundException.class);
+        login(buyer);
+        reviews.confirm(id,ReviewService.Confirmation.RECEIVED);
+        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
+        login(customer);
+        reviews.confirm(id,ReviewService.Confirmation.PERFORMED);
+        login(user(slug+"otherbuyer@example.invalid","CUSTOMER"));
+        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
+        login(buyer);
+        var first = reviews.publish(id,barber,input);
+        var second = reviews.publish(id,salon,input);
+        var publicReviews = new PublicReviews(db);
+        assertThat(publicReviews.list(slug,0).toString()).contains("Excellent","count=1").doesNotContain(id.toString(),"full_name");
+        assertThat(reviews.status(id)).containsEntry("received",true).containsEntry("performed",true);
+        assertThat(PublicReviews.display("First Last")).isEqualTo("First L.");
+        assertThat(PublicReviews.display("person@example.invalid")).isEqualTo("Customer");
+        reviews.edit(first,0,input);
+        assertThatThrownBy(()->reviews.edit(first,0,input)).isInstanceOf(ConflictException.class);
+        db.update("update visit_reviews set published=now()-interval '48 hours' where id=?",first);
+        assertThatThrownBy(()->reviews.edit(first,1,input)).isInstanceOf(ConflictException.class);
+        reviews.delete(second,0);
+        assertThat(publicReviews.list(slug,0).toString()).contains("count=0").doesNotContain("Excellent");
+        assertThat(db.queryForObject("select rating is null and body is null from visit_reviews where id=?",Boolean.class,second)).isTrue();
+        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ConflictException.class);
+        db.update("update review_receipts set completed=now()-interval '720 hours' where visit=?",id);
+        assertThatThrownBy(()->reviews.confirm(id,ReviewService.Confirmation.RECEIVED)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void reviewStrictRatingAndUnicode() {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        for(Object rating : List.of(0,6,2.5,"3",true))
+            assertThatThrownBy(()->ReviewService.Content.parse(mapper.valueToTree(Map.of("rating",rating))))
+                .isInstanceOf(BusinessRuleException.class);
+        String symbol = Character.toString(0x1f600);
+        var valid = mapper.valueToTree(Map.of("rating",1,"text",symbol.repeat(500)));
+        assertThat(ReviewService.Content.parse(valid).text()).isEqualTo(symbol.repeat(500));
+        assertThatThrownBy(()->ReviewService.Content.parse(mapper.valueToTree(Map.of("rating",1,"text",symbol.repeat(501)))))
+            .isInstanceOf(BusinessRuleException.class);
+    }
 }
