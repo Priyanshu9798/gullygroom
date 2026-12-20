@@ -1,3 +1,4 @@
+import { PublishedReviews } from "@/VisitReview";
 import { useFavorites } from "@/lib/favourites";
 import { useState } from "react";
 import OptimizedImage from "@/features/media/OptimizedImage";
@@ -5,6 +6,15 @@ import { Link } from "react-router-dom";
 import { apiBaseUrl } from "@/config/brand";
 import { Card, Load } from "./common";
 import { rupees, useResource } from "./api";
+function BarberReviews({ slug, staff }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Barber reviews</summary>
+      {open && <PublishedReviews slug={slug} staff={staff} />}
+    </details>
+  );
+}
 function Gallery({ items, label }) {
   const [limit, setLimit] = useState(6);
   if (!items.length) return null;
@@ -30,7 +40,7 @@ function Gallery({ items, label }) {
   );
 }
 export function Directory({ slug, media = [] }) {
-  const { account, isFavorite, toggleFavorite } = useFavorites();
+  const { account, isFavorite, toggleFavorite, saving } = useFavorites();
   const photo = (kind, target) =>
     media.find((m) => m.kind === kind && m.target === target)?.sources;
   const root = "/shops/" + encodeURIComponent(slug);
@@ -116,9 +126,11 @@ export function Directory({ slug, media = [] }) {
                         ? p.average + "/5 (" + p.votes + ")"
                         : "Rating unavailable"}
                   </span>
+                  <BarberReviews slug={slug} staff={p.id} />
                   {account && (
                     <button
                       className="p-3 underline"
+                      disabled={saving}
                       aria-pressed={isFavorite(slug, p.id)}
                       onClick={() => toggleFavorite(slug, p.id)}
                     >

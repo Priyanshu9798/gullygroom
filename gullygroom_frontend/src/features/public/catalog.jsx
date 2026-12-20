@@ -218,7 +218,7 @@ export function SearchBar({ initial = "", hero = false, live = false, onSearch }
 export function ShopCard({ shop, eager = false }) {
   const state = useStore();
   const now = useLiveNow();
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const { isFavorite, toggleFavorite, saving } = useFavorites();
   const saved = isFavorite(shop.id);
   const r = state ? rating(state, shop.id) : { count: 0, average: null };
   const services = shop.services.filter((x) => x.active);
@@ -246,6 +246,7 @@ export function ShopCard({ shop, eager = false }) {
         <button
           type="button"
           className={`favorite-btn ${saved ? "saved" : ""}`}
+          disabled={saving}
           aria-pressed={saved}
           aria-label={saved ? `Remove ${shop.name} from saved` : `Save ${shop.name}`}
           onClick={(e) => {
@@ -1056,7 +1057,7 @@ export function ShopDetail({ id: propId }) {
   const id = propId ?? params.shopId;
   const state = useStore();
   const now = useLiveNow();
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const { isFavorite, toggleFavorite, saving } = useFavorites();
 
   const [selected, setSelected] = useState([]);
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -1157,6 +1158,7 @@ export function ShopDetail({ id: propId }) {
             <h1>{shop.name}</h1>
             <button
               className="p-3 underline"
+              disabled={saving}
               aria-pressed={isFavorite(shop.slug || id)}
               onClick={() => toggleFavorite(shop.slug || id)}
             >

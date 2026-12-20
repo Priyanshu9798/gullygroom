@@ -53,13 +53,13 @@ class Retention {
     }
 
     private boolean process() {
-        // Lock preferences first, matching opt-out ordering. Rollback releases both locks.
+        // Skip busy preferences and receipts. Rollback releases claims and inbox writes together.
         var jobs=a.db.queryForList("""
             select j.visit,j.kind,j.attempts,r.recipient,r.shop,p.review_opt_in,p.rebook_opt_in
             from retention_jobs j join review_receipts r on r.visit=j.visit
             join booking_preferences p on p.recipient=r.recipient
             where j.status='WAITING' and j.due<=clock_timestamp()
-            order by j.due,j.visit limit 1 for update of p,j skip locked
+            order by j.due,j.visit limit 1 for update of p,r,j skip locked
             """);
         if (jobs.isEmpty()) return false;
         var job=jobs.getFirst();

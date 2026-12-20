@@ -79,6 +79,7 @@ export function useFavorites() {
     account,
     query,
     busy,
+    saving: busy || (!!account && query.isPending),
     isFavorite,
     toggleFavorite,
   };

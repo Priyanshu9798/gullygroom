@@ -58,6 +58,11 @@ class ReviewService {
             and p.role in ('STAFF','OWNER') and p.account_status='ACTIVE')
             """;
         a.one("select r.visit " + CANDIDATE + condition + " for update of r", visit, actor);
+        // Serialize job creation with consent revocation. Workers skip busy receipts.
+        a.db.queryForList("""
+            select p.recipient from booking_preferences p join review_receipts r on r.recipient=p.recipient
+            where r.visit=? for update of p
+            """,visit);
         SalonAccess.changed(a.db.update(receipt
             ? "update review_receipts set received=coalesce(received,clock_timestamp()) where visit=?"
             : "update review_receipts set performed=coalesce(performed,clock_timestamp()) where visit=?", visit));

@@ -178,20 +178,29 @@ export function VisitReview({ visit, scope }) {
   );
 }
 
-export function PublishedReviews({ slug }) {
+export function PublishedReviews({ slug, staff }) {
   const [order, setOrder] = useState("NEWEST");
   const [page, setPage] = useState(0);
   const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ["public-reviews", slug, page, order],
+    queryKey: ["public-reviews", slug, page, order, staff],
     queryFn: ({ signal }) =>
-      request("/shops/" + encodeURIComponent(slug) + "/reviews?page=" + page + "&order=" + order, {
-        signal,
-        skipAuth: true,
-      }),
+      request(
+        "/shops/" +
+          encodeURIComponent(slug) +
+          "/reviews?page=" +
+          page +
+          "&order=" +
+          order +
+          (staff ? "&staff=" + staff : ""),
+        {
+          signal,
+          skipAuth: true,
+        },
+      ),
   });
   return (
-    <section id="reviews" className="detail-section">
-      <h2>Verified salon reviews</h2>
+    <section id={staff ? "barber-reviews-" + staff : "reviews"} className="detail-section">
+      <h2>{staff ? "Verified barber ratings" : "Verified salon reviews"}</h2>
       <label>
         Order reviews{" "}
         <select
@@ -226,6 +235,7 @@ export function PublishedReviews({ slug }) {
                 {row.reviewer} - {row.rating}/5
               </strong>{" "}
               {row.edited && "(edited)"}
+              {staff && <p>{row.salon}</p>}
               <p>{row.body}</p>
               {row.reply && <blockquote>Salon reply: {row.reply}</blockquote>}
               <Report id={row.id} />
@@ -238,7 +248,13 @@ export function PublishedReviews({ slug }) {
                     height="256"
                     className="max-w-full rounded-xl"
                     alt={"Visit photo " + (index + 1)}
-                    src={apiBaseUrl + "/shops/" + encodeURIComponent(slug) + "/review-photos/" + id}
+                    src={
+                      apiBaseUrl +
+                      "/shops/" +
+                      encodeURIComponent(row.slug || slug) +
+                      "/review-photos/" +
+                      id
+                    }
                   />
                 ))}
               </div>

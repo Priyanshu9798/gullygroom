@@ -2057,7 +2057,25 @@ class OperationsTest {
         assertThat(inbox.page(0).toString()).contains("review=false","rebook=true","reminders=true").doesNotContain("Review your visit");
         db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','Test','Test','482001')",shop);
         var first = reviews.publish(id,barber,input);
-        var second = reviews.publish(id,salon,input);
+        var writers=Executors.newFixedThreadPool(2);
+        UUID second;
+        try {
+            var barrier=new CyclicBarrier(2);
+            Callable<UUID> publish=()->{
+                login(buyer);
+                barrier.await(10,TimeUnit.SECONDS);
+                try { return reviews.publish(id,salon,input); }
+                catch(ConflictException consumed) { return null; }
+                finally { clear(); }
+            };
+            var winners=new ArrayList<UUID>();
+            for(var future:writers.invokeAll(List.of(publish,publish))) {
+                var saved=future.get();
+                if(saved!=null) winners.add(saved);
+            }
+            assertThat(winners).hasSize(1);
+            second=winners.getFirst();
+        } finally {writers.shutdownNow();}
         assertThat(directoryService.listPublicShops("Test",null,null,null,null,4,false,0,10).toString()).contains(slug,"votes=1");
         assertThat(directoryService.listPublicShops("Test",null,null,null,null,0,true,0,10).toString()).doesNotContain(slug);
         mockMedia();
@@ -2077,6 +2095,7 @@ class OperationsTest {
         var publicReviews = new PublicReviews(db);
         assertThat(publicReviews.list(slug,0).toString()).contains("Excellent","count=1").doesNotContain(id.toString(),"full_name");
         assertThat(reviews.status(id)).containsEntry("received",true).containsEntry("performed",true);
+        assertThat(publicReviews.list(slug,0,PublicReviews.Order.HIGHEST,staff).toString()).contains("count=1","Excellent").doesNotContain("recipient");
         assertThat(PublicReviews.display("First Last")).isEqualTo("First L.");
         assertThat(PublicReviews.display("person@example.invalid")).isEqualTo("Customer");
         reviews.edit(first,0,input);
@@ -2104,7 +2123,22 @@ class OperationsTest {
         long admin=user(slug+"admin@example.invalid","ADMIN");
         login(admin);
         assertThat(discussion.queue(0).toString()).contains("SPAM");
-        discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.HIDE,ReviewDiscussion.Reason.SPAM,2));
+        var moderators=Executors.newFixedThreadPool(2);
+        try {
+            var barrier=new CyclicBarrier(2);
+            Callable<Boolean> hide=()->{
+                login(admin);
+                barrier.await(10,TimeUnit.SECONDS);
+                try {
+                    discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.HIDE,ReviewDiscussion.Reason.SPAM,2));
+                    return true;
+                } catch(ConflictException stale) { return false; }
+                finally { clear(); }
+            };
+            var results=moderators.invokeAll(List.of(hide,hide));
+            assertThat(List.of(results.get(0).get(),results.get(1).get())).containsExactlyInAnyOrder(true,false);
+            assertThat(db.queryForObject("select count(*) from review_history where review=? and action='HIDE'",Integer.class,second)).isOne();
+        } finally {moderators.shutdownNow();}
         assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
         login(buyer);
         var appeal=new ReviewDiscussion.Message("Please reconsider",3);
