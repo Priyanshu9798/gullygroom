@@ -65,6 +65,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
     staleTime: 30000,
     gcTime: 0,
   });
+  const [replacement,setReplacement]=useState(null);
   const [queue, setQueue] = useState([]);
   const [error, setError] = useState("");
   const [progress, setProgress] = useState(null);
@@ -77,7 +78,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
   if (query.isError)
     return (
       <p role="alert">
-        {title} unavailable.{" "}
+        {title} temporarily unavailable.{" "}
         <button type="button" onClick={() => query.refetch()}>
           Retry
         </button>
@@ -86,7 +87,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
   if (!data?.enabled)
     return (
       <p className="text-sm">
-        {title} · Photo uploads unavailable. Your other settings are unchanged.
+        {title} · Photo uploads unavailable. Uploads are disabled. Your other settings are unchanged.
       </p>
     );
   const items = data.items;
@@ -94,7 +95,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
     setError("");
     try {
       if (!files.length) return;
-      if (files.length > (many ? data.capacity - items.length : 1))
+      if (files.length > (many && !replacement ? data.capacity - items.length : 1))
         throw Error("Too many photos for this collection.");
       const selected = [];
       for (const file of files) selected.push({ file, format: await validateFile(file, data) });
@@ -134,10 +135,11 @@ export default function MediaEditor({ title, kind, target, shop }) {
           entry.file,
           entry.format,
           params,
-          many ? null : items[0]?.id,
+          many ? replacement : items[0]?.id,
           setProgress,
           signal,
         );
+        setReplacement(null);
         setQueue((q) => q.filter((x) => x !== entry));
       }
     });
@@ -158,6 +160,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
       <fieldset disabled={progress !== null} className="min-w-0 space-y-3">
         {items.map((item, i) => (
           <div key={item.id} className="flex flex-wrap items-center gap-2">
+            {many && <button type="button" onClick={()=>{setQueue([]);setReplacement(item.id);input.current.click()}}>Replace photo {i+1}</button>}
             <Existing item={item} title={title + " " + (i + 1)} />
             {many && (
               <>
@@ -191,6 +194,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
             </Button>
           </div>
         ))}
+        {replacement && <p role="status">Replacing photo {items.findIndex(x=>x.id===replacement)+1}. <button type="button" onClick={()=>{setReplacement(null);setQueue([])}}>Cancel replacement</button></p>}
         <div
           className="rounded-xl border-2 border-dashed p-3 text-center"
           onDragOver={(e) => e.preventDefault()}
@@ -204,7 +208,7 @@ export default function MediaEditor({ title, kind, target, shop }) {
             ref={input}
             type="file"
             aria-label={title + " files"}
-            multiple={many}
+            multiple={many && !replacement}
             accept="image/jpeg,image/png,image/webp"
             onChange={(e) => {
               select([...e.target.files]);

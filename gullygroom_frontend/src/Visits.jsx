@@ -266,6 +266,7 @@ function VisitScreen({ book, owner, staff }) {
       )}
       {!data && !error && <p>Loading…</p>}
       {book && <Link to="/account/bookings">My appointments →</Link>}
+      {book && data && (missing.length ? <p>Salon not ready for online booking</p> : option && <p>{option.instant?"Automatic approval":"Manual approval by salon"}</p>)}
       {book && data && missing.length > 0 && (
         <div role="status" className={card}>
           {missing.map((x) => (

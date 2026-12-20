@@ -166,7 +166,7 @@ export function Home() {
             <span className="mx-1">·</span>
             <span>
               {dataMode === "http" ? (
-                "Online booking unavailable"
+                "Check availability by salon"
               ) : (
                 <>{totalServices ? `${totalServices} services` : "Book online"} · Pay at the shop</>
               )}

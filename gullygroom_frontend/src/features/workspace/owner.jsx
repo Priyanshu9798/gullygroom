@@ -448,7 +448,7 @@ export function Owner({ view, staffId: propStaffId }) {
       {sec(2, 1) &&
         (dataMode === "http" ? (
           <p className="notice-box" role="status">
-            Salon photo storage is not available in this backend module.
+            Manage cover and gallery photos from your salon dashboard after saving.
           </p>
         ) : (
           <GalleryEditor shop={value} onChange={(gallery) => update({ gallery })} />
@@ -503,7 +503,7 @@ export function Owner({ view, staffId: propStaffId }) {
           </Field>
           {dataMode === "http" ? (
             <p className="notice-box">
-              Automatic booking confirmation is not supported by the current backend API.
+              Manage manual or automatic approval on the dashboard. Online booking also requires a ready salon.
             </p>
           ) : (
             <label className="filter-option">
@@ -521,8 +521,7 @@ export function Owner({ view, staffId: propStaffId }) {
         <>
           <h2 className="data-title">Verification</h2>
           <p className="notice-box">
-            No identity documents are required in this step. Salon photo upload is not available
-            from the current backend API.
+            No identity documents are required in this step. Photos are optional. Check the dashboard for upload availability.
           </p>
           <label className="filter-option">
             <input type="checkbox" required />I confirm the salon details are accurate.
@@ -541,7 +540,7 @@ export function Owner({ view, staffId: propStaffId }) {
             <br />
             {value.type}
             {dataMode === "http"
-              ? " · Photo gallery unavailable"
+              ? " · Manage photos on dashboard"
               : ` · ${value.gallery?.length ?? 1} photo(s)`}
             <br />
             Booking window: {value.window} days
