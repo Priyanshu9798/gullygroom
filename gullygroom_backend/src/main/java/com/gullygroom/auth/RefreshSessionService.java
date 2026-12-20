@@ -29,6 +29,7 @@ public class RefreshSessionService {
             String rawRefreshToken,
             RefreshSession session
     ) {
+        @Override public String toString() { return "IssuedTokens[redacted]"; }
     }
 
     private final RefreshSessionRepository sessionRepository;
