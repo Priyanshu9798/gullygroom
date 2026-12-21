@@ -53,7 +53,7 @@ try {
       select count(*),md5(string_agg(to_jsonb(v)::text,',' order by id)) from gg_visits v;
       select (select count(*) from shops),(select count(*) from users),(select count(*) from shop_staff);`);
     const before = snapshot(original);
-    assert.match(before, /^27[|]27[|]t[|]/);
+    assert.match(before, /^28[|]28[|]t[|]/);
     const point = new Date().toISOString();
     const started = Date.now();
     const file = "/tmp/" + restored + ".dump";
@@ -63,7 +63,7 @@ try {
     assert.equal(snapshot(restored), before);
     source.pathname = "/" + restored;
     env.DB_URL = "jdbc:" + source.href;
-    console.log("Recovery verified", point, "elapsed ms", Date.now() - started, "V27 and fixture match");
+    console.log("Recovery verified", point, "elapsed ms", Date.now() - started, "V28 and fixture match");
   }
   ids.push(
     docker([

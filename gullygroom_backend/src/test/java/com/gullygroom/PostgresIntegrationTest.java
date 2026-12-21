@@ -79,10 +79,10 @@ class PostgresIntegrationTest {
             statement.executeQuery("select retry_at,attempts,last_error from visit_refunds limit 0").close();
             statement.executeQuery("select object_key,inspections from media_assets limit 0").close();
         }
-        var latest=config.target("latest").load();
         assertThat(config.target("25").load().migrate().migrationsExecuted).isEqualTo(7);
-        latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+        assertThat(config.target("27").load().migrate().migrationsExecuted).isEqualTo(2);
+        var latest=config.target("latest").load();
+        assertThat(latest.migrate().migrationsExecuted).isOne();
         latest.validate();
         assertThat(latest.migrate().migrationsExecuted).isZero();
         if(start==17) try(var connection=java.sql.DriverManager.getConnection(url,postgres.getUsername(),postgres.getPassword());

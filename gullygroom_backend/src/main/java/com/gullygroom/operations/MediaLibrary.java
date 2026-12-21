@@ -336,6 +336,7 @@ public class MediaLibrary {
     }
 
     void clean() {
+        if (!provider.cleanupEnabled()) return;
         a.db.update("""
             update media_assets m set state='DELETING',updated=now(),retry_at=greatest(now(),expires+interval '5 minutes')
             where (state='PENDING' and expires<=now()) or (state='READY' and (

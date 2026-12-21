@@ -38,6 +38,21 @@ class CloudinaryMediaTest {
         assertThat(retry.attempts).isEqualTo(2);
     }
 
+    @Test void documentCiphertextBoundToIdentity() {
+        var cloud=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());
+        cloud.cloud="fixture"; cloud.key="123"; cloud.secret="test";
+        var vault=new DocumentVault(java.util.Optional.of(cloud));
+        byte[] data={1,2,3};
+        rejected(()->vault.crypt("doc",data,true));
+        vault.enabled=true;
+        vault.key=java.util.Base64.getEncoder().encodeToString(new byte[32]);
+        var sealed=vault.crypt("doc",data,true);
+        assertThat(vault.crypt("doc",sealed,false)).isEqualTo(data);
+        rejected(()->vault.crypt("other",sealed,false));
+        sealed[13]^=1;
+        rejected(()->vault.crypt("doc",sealed,false));
+    }
+
     @Test void boundedBodies() throws Exception {
         var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/",x->{

@@ -131,16 +131,7 @@ class CloudinaryMedia implements MediaProvider {
         // The file and resource endpoint are not covered by a Cloudinary signature.
         // They must both be selected here, never by a holder of a browser grant.
         var ticket=grant(object,clock.instant().plusSeconds(300));
-        String boundary="gg"+UUID.randomUUID();
-        StringBuilder prefix=new StringBuilder();
-        ticket.fields().forEach((k,v)->prefix.append("--").append(boundary)
-            .append("\r\nContent-Disposition: form-data; name=\"").append(k).append("\"\r\n\r\n")
-            .append(v).append("\r\n"));
-        prefix.append("--").append(boundary)
-            .append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n");
-        var body=HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix.toString()),
-            HttpRequest.BodyPublishers.ofByteArray(jpeg),HttpRequest.BodyPublishers.ofString("\r\n--"+boundary+"--\r\n"));
-        var response=send(request(ticket.endpoint()).header("Content-Type","multipart/form-data; boundary="+boundary).POST(body));
+        var response=multipart(ticket,jpeg,"photo.jpg","image/jpeg");
         var n=json.readTree(response);
         if(n.path("existing").asBoolean(false) || n.path("overwritten").asBoolean(false) ||
             !object.equals(n.path("public_id").asString()) || !"jpg".equals(n.path("format").asString()) ||
@@ -148,6 +139,38 @@ class CloudinaryMedia implements MediaProvider {
             !"image".equals(n.path("resource_type").asString())) throw unavailable();
         return new Verified(object,"jpg",n.path("width").asInt(),n.path("height").asInt(),
             jpeg.length,n.path("version").asLong());
+    }
+
+    private byte[] multipart(Grant ticket,byte[] jpeg,String filename,String mime) {
+        String boundary="gg"+UUID.randomUUID();
+        StringBuilder prefix=new StringBuilder();
+        ticket.fields().forEach((k,v)->prefix.append("--").append(boundary)
+            .append("\r\nContent-Disposition: form-data; name=\"").append(k).append("\"\r\n\r\n")
+            .append(v).append("\r\n"));
+        prefix.append("--").append(boundary)
+            .append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\""+filename+"\"\r\nContent-Type: "+mime+"\r\n\r\n");
+        var body=HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix.toString()),
+            HttpRequest.BodyPublishers.ofByteArray(jpeg),HttpRequest.BodyPublishers.ofString("\r\n--"+boundary+"--\r\n"));
+        return send(request(ticket.endpoint()).header("Content-Type","multipart/form-data; boundary="+boundary).POST(body));
+    }
+
+    long putDocument(String object,byte[] ciphertext) {
+        var ticket=new Grant(api()+"raw/upload", signed(Map.of(
+            "timestamp",Long.toString(clock.instant().getEpochSecond()),"public_id",object,
+            "type","authenticated","overwrite","false")));
+        var n=json.readTree(multipart(ticket,ciphertext,"sealed.bin","application/octet-stream"));
+        if(n.path("existing").asBoolean(false) || n.path("overwritten").asBoolean(false) ||
+            !object.equals(n.path("public_id").asString()) || n.path("bytes").asLong()!=ciphertext.length ||
+            !"authenticated".equals(n.path("type").asString()) || !"raw".equals(n.path("resource_type").asString()) ||
+            n.path("version").asLong()<1 || n.path("access_control").size()!=0) throw unavailable();
+        return n.path("version").asLong();
+    }
+
+    byte[] getDocument(String object,long version) {
+        String path="v"+version+"/"+object;
+        String signature=Base64.getUrlEncoder().withoutPadding().encodeToString(digest(path)).substring(0,8);
+        return fetch(request("https://res.cloudinary.com/"+cloud+"/raw/authenticated/s--"+signature+"--/"+path),
+            "application/octet-stream",5000028);
     }
 
     private String url(String object, long version, int width, boolean square, boolean jpeg) {

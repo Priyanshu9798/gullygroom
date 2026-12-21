@@ -1910,6 +1910,79 @@ class OperationsTest {
     }
 
     @Autowired MediaLibrary media;
+    @Autowired VerificationDocuments documents;
+    @MockitoBean DocumentVault documentVault;
+    @MockitoBean DocumentScanner documentScanner;
+
+    @Test void uploadSwitchDuringClaims() {
+        mockMedia();
+        var target=new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop);
+        var grant=ticket(target);
+        when(storage.enabled()).thenReturn(false);
+        assertThatThrownBy(()->ticket(target)).isInstanceOf(ServiceUnavailableException.class);
+        assertThatThrownBy(()->finish(grant.id())).isInstanceOf(ServiceUnavailableException.class);
+        assertThat(db.queryForObject("select inspections from media_assets where id=?",Integer.class,grant.id())).isZero();
+        when(storage.enabled()).thenReturn(true);
+        var original=finish(grant.id());
+        var replacement=media.authorize(target,34000,"jpg",original.id());
+        doAnswer(call->{
+            when(storage.enabled()).thenReturn(false);
+            return new MediaProvider.Verified(call.getArgument(0),"jpg",800,600,34000,1);
+        }).when(storage).upload(any(),any());
+        assertThatThrownBy(()->finish(replacement.id())).isInstanceOf(ServiceUnavailableException.class);
+        assertThat(media.list(target).items()).containsExactly(original);
+        assertThat(db.queryForObject("select state from media_assets where id=?",String.class,replacement.id())).isEqualTo("DELETING");
+    }
+
+    @Test void privateDocumentLifecycle() throws Exception {
+        var input=new org.springframework.mock.web.MockHttpServletRequest();
+        byte[] png=PhotoIngestionTest.fixture("still.png");
+        input.setContentType("image/png");
+        var kind=com.gullygroom.shop.DocumentCategory.OTHER;
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(1L);
+        when(documentVault.read(any(),anyLong())).thenReturn(png);
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        login(owner);
+        input.setContent(png);
+        var first=documents.upload(shop,kind,null,input);
+        assertThat(first.status()).isEqualTo("PENDING");
+        assertThat(documents.download("owner",shop,first.id()).getHeaders().getCacheControl()).contains("no-store","private");
+        long admin=user(slug+"admin@example.org","ADMIN");
+        for(long denied:List.of(customer,user(slug+"other@example.org","OWNER"),user(slug+"buyer@example.org","CUSTOMER"),admin)) {
+            login(denied);
+            for(String scope:List.of("admin","owner"))
+                assertThatThrownBy(()->documents.download(scope,shop,first.id())).isInstanceOf(AccessDeniedException.class);
+        }
+        db.update("insert into document_verification_reviewers(user_id) values(?)",admin);
+        documents.decide(shop,first.id(),VerificationDocuments.Decision.APPROVED);
+        assertThat(documents.download("admin",shop,first.id()).getBody()).isEqualTo(png);
+        assertThatThrownBy(()->documents.decide(shop,first.id(),VerificationDocuments.Decision.REJECTED))
+            .isInstanceOf(ConflictException.class);
+        for(var outcome:List.of(DocumentScanner.Result.UNAVAILABLE,DocumentScanner.Result.INFECTED,DocumentScanner.Result.FAILED)) {
+            login(owner);
+            when(documentScanner.scan(any())).thenReturn(outcome);
+            input.setContent(png);
+            var blocked=documents.upload(shop,kind,first.id(),input);
+            assertThat(blocked.status()).isEqualTo("QUARANTINE");
+            assertThatThrownBy(()->documents.download("owner",shop,blocked.id())).isInstanceOf(ResourceNotFoundException.class);
+            login(admin);
+            assertThatThrownBy(()->documents.decide(shop,blocked.id(),VerificationDocuments.Decision.APPROVED))
+                .isInstanceOf(ConflictException.class);
+        }
+        login(owner);
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        input.setContent(png);
+        var next=documents.upload(shop,kind,first.id(),input);
+        assertThatThrownBy(()->documents.download("owner",shop,first.id())).isInstanceOf(ResourceNotFoundException.class);
+        documents.revoke(shop,next.id());
+        assertThatThrownBy(()->documents.download("owner",shop,next.id())).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForList("select action from document_verification_events where document_id=?",String.class,first.id()))
+            .contains("SUBMITTED","SCAN_CLEAN","APPROVED","DOWNLOAD","REPLACED");
+        assertThatThrownBy(()->documents.validate("application/pdf",png)).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(()->documents.validate("image/jpeg",png)).isInstanceOf(BusinessRuleException.class);
+    }
+
     @MockitoBean MediaProvider storage;
 
     @MockitoBean PhotoIngestion processor;
@@ -2897,6 +2970,7 @@ class OperationsTest {
             var incident=(Map<?,?>)service.activeRestriction(id);
             service.reverse(id,new ReviewDiscussion.Reversal((UUID)incident.get("decision"),ReviewDiscussion.Correction.CASE_OVERTURNED));
         });
+        assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
         assertThat(latest.migrate().migrationsExecuted).isOne();
         latest.validate();
