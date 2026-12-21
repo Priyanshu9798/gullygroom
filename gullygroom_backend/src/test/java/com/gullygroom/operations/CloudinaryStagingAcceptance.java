@@ -134,7 +134,8 @@ class CloudinaryStagingAcceptance {
                     System.err.println("Check cleanup of synthetic object "+id);
                 }
             }
-            if(!removed) throw new AssertionError("Synthetic cleanup incomplete");
+            if(!removed) throw new AssertionError((passed ? "Checks passed" : "Stopped at "+stage)
+                + ". Synthetic cleanup incomplete");
         }
         if(!passed) throw new AssertionError("Acceptance stopped at "+stage);
     }

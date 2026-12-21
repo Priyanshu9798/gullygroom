@@ -1,4 +1,5 @@
 """Run from gullygroom_backend after clean verify. Requires local Docker Desktop and Node."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -78,9 +79,9 @@ def main():
         containers.append(cid)
         return cid
 
-    def get(path):
+    def get(path, timeout=4):
         try:
-            with client.open(base + path, timeout=4) as response:
+            with client.open(base + path, timeout=timeout) as response:
                 response.read()
                 return response.status
         except urllib.error.HTTPError as error:
@@ -96,7 +97,7 @@ def main():
     try:
         db = start("db", ["POSTGRES_PASSWORD"], "postgres:18.7-alpine",
                    "-c", "shared_preload_libraries=pg_stat_statements")
-        start("cache", ["REDIS_PASSWORD"], "redis:7.4.12-alpine", "sh", "-c",
+        cache = start("cache", ["REDIS_PASSWORD"], "redis:7.4.12-alpine", "sh", "-c",
               'exec redis-server --requirepass "$REDIS_PASSWORD"')
         for _ in range(60):
             if subprocess.run(["docker", "exec", db, "pg_isready", "-h", "127.0.0.1",
@@ -149,8 +150,48 @@ def main():
             """)
             print("sample", path, "median", statistics.median(times), "p95", sorted(times)[18],
                   "select calls", calls)
+        if os.getenv("GG_LOCAL_LOAD") == "true":
+            # Only the loopback address of this disposable container is reachable here.
+            def read(i):
+                before = time.monotonic()
+                status = get(paths[i % len(paths)])
+                return status, (time.monotonic() - before) * 1000
+
+            for workers in (1, 5, 10, 25, 50):
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    before = time.monotonic()
+                    requests = max(30, 3 * workers)
+                    results = list(pool.map(read, range(requests)))
+                    elapsed = time.monotonic() - before
+                durations = sorted(ms for _, ms in results)
+                errors = sum(status != 200 for status, _ in results)
+                print("read-load", workers, requests, "rps", round(requests / elapsed, 1),
+                      "p50-ms", round(statistics.median(durations), 2),
+                      "p95-ms", round(durations[(95 * requests - 1) // 100], 2),
+                      "errors", errors)
+                require(errors == 0, "Stop local load after unexpected HTTP response")
+            print("cgroup", docker("exec", app, "sh", "-c",
+                  "cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events || true"))
         print(docker("stats", "--no-stream", app, "--format", "{{.MemUsage}} {{.CPUPerc}}"))
         print(sql("explain (analyze,buffers) select * from salon_scores where shop=1"))
+        if os.getenv("GG_LOCAL_FAILURES") == "true":
+            for dependency, cid in (("redis", cache), ("postgres", db)):
+                docker("stop", "-t", "10", cid)
+                try:
+                    down = get("/actuator/health/readiness", timeout=15)
+                    live = get("/actuator/health/liveness", timeout=15)
+                    print("outage", dependency, "readiness", down, "liveness", live)
+                finally:
+                    docker("start", cid)
+                for attempt in range(15):
+                    if get("/actuator/health/readiness", timeout=10) == 200:
+                        break
+                    time.sleep(1)
+                else:
+                    raise RuntimeError(dependency + " recovery timed out")
+                print("recovered", dependency, "polls", attempt + 1)
+                require(down == 503 and live == 200, "Unexpected dependency health")
+                require(get(paths[0]) == 200, "Directory failed after recovery")
         stopping = time.monotonic()
         docker("stop", "-t", "45", app)
         logs = docker("logs", app, stderr=subprocess.STDOUT)
