@@ -32,6 +32,7 @@ public class MediaLibrary {
     @Value("${MEDIA_MAX_PIXELS:20000000}") long maxPixels;
     @Value("${MEDIA_GALLERY_LIMIT:12}") int galleryLimit;
     @Value("${MEDIA_SHOP_LIMIT:100}") int shopLimit;
+    @Value("${MEDIA_REVIEW_SHOP_LIMIT:100}") int reviewShopLimit;
     @Value("${MEDIA_GRANTS_PER_HOUR:30}") int grants;
     private static final Set<String> FORMATS=Set.of("jpg","jpeg","png","webp");
 
@@ -45,6 +46,8 @@ public class MediaLibrary {
 
     @jakarta.annotation.PostConstruct
     void limits() {
+        shopLimit=Math.clamp(shopLimit,1,10000);
+        reviewShopLimit=Math.clamp(reviewShopLimit,1,10000);
         maxBytes=Math.min(5_000_000,Math.max(1,maxBytes));
         maxEdge=Math.min(6000,Math.max(1,maxEdge));
         maxPixels=Math.min(20_000_000,Math.max(1,maxPixels));
@@ -143,9 +146,25 @@ public class MediaLibrary {
                 throw new RateLimitExceededException(3600,"Photo upload limit reached. Try again later.");
             var current=rows(t);
             if(replace!=null) require(current.stream().anyMatch(row->replace.equals(row.get("id"))));
-            if(replace==null) require(current.size()<capacity(t));
-            if(t.shop!=null && replace==null) require(a.db.queryForObject(
-                "select count(*) from media_assets where shop=? and state in ('PENDING','READY')",Integer.class,t.shop)<shopLimit);
+            boolean review=t.kind==Kind.REVIEW;
+            // Operational writes already hold the shop lock. Serialize distinct customer receipts
+            // within a separate per-salon reservation budget, without locking the booking row.
+            if(review) a.db.queryForList("select pg_advisory_xact_lock(?)",-t.shop);
+            var now=Timestamp.from(clock.instant());
+            if(replace!=null) {
+                // One live successor shares its original's slot. Finalization requires that original.
+                require(!a.exists("select from media_assets where replaces=? and state='PENDING' and expires>?",replace,now));
+            } else {
+                int reserved=a.db.queryForObject("""
+                    select count(*) from media_assets where kind=? and target=? and state='PENDING'
+                    and replaces is null and expires>?
+                    """,Integer.class,t.kind.name(),t.target,now);
+                require(current.size()+reserved<capacity(t));
+                if(t.shop!=null) require(a.db.queryForObject("""
+                    select count(*) from media_assets where shop=? and (kind='REVIEW')=?
+                    and (state='READY' or (state='PENDING' and replaces is null and expires>?))
+                    """,Integer.class,t.shop,review,now)<(review?reviewShopLimit:shopLimit));
+            }
             UUID id=UUID.randomUUID();
             String object="gg_"+id;
             Instant expiry=clock.instant().plusSeconds(300);
@@ -182,6 +201,15 @@ public class MediaLibrary {
             if("READY".equals(latest.get("state"))) return item(latest);
             throw new ConflictException("Upload already claimed. Refresh before retrying.");
         }
+        try {
+            return uploadClaimed(id,t,key,input);
+        } catch(RuntimeException failure) {
+            retire(id);
+            throw failure;
+        }
+    }
+
+    private Item uploadClaimed(UUID id,Target t,String key,java.io.InputStream input) {
         if(!provider.enabled()) throw new ServiceUnavailableException("Photo uploads unavailable.");
         byte[] clean=processor.sanitize(input,(int)maxBytes,maxEdge,maxPixels);
         pending(owned(id,false));
@@ -193,13 +221,7 @@ public class MediaLibrary {
             a.db.update("update media_assets set state='DELETING',retry_at=expires+interval '5 minutes' where id=? and state='PENDING'",id);
             throw new BusinessRuleException("Photo failed provider verification or exceeds the size limit.");
         }
-        try {
-            return finalizeUpload(id,t,v);
-        } catch (RuntimeException failure) {
-            // A failed authorization after provider upload must never publish the blob.
-            retire(id);
-            throw failure;
-        }
+        return finalizeUpload(id,t,v);
     }
 
     private Item finalizeUpload(UUID id,Target t,MediaProvider.Verified v) {

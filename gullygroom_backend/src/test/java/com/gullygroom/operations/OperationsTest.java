@@ -2010,7 +2010,8 @@ class OperationsTest {
         var gallery=new MediaLibrary.Target(MediaLibrary.Kind.GALLERY,shop,shop);
         for(int i=0;i<media.galleryLimit;i++) finish(ticket(gallery).id());
         assertThatThrownBy(()->ticket(gallery)).isInstanceOf(ConflictException.class);
-        for(int i=media.galleryLimit;i<media.grants;i++)ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop));
+        for(int i=media.galleryLimit;i<media.grants;i++)
+            media.remove(ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop)).id());
         assertThatThrownBy(()->ticket(gallery)).isInstanceOf(RateLimitExceededException.class);
     }
 
@@ -2606,6 +2607,68 @@ class OperationsTest {
     private static void awaitRelease(CountDownLatch latch) {
         try { if(!latch.await(15,TimeUnit.SECONDS)) throw new AssertionError("Lock release timeout"); }
         catch(InterruptedException e) {Thread.currentThread().interrupt();throw new AssertionError(e);}
+    }
+
+    @Test
+    void reviewIndependentReservations() throws Exception {
+        UUID first=completeLinkedReviewVisit();
+        long one=visitCustomer(first), two=user(slug+"second@example.invalid","CUSTOMER");
+        UUID other=UUID.randomUUID();
+        db.update("""
+            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,
+                notes,state,deadline,payment,actor,source)
+            select ?,?,shop,staff,chair,service,starts-interval '7 days',finishes-interval '7 days',
+                released-interval '7 days',price,token,notes,'DONE',deadline,?,actor,'ONLINE'
+                from gg_visits where id=?
+            """,other,two,"test_"+other,first);
+        db.update("insert into review_receipts(visit,shop,recipient,performer,completed) values(?,?,?,?,now())",
+            other,shop,two,customer);
+        mockMedia();
+        var targets=new ArrayList<MediaLibrary.Target>();
+        for(UUID id:List.of(first,other)) {
+            login(visitCustomer(id));
+            reviews.confirm(id,ReviewService.Confirmation.RECEIVED);
+            UUID review=reviews.publish(id,ReviewService.Subject.SALON,new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",4));
+            targets.add(new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,
+                db.queryForObject("select media_target from visit_reviews where id=?",Long.class,review)));
+        }
+        int operational=media.shopLimit, reviewLimit=media.reviewShopLimit;
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            media.shopLimit=1;
+            media.reviewShopLimit=1;
+            login(owner);
+            var cover=new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop);
+            var original=finish(ticket(cover).id());
+            var barrier=new CyclicBarrier(2);
+            List<Callable<MediaLibrary.Ticket>> claims=new ArrayList<>();
+            for(int i:List.of(0,1)) claims.add(()->{
+                login(i==0?one:two);
+                try {barrier.await(10,TimeUnit.SECONDS);return ticket(targets.get(i));}
+                catch(ConflictException full) {return null;}
+                finally {clear();}
+            });
+            var results=pool.invokeAll(claims,20,TimeUnit.SECONDS);
+            int winner=results.getFirst().get()!=null?0:1;
+            assertThat(results.get(1-winner).get()).isNull();
+            var grant=results.get(winner).get();
+            assertThat(grant).isNotNull();
+            db.update("update media_assets set expires=now()-interval '1 minute' where id=?",grant.id());
+            login(winner==0?two:one);
+            var target=targets.get(1-winner);
+            var photo=finish(ticket(target).id());
+            var next=media.authorize(target,200,"jpg",photo.id());
+            assertThatThrownBy(()->media.authorize(target,200,"jpg",photo.id())).isInstanceOf(ConflictException.class);
+            finish(next.id());
+            assertThatThrownBy(()->ticket(target)).isInstanceOf(ConflictException.class);
+            login(owner);
+            media.remove(original.id());
+            finish(ticket(cover).id());
+            login(winner==0?one:two);
+            assertThatThrownBy(()->finish(grant.id())).isInstanceOf(ConflictException.class);
+            media.reviewShopLimit=10;
+            for(int i=0;i<3;i++) ticket(targets.get(winner));
+            assertThatThrownBy(()->ticket(targets.get(winner))).isInstanceOf(ConflictException.class);
+        } finally {media.shopLimit=operational;media.reviewShopLimit=reviewLimit;}
     }
 
     private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {
