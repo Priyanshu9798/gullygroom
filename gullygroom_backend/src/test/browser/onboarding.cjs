@@ -332,7 +332,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await staffPage.getByText("Manage barber photos",{exact:true}).click();
   await deletePhoto(staffPage,"Barber profile photo",1);
   await deletePhoto(staffPage,"Barber portfolio",2);
-  await staffPage.close();
+  if (process.env.GG_ROLE_SWEEP !== "true") await staffPage.close();
   const customer = await account("customer");
   await customer("/visits/readiness/" + id + "/details", "GET", undefined, 403);
   await staff(root + "/staff", "GET", undefined, 403);
@@ -503,7 +503,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await button(panel,"Check in").click();
   assert.equal((await deniedCheck).status(),409);
   assert.equal((await owner("/visits?owner=true&visit="+visit.id)).rows[0].state,"CONFIRMED");
-  await panel.close();
+  if (process.env.GG_ROLE_SWEEP !== "true") await panel.close();
   console.log("Verified fast client clock cannot bypass server check-in");
   const current = await owner(root + "/staff/" + second.id);
   await owner(
@@ -552,7 +552,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await page.reload();
   await deletePhoto(page,"Profile photo",1);
   console.log("Verified mobile reload and deletion for six media types including portfolio replacement");
-  await page.close();
+  if (process.env.GG_ROLE_SWEEP !== "true") await page.close();
   const lookup=await admin("/users/lookup?prefix=another");
   const user=lookup.rows.find(x=>x.email===address("another"));
   assert.ok(user);
@@ -566,6 +566,9 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await outsider("/users/me","GET",undefined,[401,403]);
   await admin("/users/"+user.id+"/status","PATCH",{status:"ACTIVE",reason:"Local regression complete"},204);
   console.log("Verified restricted account lookup, status changes and session revocation");
+  if (process.env.GG_ROLE_SWEEP === "true") {
+    await require("./role-sweep.cjs")({ login, origin, owner, staff, customer, id, second, visit, date, sessions: {staff:staffPage, owner:panel, customer:page} });
+  }
   console.log("Verified mobile owner gallery, cover, reorder, desktop staff profile and portfolio, private customer avatar");
   console.log("Verified reserved resource and calendar protections");
 };

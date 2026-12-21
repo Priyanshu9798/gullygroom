@@ -38,7 +38,8 @@ abstract class BrowserFixture {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17.12-alpine");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer(
+        Boolean.getBoolean("rc.pg18") ? "postgres:18.7-alpine" : "postgres:17.12-alpine");
 
     @Container
     static GenericContainer<?> redis = new GenericContainer<>("redis:7.4.12-alpine").withExposedPorts(6379);
@@ -142,7 +143,7 @@ abstract class BrowserFixture {
         if (mailbox != null) runner.environment().put("TEST_MAILBOX", mailbox.toString());
         var proc = runner.start();
         try {
-            assertThat(proc.waitFor(150, TimeUnit.SECONDS)).isTrue();
+            assertThat(proc.waitFor("true".equals(System.getenv("GG_ROLE_SWEEP")) ? 360 : 150, TimeUnit.SECONDS)).isTrue();
             System.out.println(new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             assertThat(proc.exitValue()).isZero();
         } finally {

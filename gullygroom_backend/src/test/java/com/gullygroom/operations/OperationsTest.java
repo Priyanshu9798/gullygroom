@@ -1935,6 +1935,22 @@ class OperationsTest {
     }
 
     @Test
+    void anonymousMediaDoesNotReserveOrConsumeUpload() throws Exception {
+        mockMedia();
+        var grant = ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER, shop, shop));
+        clear();
+        var csrf = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf();
+        mvc.perform(post("/api/v1/media").with(csrf).contentType("application/json").content("""
+            {"kind":"COVER","shop":%d,"target":%d,"bytes":90,"format":"png"}
+            """.formatted(shop,shop))).andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/v1/media/{id}/finish", grant.id()).with(csrf)
+            .contentType("application/octet-stream").content(new byte[]{1})).andExpect(status().isUnauthorized());
+        assertThat(db.queryForObject("select count(*) from media_assets where shop=?",Integer.class,shop)).isOne();
+        assertThat(db.queryForObject("select inspections from media_assets where id=?",Integer.class,grant.id())).isZero();
+        verify(storage, never()).upload(any(),any());
+    }
+
+    @Test
     void verificationMetadataIsNotMedia() throws Exception {
         mockMedia();
         UUID document = UUID.randomUUID();
