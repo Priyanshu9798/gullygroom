@@ -1,6 +1,11 @@
 import { useState } from "react";
 
-export default function OptimizedImage({
+export default function OptimizedImage(props) {
+  // A refreshed signature or replacement asset starts a new, bounded attempt.
+  return <ImageAttempt key={JSON.stringify([props.src, props.sources])} {...props} />;
+}
+
+function ImageAttempt({
   sources = {},
   src,
   alt,
@@ -11,13 +16,15 @@ export default function OptimizedImage({
   className = "",
   onError,
 }) {
-  const [broken, setBroken] = useState();
+  const [attempt, setAttempt] = useState("responsive");
   const entries = Object.entries(sources || {}).filter(
     ([w, value]) =>
       Number.isInteger(Number(w)) && Number(w) > 0 && typeof value === "string" && value.length,
   );
-  const url = src || entries[0]?.[1];
-  if (!url || broken === url)
+  const jpeg = entries.find(([, value]) => value.includes(",f_jpg,"))?.[1];
+  const responsive = attempt === "responsive";
+  const url = responsive ? src || entries[0]?.[1] : jpeg;
+  if (!url || attempt === "failed")
     return (
       <span
         role="img"
@@ -30,11 +37,14 @@ export default function OptimizedImage({
     );
   return (
     <img
+      key={attempt}
       src={url}
       srcSet={
-        entries.length ? entries.map(([w, value]) => value + " " + w + "w").join(", ") : undefined
+        responsive && entries.length
+          ? entries.map(([w, value]) => value + " " + w + "w").join(", ")
+          : undefined
       }
-      sizes={entries.length ? sizes : undefined}
+      sizes={responsive && entries.length ? sizes : undefined}
       width={width}
       height={height}
       alt={alt}
@@ -43,8 +53,14 @@ export default function OptimizedImage({
       fetchPriority={priority ? "high" : "auto"}
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => {
-        setBroken(url);
+      onError={({ currentTarget }) => {
+        // Never modify a signed URL. Drop srcSet entirely on the last attempt.
+        const failed = currentTarget.currentSrc || currentTarget.src;
+        if (responsive && jpeg && failed !== new URL(jpeg, document.baseURI).href) {
+          setAttempt("jpeg");
+          return;
+        }
+        setAttempt("failed");
         onError?.();
       }}
     />

@@ -76,3 +76,27 @@ it("cancels, retries after network failure and finalizes only the successful gra
     "POST /media/3/finish",
   ]);
 });
+
+it("tries an independently signed JPEG once and resets on asset replacement", () => {
+  const onError = vi.fn();
+  const jpeg =
+    "https://res.cloudinary.com/example/image/authenticated/s--a--/c_limit,f_jpg,w_320/v1/photo";
+  const webp =
+    "https://res.cloudinary.com/example/image/authenticated/s--b--/c_limit,f_webp,w_640/v1/photo";
+  const props = { sources: { 320: jpeg, 640: webp }, alt: "Salon", onError };
+  const { rerender } = render(<OptimizedImage {...props} />);
+  const initial = screen.getByAltText("Salon");
+  Object.defineProperty(initial, "currentSrc", { value: webp });
+  fireEvent.error(initial);
+  const retry = screen.getByAltText("Salon");
+  expect(retry.src).toBe(jpeg);
+  expect(retry.hasAttribute("srcset")).toBe(false);
+  expect(onError).not.toHaveBeenCalled();
+  fireEvent.error(retry);
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("img", { name: "Salon unavailable" })).toBeTruthy();
+  rerender(<OptimizedImage {...props} sources={{ 320: jpeg, 640: webp + "2" }} />);
+  fireEvent.error(screen.getByAltText("Salon"));
+  expect(onError).toHaveBeenCalledTimes(2);
+  expect(screen.queryByAltText("Salon")).toBeNull();
+});
