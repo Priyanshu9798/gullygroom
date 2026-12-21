@@ -49,3 +49,26 @@ After warmup, 20 serial GETs each through nginx with an empty disposable Postgre
 |/api/v1/shops/demo/reviews|11.255|26.30|60|
 
 EXPLAIN ANALYZE for salon_scores filtered by shop 1 used review_recent with zero rows. The receipt_shop bitmap path never executed. Planning took 6.150 ms and execution 0.357 ms. Repeat on representative populated fixtures before setting latency targets.
+
+## PR 6 correction batch — comparable mobile detail measurements
+
+Compared the clean production build of 6e1ead2 before runtime changes with the optimized build of f6aa250. Later changes before acceptance were tests only. Local headless Edge Lighthouse mobile simulation used the same gzip loopback fixture and blocked third-party fonts. Each cold navigation reset storage and was followed by a warm navigation retaining the public static asset cache. The fixture served a synthetic salon, a 180 ms delayed media response, the same 640/1024 local WebP stand-ins for signed variants, empty service and team arrays and no live provider. The fixture offered cover metadata on detail in both runs. The baseline ignored it. These requests measure the client waterfall, not hosted provider latency.
+
+|Run|Score|LCP ms|CLS|Local requests|Image transfer bytes|Total transfer bytes|
+|---|---:|---:|---:|---:|---:|---:|
+|Baseline cold 1|64|3852.29|0.297|20|184348|432446|
+|Baseline cold 2|70|3611.18|0.313|20|184348|432446|
+|Baseline cold 3|72|3387.71|0.313|20|184348|432446|
+|Candidate cold 1|86|3383.45|0|19|92174|340595|
+|Candidate cold 2|87|3457.30|0|19|92174|340595|
+|Candidate cold 3|87|3458.50|0|19|92174|340595|
+|Baseline warm 1|84|1380.69|0.313|19|0|2553|
+|Baseline warm 2|84|1380.67|0.313|19|0|2553|
+|Baseline warm 3|84|1380.92|0.313|19|0|2553|
+|Candidate warm 1|100|1380.75|0|18|0|2555|
+|Candidate warm 2|100|1381.12|0|18|0|2555|
+|Candidate warm 3|100|1380.89|0|18|0|2555|
+
+Lighthouse identified the footer moving into a new position as asynchronous detail content arrived. The baseline fetched the fallback and then the cover. Reserving route and cover space and using the detail response reduced measured CLS to zero and removed one image transfer. Median cold LCP improved 154 ms but still exceeded 2500 ms. Warm LCP was effectively unchanged. JS transfer grew from 209689 to 209996 bytes, an overhead of 307 bytes. No conclusion about live CDN performance follows from these fixtures.
+
+Listing thumbnails use existing small signed variants up to 640 px when available. The first detail render can reuse the current public listing cover and then uses the authoritative detail response. The homepage hero already used a responsive priority image with intrinsic dimensions. Gallery and portfolio retain lazy loading and explicit expansion. Service and barber images keep their existing small sizes. Individual barber review feeds still mount only when opened. No media authentication or private cache policy changed.

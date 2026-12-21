@@ -6,7 +6,7 @@ Base path /api/v1. Authentication and CSRF use the existing request client and S
 |---|---|---|
 |GET /reviews/visits/{visit}|Receipt party|Confirmation flags and customer-owned content revisions, or unavailable|
 |PUT /reviews/visits/{visit}/confirm/{kind}|Customer RECEIVED or linked barber PERFORMED|204, idempotent proof|
-|POST /reviews/visits/{visit}/{subject}|Verified recipient, SALON or BARBER, JSON rating and optional text|Review UUID|
+|POST /reviews/visits/{visit}/{subject}|Verified active customer after RECEIVED on an eligible completed online root. PERFORMED is independent. SALON or BARBER, JSON rating and optional text|Review UUID|
 |PUT /reviews/{id}?revision=N|Author, rating and text|204 before edit cutoff|
 |DELETE /reviews/{id}?revision=N|Author|204, irreversible content erasure|
 |GET /shops/{slug}/reviews|Public, page from zero, order NEWEST, HIGHEST or LOWEST, optional staff membership|Summary, distribution, up to 20 reviews and more flag|
@@ -41,3 +41,9 @@ The decision covers both review subjects for one receipt. It suppresses waiting 
 Active ADMIN users can retrieve the current decision, case reference and timestamp with GET `/api/v1/reviews/eligibility/{visit}/restriction`. After verifying the case, POST to `/api/v1/reviews/eligibility/{visit}/reverse` with the displayed decision UUID in `decision` and a required `reason` of WRONG_VISIT, CASE_OVERTURNED or EVIDENCE_CORRECTED. Use the authenticated CSRF-protected client. A stale or repeated decision conflicts. Reload the case before taking further action.
 
 The receipt lock serializes changes. The original administrator, timestamp, reference and reason stay intact. The correction records its own actor, timestamp and reason. It never changes review visibility, deadlines, appeals, consent or booking state. Only waiting work paused by that exact incident can resume, subject to current consent and normal dispatcher checks. Previously delivered messages, historical V25 suppressions without provenance and work cancelled by opt-out are never replayed.
+
+## V27 review eligibility and public cover contract
+
+The public shop detail response includes `cover`, a width-to-signed-variant map for the current READY cover, empty when unavailable. The listing and detail share the existing media adapter. Original, private and review asset URLs are never part of this field. GET review status retains both confirmation flags. Only customer receipt is required for the two editor opportunities and the optional initial review reminder. Barber confirmation remains independent. Rebooking and returning-customer metrics retain both proofs.
+
+Operational assets and review assets use independent per-salon limits `MEDIA_SHOP_LIMIT` and `MEDIA_REVIEW_SHOP_LIMIT`. Each defaults to 100 and is bounded to 1–10000. A live pending grant consumes a slot. One replacement may share the original's slot and requires that READY original at finalization. Duplicate successors conflict. An expired grant cannot finalize. Three slots per review and the existing actor grant rate still apply.

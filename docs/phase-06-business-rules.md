@@ -6,7 +6,7 @@
 flowchart TD
     A[Online root reaches DONE] --> B{Linked candidate at actual completion?}
     B -->|No| X[No review]
-    B -->|Yes| C[Customer confirms receipt and linked barber confirms performance]
+    B -->|Yes| C[Customer confirms personal receipt]
     C --> D{Verified active customer, no conflict or restriction, under 720 hours?}
     D -->|No| X
     D -->|Yes| E[Independent salon and barber opportunities]
@@ -33,6 +33,6 @@ A repeat visit is a dual-confirmed, unrestricted visit preceded by another such 
 
 ## Reminder policy
 
-Both in-app choices default off. Second confirmation queues opted-in work in the transaction. Committed rows become eligible immediately for review and 720 hours after completion for rebooking. Workers poll every 30 seconds, up to 25 jobs per pass. Each transaction claims work with SKIP LOCKED, rechecks preferences, account, completion and restrictions and writes at most one SKIPPED-delivery inbox item. No external channel is used. A rolled-back claim is retryable. Recoverable dispatch errors retry after five minutes up to three attempts. Inspect FAILED jobs before intervention.
+Both in-app choices default off. Customer receipt alone queues the opted-in review reminder for a verified eligible appointment. Performer confirmation remains an independent operational record. Rebooking reminders and repeat-visit analytics still require both confirmations. V27 creates no retrospective jobs. Committed rows become eligible immediately for review and 720 hours after completion for rebooking. Workers poll every 30 seconds, up to 25 jobs per pass. Each transaction claims work with SKIP LOCKED, rechecks preferences, account, completion and restrictions and writes at most one SKIPPED-delivery inbox item. No external channel is used. A rolled-back claim is retryable. Recoverable dispatch errors retry after five minutes up to three attempts. Inspect FAILED jobs before intervention.
 
 An already consumed review suppresses the reminder. A newer proven visit supersedes rebooking. Active bookings, unready salons and the account cooldown (retention.cooldown-days, default 7) suppress that cycle. No indefinite repeats. Revocation suppresses waiting jobs and unread items, leaving appointment email alone. A notification links to the original appointment, whose live eligibility still governs actions.

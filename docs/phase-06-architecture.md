@@ -31,7 +31,7 @@ Use additive migrations starting V19. Preserve V1–V18. Recover by disabling ne
 
 ## Approved decisions after audit
 
-The user authorized all existing ADMIN accounts as the Super Admin equivalent for Phase 06. Require active status on each privileged operation. The user also approved separate customer receipt and linked barber performance confirmations for future visits. Capture a candidate link at completion only, require both assertions, and do not backfill. The historical and guest limitations remain.
+The user authorized all existing ADMIN accounts as the Super Admin equivalent for Phase 06. Require active status on each privileged operation. The user also approved separate customer receipt and linked barber performance confirmations for future visits. Capture a candidate link at completion only, require the verified customer's own receipt for publication, and do not backfill. The revised approval keeps performer confirmation independent for operations. Both proofs remain mandatory for retention analytics and rebooking reminders. The historical and guest limitations remain.
 
 ## Verified version inventory
 

@@ -12,6 +12,7 @@ All migrations are forward only. V1 through V18 stay unchanged. See the SQL unde
 |24|eligible_ratings, salon_scores, barber_scores|Live views, no materialized or Redis counters. Confirmed non-restricted published rows grouped by original shop or stable performer.|
 |25|review_fraud_restrictions|Visit, ADMIN user FK, case reference, decision timestamp and fixed reason.|
 |26|review_fraud_restrictions, retention_jobs|Adds decision UUID primary key, one active restriction per visit via partial unique index, all-or-none reversal fields with moderator FK and constrained reason, nullable job suppression FK. Existing V25 decisions receive UUIDs without changing their case details.|
+|27|customer_review_eligibility|Updates eligible_ratings, the retention trigger and the review media guard. Customer receipt opens publication and review reminders. Rebooking and retention analytics retain both confirmations. No historical notification backfill.|
 
 A single performer can be proven for the online root in this schema. Service lines never multiply votes. Group guest records and unidentified walk-ins cannot be claimed. If multiple linked performers per root are introduced, extend the receipt key and barber uniqueness together before accepting further identities.
 
