@@ -76,16 +76,48 @@ class CloudinaryMedia implements MediaProvider {
         return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8));
     }
 
-    private HttpResponse<byte[]> send(HttpRequest.Builder req) {
+    static byte[] fetch(HttpRequest.Builder req,String type,int limit) {
+        var request=req.build();
+        var pending=Client.HTTP.sendAsync(request,info->{
+            String mime=info.headers().firstValue("Content-Type").orElse("").split(";",2)[0].trim();
+            if(info.statusCode()/100!=2 || !type.equalsIgnoreCase(mime) ||
+                info.headers().firstValueAsLong("Content-Length").orElse(0)>limit) throw unavailable();
+            return new LimitedBody(limit);
+        });
         try {
-            var response = Client.HTTP.send(req.build(), HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode()/100 != 2) throw unavailable();
-            return response;
-        } catch (InterruptedException e) {
+            return pending.get(request.timeout().orElse(Duration.ofSeconds(8)).toMillis(),
+                java.util.concurrent.TimeUnit.MILLISECONDS).body();
+        } catch(InterruptedException e) {
             Thread.currentThread().interrupt();
             throw unavailable();
-        } catch (java.io.IOException e) { throw unavailable(); }
+        } catch(java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+            throw unavailable();
+        } finally { pending.cancel(true); }
     }
+
+    private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
+        private final HttpResponse.BodySubscriber<byte[]> sink=HttpResponse.BodySubscribers.ofByteArray();
+        private java.util.concurrent.Flow.Subscription subscription;
+        private int remaining;
+        LimitedBody(int limit) { remaining=limit; }
+        public java.util.concurrent.CompletionStage<byte[]> getBody() { return sink.getBody(); }
+        public void onSubscribe(java.util.concurrent.Flow.Subscription s) { subscription=s; sink.onSubscribe(s); }
+        public void onNext(List<java.nio.ByteBuffer> chunks) {
+            for(var chunk:chunks) {
+                if(chunk.remaining()>remaining) {
+                    subscription.cancel();
+                    sink.onError(unavailable());
+                    return;
+                }
+                remaining-=chunk.remaining();
+            }
+            sink.onNext(chunks);
+        }
+        public void onComplete() { sink.onComplete(); }
+        public void onError(Throwable e) { sink.onError(e); }
+    }
+
+    private byte[] send(HttpRequest.Builder req) { return fetch(req,"application/json",65536); }
 
     private final java.util.concurrent.Semaphore uploads=new java.util.concurrent.Semaphore(2);
 
@@ -109,7 +141,7 @@ class CloudinaryMedia implements MediaProvider {
         var body=HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix.toString()),
             HttpRequest.BodyPublishers.ofByteArray(jpeg),HttpRequest.BodyPublishers.ofString("\r\n--"+boundary+"--\r\n"));
         var response=send(request(ticket.endpoint()).header("Content-Type","multipart/form-data; boundary="+boundary).POST(body));
-        var n=json.readTree(response.body());
+        var n=json.readTree(response);
         if(n.path("existing").asBoolean(false) || n.path("overwritten").asBoolean(false) ||
             !object.equals(n.path("public_id").asString()) || !"jpg".equals(n.path("format").asString()) ||
             n.path("bytes").asLong()!=jpeg.length || !"authenticated".equals(n.path("type").asString()) ||
@@ -142,10 +174,7 @@ class CloudinaryMedia implements MediaProvider {
 
     public byte[] avatar(String object,long version) {
         if (!deliveryEnabled()) throw unavailable();
-        var response = send(request(url(object,version,256,true,true)));
-        if (!response.headers().firstValue("Content-Type").orElse("").startsWith("image/jpeg") ||
-            response.body().length>512000) throw unavailable();
-        return response.body();
+        return fetch(request(url(object,version,256,true,true)),"image/jpeg",512000);
     }
 
     public void delete(String object) {
@@ -156,7 +185,7 @@ class CloudinaryMedia implements MediaProvider {
             .collect(Collectors.joining("&"));
         var response = send(request(api()+"image/destroy").header("Content-Type","application/x-www-form-urlencoded")
             .POST(HttpRequest.BodyPublishers.ofString(form)));
-        String result = json.readTree(response.body()).path("result").asString();
+        String result = json.readTree(response).path("result").asString();
         if (!Set.of("ok","not found").contains(result)) throw unavailable();
     }
 }

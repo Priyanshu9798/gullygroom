@@ -31,7 +31,21 @@ class MediaController {
     Item finish(@PathVariable UUID id, jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
         if(request.getContentLengthLong()>library.maxBytes || request.getHeader("Content-Encoding")!=null)
             throw new com.gullygroom.common.exception.BusinessRuleException("Invalid photo request.");
-        return library.finish(id,request.getInputStream());
+        return library.finish(id,bounded(request.getInputStream(),request.getContentLengthLong(),System.nanoTime()+10_000_000_000L));
+    }
+
+    static java.io.InputStream bounded(java.io.InputStream input,long expected,long deadline) {
+        // Nginx buffers before proxying and enforces the socket idle timeout.
+        return new java.io.FilterInputStream(input) {
+            long count;
+            @Override public int read(byte[] bytes,int off,int len) throws java.io.IOException {
+                int n=super.read(bytes,off,len);
+                if(n>0) count+=n;
+                if(System.nanoTime()-deadline>=0 || expected>=0 && (count>expected || n<0 && count!=expected))
+                    throw new java.io.IOException("Incomplete or expired upload");
+                return n;
+            }
+        };
     }
 
     @DeleteMapping("/media/{id}")

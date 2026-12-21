@@ -38,6 +38,38 @@ class CloudinaryMediaTest {
         assertThat(retry.attempts).isEqualTo(2);
     }
 
+    @Test void boundedBodies() throws Exception {
+        var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/",x->{
+            try(x) {
+                x.getResponseHeaders().set("Content-Type","image/jpeg");
+                x.sendResponseHeaders(200,0);
+                x.getResponseBody().write(new byte[20]);
+                if(x.getRequestURI().getPath().equals("/slow")) {
+                    try { Thread.sleep(300); } catch(InterruptedException e) { Thread.currentThread().interrupt(); }
+                }
+            }
+        });
+        server.start();
+        String url="http://127.0.0.1:"+server.getAddress().getPort();
+        var req=java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).timeout(java.time.Duration.ofSeconds(2));
+        try {
+            assertThat(CloudinaryMedia.fetch(req,"image/jpeg",20)).hasSize(20);
+            rejected(()->CloudinaryMedia.fetch(req,"image/jpeg",19));
+            rejected(()->CloudinaryMedia.fetch(req,"application/json",20));
+            Thread.currentThread().interrupt();
+            try { rejected(()->CloudinaryMedia.fetch(req,"image/jpeg",20)); }
+            finally { Thread.interrupted(); }
+            rejected(()->CloudinaryMedia.fetch(req.uri(java.net.URI.create(url+"/slow"))
+                .timeout(java.time.Duration.ofMillis(100)),"image/jpeg",20));
+        } finally { server.stop(0); }
+        rejected(()->CloudinaryMedia.fetch(req,"image/jpeg",20));
+    }
+    private void rejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable op) {
+        org.assertj.core.api.Assertions.assertThatThrownBy(op)
+            .isInstanceOf(com.gullygroom.common.exception.ServiceUnavailableException.class);
+    }
+
     @Test void independentCapabilities() {
         for(int mask=0;mask<8;mask++) {
             var m=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());

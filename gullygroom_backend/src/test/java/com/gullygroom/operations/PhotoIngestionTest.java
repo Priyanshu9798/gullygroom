@@ -37,6 +37,20 @@ class PhotoIngestionTest {
         }
     }
 
+    @Test void abortedOversizedAndLateBodiesReleaseAdmission() throws Exception {
+        var processor=new PhotoIngestion();
+        var bytes=fixture("still.png");
+        for(var body:List.of(
+            MediaController.bounded(new ByteArrayInputStream(bytes),-1,System.nanoTime()),
+            MediaController.bounded(new ByteArrayInputStream(bytes),bytes.length+1,System.nanoTime()+1000000000),
+            new InputStream(){public int read() throws IOException {throw new IOException();}},
+            new ByteArrayInputStream(new byte[5000001]))) {
+            assertThatThrownBy(()->processor.sanitize(body,5000000,6000,20000000))
+                .isInstanceOf(RuntimeException.class);
+        }
+        assertThat(processor.sanitize(new ByteArrayInputStream(bytes),5000000,6000,20000000)).isNotEmpty();
+    }
+
     @Test void refusesConcurrentDecodingWithoutQueueing() throws Exception {
         var processor=new PhotoIngestion();
         var started=new java.util.concurrent.CountDownLatch(1);
