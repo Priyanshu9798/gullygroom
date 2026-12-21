@@ -6,6 +6,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 import tools.jackson.databind.ObjectMapper;
 
 class CloudinaryMediaTest {
+    @Test void restrictCleanupToConfirmedRunAndVersion() {
+        String run="gg_accept_"+java.util.UUID.randomUUID();
+        assertThat(CloudinaryStagingAcceptance.mayRemove(run,run+"_cover",12,12)).isTrue();
+        assertThat(CloudinaryStagingAcceptance.mayRemove(run,run+"_avatar",12,13)).isFalse();
+        assertThat(CloudinaryStagingAcceptance.mayRemove(run,run+"_cover",0,0)).isFalse();
+        assertThat(CloudinaryStagingAcceptance.mayRemove(run,run+"_other",12,12)).isFalse();
+        assertThat(CloudinaryStagingAcceptance.mayRemove(run,"gg_accept_old_cover",12,12)).isFalse();
+    }
+
+    @Test void ambiguousDeleteRechecksVersionBeforeRetry() throws Exception {
+        class Simulated extends CloudinaryStagingAcceptance {
+            int attempts;
+            final java.util.Queue<Long> versions=new java.util.ArrayDeque<>();
+            @Override long remoteVersion(String id) {return versions.remove();}
+            @Override void destroy(String id) {attempts++; throw new IllegalStateException();}
+            @Override void record(String id,String action,long version) {}
+        }
+        var done=new Simulated();
+        done.versions.addAll(java.util.List.of(7L,0L));
+        done.cleanAsset(done.run+"_cover",7);
+        assertThat(done.attempts).isOne();
+        var changed=new Simulated();
+        changed.versions.addAll(java.util.List.of(7L,7L,8L));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> changed.cleanAsset(changed.run+"_avatar",7))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(changed.attempts).isOne();
+        var retry=new Simulated();
+        retry.versions.addAll(java.util.List.of(7L,7L,7L,0L));
+        retry.cleanAsset(retry.run+"_cover",7);
+        assertThat(retry.attempts).isEqualTo(2);
+    }
+
     @Test void restrictedGrantAndDeliveryWithoutNetwork() {
         var clock=Clock.fixed(Instant.ofEpochSecond(1700000000),ZoneOffset.UTC);
         var media=new CloudinaryMedia(new ObjectMapper(),clock);
