@@ -16,15 +16,20 @@ function Preview({ file, alt }) {
     <img src={src} alt={alt} width="96" height="96" className="size-24 rounded-xl object-cover" />
   );
 }
-function Existing({ item, title }) {
+export function Existing({ item, title, review }) {
   const privatePhoto = item.kind === "AVATAR" || item.kind === "REVIEW";
   const query = useQuery({
-    queryKey: ["private-avatar", item.id],
+    queryKey: review ? ["moderation-photo", review, item.id] : ["private-avatar", item.id],
     enabled: privatePhoto,
     gcTime: 0,
     retry: false,
     queryFn: ({ signal }) =>
-      request("/media/" + item.id + "/avatar", { signal, blob: true, cache: "no-store" }),
+      request(
+        review
+          ? "/reviews/queue/" + review + "/photos/" + item.id
+          : "/media/" + item.id + "/avatar",
+        { signal, blob: true, cache: "no-store" },
+      ),
   });
   if (privatePhoto)
     return query.data ? (

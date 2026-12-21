@@ -80,3 +80,27 @@ it("allows the owner to update an existing reply with optimistic locking", async
     ),
   );
 });
+
+it("requests private moderation previews only after the reviewer opens the evidence panel", async () => {
+  request
+    .mockResolvedValueOnce([
+      {
+        id: "review",
+        revision: 2,
+        subject: "SALON",
+        visibility: "HIDDEN",
+        rating: 2,
+        photos: "asset",
+      },
+    ])
+    .mockRejectedValueOnce({ status: 404 });
+  mount(<ReviewList />);
+  const panel = await screen.findByText("Inspect reported photos");
+  expect(request).toHaveBeenCalledTimes(1);
+  fireEvent.click(panel);
+  expect(await screen.findByText("Photo unavailable")).toBeVisible();
+  expect(request).toHaveBeenCalledWith(
+    "/reviews/queue/review/photos/asset",
+    expect.objectContaining({ blob: true, cache: "no-store" }),
+  );
+});

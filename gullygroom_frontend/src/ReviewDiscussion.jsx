@@ -1,3 +1,4 @@
+import { Existing, MediaPanel } from "./features/media/MediaEditor";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { request } from "./lib/api/client";
@@ -170,6 +171,18 @@ export function ReviewList({ shop }) {
             {row.subject} {row.rating}/5 {row.edited && "(edited)"}
           </strong>
           <p>{row.body}</p>
+          {!shop && row.photos && (
+            <MediaPanel label="Inspect reported photos">
+              {row.photos.split(",").map((id, index) => (
+                <Existing
+                  key={id}
+                  review={row.id}
+                  item={{ id, kind: "REVIEW" }}
+                  title={"Review evidence " + (index + 1)}
+                />
+              ))}
+            </MediaPanel>
+          )}
           {shop ? <ResponseForm row={row} /> : <Decision row={row} />}
         </article>
       ))}

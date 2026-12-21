@@ -120,6 +120,8 @@ class ReviewDiscussion {
         if(page<0 || page>10000) throw new BusinessRuleException("Invalid page.");
         return a.db.queryForList("""
             select v.id,v.revision,v.body,v.visibility,v.subject,v.rating,e.body appeal,e.status,
+            (select string_agg(m.id::text,',' order by m.position,m.id) from media_assets m
+                where m.target=v.media_target and m.kind='REVIEW' and m.state='READY') photos,
             (select string_agg(distinct category,', ') from review_reports where review=v.id and resolved is null) reports
             from visit_reviews v left join review_appeals e on e.review=v.id
             where v.visibility in ('HIDDEN','REMOVED') or e.status in ('SUBMITTED','UNDER_REVIEW')

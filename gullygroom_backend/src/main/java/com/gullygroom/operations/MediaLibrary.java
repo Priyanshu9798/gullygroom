@@ -84,6 +84,21 @@ public class MediaLibrary {
             + (lock?" for update of v":""),t.target,t.shop,a.customer());
     }
 
+    // Read only a ready attachment to a current moderation target. Never expose a signed URL.
+    byte[] evidence(UUID review,UUID asset) {
+        var row=a.one("""
+            select m.object_key,m.asset_version from media_assets m
+            join visit_reviews v on v.media_target=m.target join review_receipts r on r.visit=v.visit
+            where v.id=? and m.id=? and m.kind='REVIEW' and m.state='READY'
+              and m.actor=r.recipient and m.shop=r.shop and m.provider=?
+              and exists(select from users where id=? and role='ADMIN' and account_status='ACTIVE')
+              and (v.visibility in ('HIDDEN','REMOVED') or
+                   (v.visibility='PUBLISHED' and exists(
+                    select from review_reports where review=v.id and resolved is null)))
+            """,review,asset,provider.name(),a.actor());
+        return provider.avatar((String)row.get("object_key"),(long)row.get("asset_version"));
+    }
+
     byte[] publishedPhoto(UUID id,String slug) {
         var row=a.one("""
             select m.object_key,m.asset_version from media_assets m
