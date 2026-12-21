@@ -32,3 +32,11 @@ Use additive migrations starting V19. Preserve V1–V18. Recover by disabling ne
 ## Approved decisions after audit
 
 The user authorized all existing ADMIN accounts as the Super Admin equivalent for Phase 06. Require active status on each privileged operation. The user also approved separate customer receipt and linked barber performance confirmations for future visits. Capture a candidate link at completion only, require both assertions, and do not backfill. The historical and guest limitations remain.
+
+## Verified version inventory
+
+From pom.xml, the resolved Surefire classpath and frontend package-lock.json at the Phase 06 baseline. Java 21, Spring Boot 4.2.0, Spring Security and OAuth2 JOSE 7.2.0, Hibernate 7.4.15.Final, Flyway 12.11.0, PostgreSQL JDBC 42.7.14, Lettuce 7.8.0.RELEASE and springdoc 3.2.1. Local test services used PostgreSQL 17.12 and 18.7 and Redis 7.4.12. React 19.3.1, React Router DOM 7.18.7, Vite 8.1.7, Tailwind 4.3.5, TanStack React Query 5.108.7 and Vitest 5.1.2. Existing payment and media adapters remain in process. No new hosted service or broker.
+
+## Implementation outcome
+
+The approved decisions above supersede the original role and identity blockers. ReviewService and V19 bind confirmations to the completion candidate. ReviewDiscussion recognizes active ADMIN, and a gated MediaLibrary preview is available to that role while a report is open or a review is hidden or removed. New code lives in the existing operations and shop packages and uses the existing React API client. See the database, API and coverage reports for implementation and evidence boundaries.
