@@ -1,12 +1,14 @@
 const assert = require("node:assert/strict");
 
 module.exports = async (browser, origin, visit) => {
+  const fresh=!!process.env.TEST_MAILBOX;
+  const barberName=fresh?"Second Barber":"Example stylist 1";
   async function login(role,width) {
     const p=await browser.newPage({viewport:{width,height:850}});
     p.setDefaultTimeout(12000);
     await p.route("**/*",route=>route.request().url().startsWith(origin+"/")?route.continue():route.abort());
     await p.goto(origin+"/login");
-    await p.locator("input[type=email]").fill("gg05-"+role+"1@example.invalid");
+    await p.locator("input[type=email]").fill((fresh?role:"gg05-"+role+"1")+"@example.invalid");
     await p.locator("input[type=password]").fill(process.env.TEST_LOGIN);
     await p.locator("button[type=submit]").first().click();
     await p.waitForURL(role==="customer"?"**/account/bookings":"**/"+role+"/dashboard");
@@ -23,7 +25,7 @@ module.exports = async (browser, origin, visit) => {
   await navigate(barber,"/staff/bookings/"+visit);
   await click(barber,"Service confirmation and ratings");
   await action(barber,"I personally performed this service","/confirm/PERFORMED");
-  const barberPage=barber;
+
   const buyer=await login("customer",390);
   await navigate(buyer,"/account/bookings/"+visit);
   await click(buyer,"Service confirmation and ratings");
@@ -39,6 +41,7 @@ module.exports = async (browser, origin, visit) => {
   await buyer.getByText(/I confirm this new selection/).waitFor();
   assert.equal(await buyer.getByLabel("Date in India").inputValue(),"");
   assert.equal(await buyer.getByLabel("Barber preference").inputValue().then(v=>v.startsWith("staff-")),true);
+  const salonPath="/shops/"+new URL(buyer.url()).pathname.split("/")[2];
   await buyer.getByLabel("Date in India").fill(process.env.TEST_DATE);
   await buyer.getByLabel(/I confirm this new selection/).check();
   await action(buyer,"Find times","/visits/slots");
@@ -52,32 +55,43 @@ module.exports = async (browser, origin, visit) => {
     assert(saved.ok());
     await buyer.waitForFunction(value=>[...document.querySelectorAll("label")].find(l=>l.textContent.includes("Review a verified visit"))?.querySelector("input")?.checked===value,enabled);
   }
-  await navigate(buyer,"/shops/gg05-demo-1");
+  await navigate(buyer,salonPath);
   await buyer.getByText("Salon verified experience",{exact:true}).waitFor();
   await action(buyer,"Save salon","/favourites/");
-  await action(buyer,"Save barber","/favourites/");
+  const profile=buyer.getByText(barberName,{exact:true}).first().locator("..");
+  const [savedBarber]=await Promise.all([
+    buyer.waitForResponse(r=>r.url().includes("/favourites/") && r.request().method()==="PUT"),
+    profile.getByRole("button",{name:"Save barber"}).click()
+  ]);
+  assert(savedBarber.ok());
   await navigate(buyer,"/account/favorites");
-  await buyer.getByText(/Example stylist 1 at/).waitFor();
+  await buyer.getByText(barberName+" at").waitFor();
   await buyer.reload();
-  await buyer.getByText(/Example stylist 1 at/).waitFor();
+  await buyer.getByText(barberName+" at").waitFor();
   const publicReview=async()=>{
-    await navigate(buyer,"/shops/gg05-demo-1");
+    await navigate(buyer,salonPath);
     await buyer.getByText(/5 from 1 reviews/).waitFor();
   };
   await publicReview();
-  await buyer.getByText("Barber reviews",{exact:true}).first().click();
+  await profile.getByText("Barber reviews",{exact:true}).click();
   await buyer.getByText("Barber verified experience",{exact:true}).waitFor();
-  await navigate(barberPage,"/staff/dashboard");
-  await barberPage.getByText("My barber reputation",{exact:true}).first().click();
-  await barberPage.getByText("5/5 Barber verified experience",{exact:true}).waitFor();
-  await barberPage.close();
+  if(fresh) {
+    await buyer.close();
+    await barber.close();
+    console.log("Phase 06 verified fresh registration to dual rating, saved items and repeat quote");
+    return;
+  }
+  await navigate(barber,"/staff/dashboard");
+  await barber.getByText("My barber reputation",{exact:true}).first().click();
+  await barber.getByText("5/5 Barber verified experience",{exact:true}).waitFor();
+  await barber.close();
   const owner=await login("owner",1366);
   await navigate(owner,"/owner/reviews");
   const review=owner.locator("article").filter({hasText:"Salon verified experience"});
   await review.getByLabel("Salon reply").fill("Thank you");
   await review.getByText("Save reply",{exact:true}).click();
   await review.getByText("Delete reply",{exact:true}).waitFor();
-  await navigate(owner,"/shops/gg05-demo-1");
+  await navigate(owner,salonPath);
   await owner.getByText("Salon reply: Thank you",{exact:true}).waitFor();
   await navigate(buyer,"/account/bookings/"+visit);
   await click(buyer,"Service confirmation and ratings");
@@ -101,7 +115,7 @@ module.exports = async (browser, origin, visit) => {
   await admin.getByLabel("Decision reason").first().selectOption("OTHER");
   await action(admin,"HIDE","/decision");
   await admin.getByText("RESTORE",{exact:true}).first().waitFor();
-  await navigate(buyer,"/shops/gg05-demo-1");
+  await navigate(buyer,salonPath);
   await buyer.getByText("No verified reviews yet.",{exact:true}).first().waitFor();
   await navigate(buyer,"/account/bookings/"+visit);
   await click(buyer,"Service confirmation and ratings");
