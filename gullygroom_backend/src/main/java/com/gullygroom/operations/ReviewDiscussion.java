@@ -57,8 +57,17 @@ class ReviewDiscussion {
         return Map.of("revision",revision+1);
     }
 
+    // Reports serialize the hourly limit on the user. Take that row before
+    // the receipt for replies too, including the FK write to review_history.
+    private long lockActor() {
+        long actor=a.actor();
+        a.one("select id from users where id=? and account_status='ACTIVE' for update",actor);
+        return actor;
+    }
+
     @PutMapping("/{id}/reply")
     public Object reply(@PathVariable UUID id,@RequestBody Message body) {
+        lockActor();
         var row=lock(id);
         long owner=a.owner((long)row.get("shop"));
         require("PUBLISHED".equals(row.get("visibility")) && !(boolean)row.get("restricted"));
@@ -72,6 +81,7 @@ class ReviewDiscussion {
 
     @DeleteMapping("/{id}/reply")
     public Object removeReply(@PathVariable UUID id,@RequestParam long revision) {
+        lockActor();
         var row=lock(id);
         long owner=a.owner((long)row.get("shop"));
         SalonAccess.changed(a.db.update("delete from review_replies where review=? and actor=?",id,owner));
@@ -80,8 +90,7 @@ class ReviewDiscussion {
 
     @PostMapping("/{id}/reports/{category}")
     public Object report(@PathVariable UUID id,@PathVariable Reason category) {
-        long actor=a.actor();
-        a.one("select id from users where id=? and account_status='ACTIVE' for update",actor);
+        long actor=lockActor();
         var row=lock(id);
         require(category!=Reason.VERIFIED && category!=Reason.INSUFFICIENT_EVIDENCE
             && "PUBLISHED".equals(row.get("visibility")) && !(boolean)row.get("restricted")

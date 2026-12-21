@@ -2609,8 +2609,9 @@ class OperationsTest {
         catch(InterruptedException e) {Thread.currentThread().interrupt();throw new AssertionError(e);}
     }
 
-    @Test
-    void reviewIndependentReservations() throws Exception {
+    private record ReviewPair(long one,long two,List<MediaLibrary.Target> targets) {}
+
+    private ReviewPair twoCustomerReviews() throws Exception {
         UUID first=completeLinkedReviewVisit();
         long one=visitCustomer(first), two=user(slug+"second@example.invalid","CUSTOMER");
         UUID other=UUID.randomUUID();
@@ -2632,6 +2633,14 @@ class OperationsTest {
             targets.add(new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,
                 db.queryForObject("select media_target from visit_reviews where id=?",Long.class,review)));
         }
+        return new ReviewPair(one,two,targets);
+    }
+
+    @Test
+    void reviewIndependentReservations() throws Exception {
+        var pair=twoCustomerReviews();
+        long one=pair.one(), two=pair.two();
+        var targets=pair.targets();
         int operational=media.shopLimit, reviewLimit=media.reviewShopLimit;
         try(var pool=Executors.newFixedThreadPool(2)) {
             media.shopLimit=1;
@@ -2801,6 +2810,127 @@ class OperationsTest {
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);
         assertThat(legacy.queryForObject("select state from media_assets",String.class)).isEqualTo("READY");
         assertThat(legacy.queryForObject("select status from retention_jobs where suppressed_by is null",String.class)).isEqualTo("SUPPRESSED");
+    }
+
+    // Observe an actual PostgreSQL wait on this transaction, rather than assuming
+    // that starting a thread or sleeping means its SQL reached the intended lock.
+    private String blockedSql(int blocker,Future<?> waiting) {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+        while(!waiting.isDone() && System.nanoTime()<deadline) {
+            db.queryForList("select pg_stat_clear_snapshot()");
+            var sql=db.queryForList("""
+                select query from pg_stat_activity where datname=current_database()
+                and wait_event_type='Lock' and ?=any(pg_blocking_pids(pid))
+                """,String.class,blocker);
+            if(!sql.isEmpty()) return sql.getFirst();
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
+        throw new AssertionError("Expected a blocked transaction, completed="+waiting.isDone());
+    }
+
+    @Test
+    void reviewFinalizationHoldsBudgetAcrossExpiry() throws Exception {
+        var pair=twoCustomerReviews();
+        var paused=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        // Pause the real final transaction after its READY write. Neither the
+        // decoder nor the mocked provider runs inside this transaction.
+        var template=new TransactionTemplate(transactions) {
+            @Override public <T> T execute(org.springframework.transaction.support.TransactionCallback<T> work) {
+                return super.execute(status->{
+                    T result=work.doInTransaction(status);
+                    if(result instanceof MediaLibrary.Item) {
+                        paused.complete(db.queryForObject("select pg_backend_pid()",Integer.class));
+                        awaitRelease(release);
+                    }
+                    return result;
+                });
+            }
+        };
+        var clock=mock(Clock.class);
+        var now=new java.util.concurrent.atomic.AtomicReference<>(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        when(clock.instant()).thenAnswer(call->now.get());
+        var library=new MediaLibrary(new SalonAccess(db),storage,template,clock,processor);
+        library.reviewShopLimit=1;
+        library.grants=media.grants;
+        library.maxBytes=media.maxBytes;
+        library.maxEdge=media.maxEdge;
+        library.maxPixels=media.maxPixels;
+        login(pair.one());
+        var grant=library.authorize(pair.targets().getFirst(),34000,"jpg",null);
+        now.set(grant.expires().minusSeconds(1));
+        try(var workers=Executors.newFixedThreadPool(2)) {
+            var finishing=workers.submit(()->{
+                login(pair.one());
+                try {return library.finish(grant.id(),java.io.InputStream.nullInputStream());}
+                finally {clear();}
+            });
+            Future<Boolean> second;
+            try {
+                int blocker=paused.get(10,TimeUnit.SECONDS);
+                now.set(grant.expires().plusSeconds(1));
+                assertThat(db.queryForObject("select state from media_assets where id=? and expires<?",
+                    String.class,grant.id(),Timestamp.from(now.get()))).isEqualTo("PENDING");
+                second=workers.submit(()->{
+                    login(pair.two());
+                    try {library.authorize(pair.targets().getLast(),34000,"jpg",null);return true;}
+                    catch(ConflictException full) {return false;}
+                    finally {clear();}
+                });
+                assertThat(blockedSql(blocker,second)).contains("pg_advisory_xact_lock");
+            } finally {release.countDown();}
+            assertThat(finishing.get(10,TimeUnit.SECONDS).id()).isEqualTo(grant.id());
+            assertThat(second.get(10,TimeUnit.SECONDS)).isFalse();
+            assertThat(db.queryForList("select state from media_assets where shop=? and kind='REVIEW'",
+                String.class,shop)).containsExactly("READY");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={true,false})
+    void reviewSameOwnerReportAndReply(boolean reportFirst) throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        login(visitCustomer(visit));
+        reviews.confirm(visit,ReviewService.Confirmation.RECEIVED);
+        UUID review=reviews.publish(visit,ReviewService.Subject.SALON,
+            new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",4));
+        var ready=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        Runnable reply=()->discussion.reply(review,new ReviewDiscussion.Message("Thank you",0));
+        Runnable report=()->discussion.report(review,ReviewDiscussion.Reason.SPAM);
+        try(var workers=Executors.newFixedThreadPool(2)) {
+            var first=workers.submit(()->{
+                login(owner);
+                try {
+                    new TransactionTemplate(transactions).executeWithoutResult(status->{
+                        db.queryForObject("select id from users where id=? for update",Long.class,owner);
+                        ready.complete(db.queryForObject("select pg_backend_pid()",Integer.class));
+                        awaitRelease(release);
+                        (reportFirst?report:reply).run();
+                    });
+                } finally {clear();}
+            });
+            Future<?> second;
+            try {
+                int blocker=ready.get(10,TimeUnit.SECONDS);
+                second=workers.submit(()->{
+                    login(owner);
+                    try {(reportFirst?reply:report).run();}
+                    finally {clear();}
+                });
+                assertThat(blockedSql(blocker,second)).contains("from users","for update");
+                new TransactionTemplate(transactions).executeWithoutResult(status->
+                    db.queryForObject("select visit from review_receipts where visit=? for update nowait",UUID.class,visit));
+            } finally {release.countDown();}
+            first.get(10,TimeUnit.SECONDS);
+            second.get(10,TimeUnit.SECONDS);
+        }
+        assertThat(db.queryForObject("select count(*) from review_reports where review=? and reporter=?",Integer.class,review,owner)).isOne();
+        assertThat(db.queryForObject("select body from review_replies where review=? and actor=?",String.class,review,owner)).isEqualTo("Thank you");
+        assertThat(db.queryForObject("select count(*) from review_history where review=? and action='REPLY' and actor=? and revision=1",
+            Integer.class,review,owner)).isOne();
+        login(owner);
+        assertThatThrownBy(()->report.run()).isInstanceOf(ConflictException.class);
     }
 
     private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {

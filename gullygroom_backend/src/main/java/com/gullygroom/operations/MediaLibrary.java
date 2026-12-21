@@ -136,6 +136,12 @@ public class MediaLibrary {
         return new Library(provider.enabled(),maxBytes,maxEdge,maxPixels,capacity(t),rows(t).stream().map(this::item).toList());
     }
 
+    // Called after access(t,true) in both transactions. Keep the same budget
+    // locked from the expiry decision until the reservation or READY write commits.
+    private void lockReviewBudget(Target t) {
+        if(t.kind==Kind.REVIEW) a.db.queryForList("select pg_advisory_xact_lock(?)",-t.shop);
+    }
+
     Ticket authorize(Target t,long size,String format,UUID replace) {
         return tx.execute(status -> {
             access(t,true);
@@ -149,7 +155,7 @@ public class MediaLibrary {
             boolean review=t.kind==Kind.REVIEW;
             // Operational writes already hold the shop lock. Serialize distinct customer receipts
             // within a separate per-salon reservation budget, without locking the booking row.
-            if(review) a.db.queryForList("select pg_advisory_xact_lock(?)",-t.shop);
+            lockReviewBudget(t);
             var now=Timestamp.from(clock.instant());
             if(replace!=null) {
                 // One live successor shares its original's slot. Finalization requires that original.
@@ -227,6 +233,7 @@ public class MediaLibrary {
     private Item finalizeUpload(UUID id,Target t,MediaProvider.Verified v) {
         return tx.execute(status -> {
             access(t,true);
+            lockReviewBudget(t);
             var row=owned(id,true);
             if("READY".equals(row.get("state"))) return item(row);
             pending(row);
