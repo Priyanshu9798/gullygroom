@@ -2689,6 +2689,43 @@ class OperationsTest {
                     insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code)
                     select id,'Road','Town',?,'Test','482001' from added
                     """,owner,slug+total,total,"Batch"+total);
+                assertThat(directoryService.listPublicShops("Batch"+total,null,null,null,null,0,true,0,50).totalElements()).isZero();
+                db.update("""
+                    insert into users(email,password_hash,role,account_status,email_verified)
+                    select 'fan-'||shop_id||'-'||n||'@example.invalid','disabled','CUSTOMER','ACTIVE',true
+                    from shop_addresses cross join generate_series(1,5) n where city=?
+                    ""","Batch"+total);
+                db.update("""
+                    with staff_users as (
+                      insert into users(email,password_hash,role,account_status,email_verified)
+                      select 'staff-'||shop_id||'@example.invalid','disabled','STAFF','ACTIVE',true
+                      from shop_addresses where city=? returning id,email
+                    )
+                    insert into shop_staff(shop_id,user_id,display_name)
+                    select a.shop_id,u.id,'Barber' from shop_addresses a join staff_users u
+                    on u.email='staff-'||a.shop_id||'@example.invalid'
+                    ""","Batch"+total);
+                db.update("insert into shop_chairs(shop_id,number,name,status) select shop_id,1,'Chair','ACTIVE' from shop_addresses where city=?","Batch"+total);
+                db.update("""
+                    insert into shop_services(shop_id,name,category,price,duration,buffer,status)
+                    select shop_id,'Haircut','HAIR',100,30,0,'ACTIVE' from shop_addresses where city=?
+                    ""","Batch"+total);
+                db.update("""
+                    with completed as (
+                        insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,
+                            notes,state,deadline,payment,actor,source)
+                        select gen_random_uuid(),fan.id,a.shop_id,t.id,c.id,x.id,now()-(n*2+1)*interval '1 hour',
+                            now()-n*interval '2 hours',now()-n*interval '2 hours',100,500,'','DONE',now(),gen_random_uuid()::text,t.user_id,'ONLINE'
+                        from shop_addresses a join shop_staff t using(shop_id) join shop_chairs c using(shop_id)
+                        join shop_services x using(shop_id) cross join generate_series(1,5) n
+                        join users fan on fan.email='fan-'||a.shop_id||'-'||n||'@example.invalid' where a.city=?
+                        returning id,shop,customer,actor,finishes
+                    ), receipts as (
+                        insert into review_receipts(visit,shop,recipient,performer,completed,received)
+                        select id,shop,customer,actor,finishes,now() from completed returning visit
+                    )
+                    insert into visit_reviews(visit,subject,rating) select visit,'SALON',5 from receipts
+                    ""","Batch"+total);
                 for(boolean ranked:List.of(false,true)) {
                     var seen=new HashSet<String>();
                     for(int page=0;page<total/50;page++) {
@@ -2702,6 +2739,68 @@ class OperationsTest {
                 }
             }
         });
+    }
+
+    @Test
+    void reviewLegacyRestrictionUpgrade() throws Exception {
+        try(var con=postgres.createConnection("");var st=con.createStatement()) {
+            st.execute("create database legacy_review");
+        }
+        var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(
+            "jdbc:postgresql://"+postgres.getHost()+":"+postgres.getMappedPort(5432)+"/legacy_review",
+            postgres.getUsername(),postgres.getPassword());
+        var config=org.flywaydb.core.Flyway.configure().dataSource(source);
+        assertThat(config.target("25").load().migrate().migrationsExecuted).isEqualTo(25);
+        var legacy=new org.springframework.jdbc.core.JdbcTemplate(source);
+        legacy.execute("""
+            insert into users(email,password_hash,role,account_status,email_verified)
+              select lower(x)||'@example.invalid','disabled',x,'ACTIVE',true
+              from unnest(array['OWNER','CUSTOMER','ADMIN']) x;
+            insert into shops(public_id,owner_user_id,name,slug,shop_type,status)
+              select gen_random_uuid(),id,'Legacy','legacy','GENTS','ACTIVE' from users where role='OWNER';
+            insert into shop_staff(shop_id,user_id,display_name) select id,owner_user_id,'Owner' from shops;
+            insert into shop_chairs(shop_id,number,name,status) select id,1,'Chair','ACTIVE' from shops;
+            insert into shop_services(shop_id,name,category,price,duration,buffer,status)
+              select id,'Haircut','HAIR',100,30,0,'ACTIVE' from shops;
+            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,
+                notes,state,deadline,payment,actor,source)
+              select gen_random_uuid(),u.id,s.id,t.id,c.id,x.id,now()-interval '2 hours',now()-interval '1 hour',
+                now(),100,500,'','DONE',now(),'mock_payment',s.owner_user_id,'ONLINE'
+                from users u,shops s,shop_staff t,shop_chairs c,shop_services x where u.role='CUSTOMER';
+            insert into booking_preferences(recipient,review_opt_in,rebook_opt_in)
+              select customer,true,true from gg_visits on conflict(recipient) do update set review_opt_in=true,rebook_opt_in=true;
+            insert into review_receipts(visit,shop,recipient,performer,completed,received,performed)
+              select id,shop,customer,actor,now(),now(),now() from gg_visits;
+            insert into visit_reviews(visit,subject,rating,body)
+              select id,'SALON',5,'Preserved' from gg_visits;
+            insert into media_assets(id,provider,object_key,actor,shop,kind,target,state,format,width,height,bytes,asset_version,expires)
+              select gen_random_uuid(),'mock','fixture',r.recipient,r.shop,'REVIEW',v.media_target,'READY','jpg',640,480,1000,1,now()
+              from visit_reviews v join review_receipts r on r.visit=v.visit;
+            insert into retention_jobs(visit,kind,due,status) select id,'REBOOK',now(),'SUPPRESSED' from gg_visits;
+            update review_receipts set restricted=true;
+            insert into review_fraud_restrictions(visit,actor,case_reference)
+              select v.id,u.id,gen_random_uuid() from gg_visits v,users u where u.role='ADMIN';
+            """);
+        String audit="select visit,actor,case_reference,decided_at,reason from review_fraud_restrictions";
+        var original=legacy.queryForMap(audit);
+        UUID id=(UUID)original.get("visit");
+        assertThat(config.target("26").load().migrate().migrationsExecuted).isOne();
+        assertThat(legacy.queryForMap(audit)).isEqualTo(original);
+        assertThat(legacy.queryForObject("select count(*) from eligible_ratings",Integer.class)).isZero();
+        login((long)original.get("actor"));
+        var service=new ReviewDiscussion(new SalonAccess(legacy));
+        var tx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        tx.executeWithoutResult(status->{
+            var incident=(Map<?,?>)service.activeRestriction(id);
+            service.reverse(id,new ReviewDiscussion.Reversal((UUID)incident.get("decision"),ReviewDiscussion.Correction.CASE_OVERTURNED));
+        });
+        var latest=config.target("latest").load();
+        assertThat(latest.migrate().migrationsExecuted).isOne();
+        latest.validate();
+        assertThat(legacy.queryForMap(audit)).isEqualTo(original);
+        assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);
+        assertThat(legacy.queryForObject("select state from media_assets",String.class)).isEqualTo("READY");
+        assertThat(legacy.queryForObject("select status from retention_jobs where suppressed_by is null",String.class)).isEqualTo("SUPPRESSED");
     }
 
     private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {
