@@ -53,6 +53,13 @@ class CloudinaryMediaTest {
         rejected(()->vault.crypt("doc",sealed,false));
     }
 
+    @Test void stagingExcludesProduction() {
+        assertThat(CloudinaryStagingAcceptance.isolated("live","LIVE","approved:live")).isFalse();
+        assertThat(CloudinaryStagingAcceptance.isolated("stage",null,"approved:stage")).isFalse();
+        assertThat(CloudinaryStagingAcceptance.isolated("stage","live","approved:other")).isFalse();
+        assertThat(CloudinaryStagingAcceptance.isolated("stage","live","approved:stage")).isTrue();
+    }
+
     @Test void boundedBodies() throws Exception {
         var server=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/",x->{

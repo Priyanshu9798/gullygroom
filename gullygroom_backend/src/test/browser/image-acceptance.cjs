@@ -52,6 +52,23 @@ try {
       from flyway_schema_history;
       select count(*),md5(string_agg(to_jsonb(v)::text,',' order by id)) from gg_visits v;
       select (select count(*) from shops),(select count(*) from users),(select count(*) from shop_staff);`);
+    // This server belongs to the disposable browser fixture. No changes to application data.
+    if (env.GG_MEDIA_PLANS === "true") {
+      const plans = pg("psql", "-XAt", "-v", "ON_ERROR_STOP=1", "-U", env.DB_USERNAME, "-d", original, "-c", `
+        begin;
+        create temporary table sample_media (like media_assets including all) on commit drop;
+        insert into sample_media(id,provider,object_key,actor,shop,kind,target,state,format,width,height,bytes,asset_version,expires,retry_at)
+        select gen_random_uuid(),'fixture','fixture_'||n,1,n,case when n<=10000 then 'COVER' else 'GALLERY' end,n,
+          case when n%100=0 then 'DELETING' else 'READY' end,'jpg',720,1280,50000,1,now(),now()
+        from generate_series(1,20000) n;
+        analyze sample_media;
+        explain (analyze,buffers) select * from sample_media where state='READY' and kind='COVER'
+          and shop in (1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20);
+        explain (analyze,buffers) select id from sample_media where state='DELETING' and provider='fixture'
+          and retry_at<=now() order by retry_at limit 1 for update skip locked;
+        rollback;`);
+      console.log("Local media plans", plans.split("\n").filter(line=>/Scan|Execution Time/.test(line)));
+    }
     const before = snapshot(original);
     assert.match(before, /^28[|]28[|]t[|]/);
     const point = new Date().toISOString();

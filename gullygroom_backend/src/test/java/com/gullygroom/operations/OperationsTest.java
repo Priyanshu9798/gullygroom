@@ -1914,6 +1914,32 @@ class OperationsTest {
     @MockitoBean DocumentVault documentVault;
     @MockitoBean DocumentScanner documentScanner;
 
+    @Test void publicDirectoryRechecksVisibility() {
+        mockMedia();
+        finish(ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop)).id());
+        long offer=service();
+        finish(ticket(new MediaLibrary.Target(MediaLibrary.Kind.SERVICE,shop,offer)).id());
+        db.update("update shop_staff set user_id=? where id=?",customer,staff);
+        login(customer);
+        finish(ticket(new MediaLibrary.Target(MediaLibrary.Kind.BARBER,shop,staff)).id());
+        finish(ticket(new MediaLibrary.Target(MediaLibrary.Kind.PORTFOLIO,shop,staff)).id());
+        clear();
+        assertThat(media.directory(slug)).hasSize(4);
+        db.update("update shops set status='SUSPENDED' where id=?",shop);
+        assertThat(media.directory(slug)).isEmpty();
+        db.update("update shops set status='ACTIVE' where id=?",shop);
+        db.update("update shop_services set status='INACTIVE' where id=?",offer);
+        assertThat(media.directory(slug)).hasSize(3);
+        for(String state:List.of("INACTIVE","ARCHIVED")) {
+            db.update("update shop_staff set status=? where id=?",state,staff);
+            assertThat(media.directory(slug)).extracting(MediaLibrary.Item::kind).containsExactly(MediaLibrary.Kind.COVER);
+        }
+        db.update("update shops set status='ARCHIVED' where id=?",shop);
+        assertThat(media.directory(slug)).isEmpty();
+        media.clean();
+        assertThat(db.queryForObject("select count(*) from media_assets where shop=? and state='READY'",Integer.class,shop)).isZero();
+    }
+
     @Test void uploadSwitchDuringClaims() {
         mockMedia();
         var target=new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop);

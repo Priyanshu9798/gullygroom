@@ -119,6 +119,11 @@ class CloudinaryStagingAcceptance {
         throw new IllegalStateException();
     }
 
+    static boolean isolated(String cloud,String production,String approval) {
+        return production!=null && production.matches("[a-zA-Z0-9_-]{1,64}") &&
+            cloud!=null && !production.equalsIgnoreCase(cloud) && ("approved:"+cloud).equals(approval);
+    }
+
     @Test void stagingOnly() {
         String stage="approval and configuration";
 
@@ -131,7 +136,7 @@ class CloudinaryStagingAcceptance {
             media.preset=System.getenv("MEDIA_SIGNED_PRESET");
             media.ingestion=true;
             check(media.enabled() && media.preset.equals("gullygroom_staging_signed")
-                && ("approved:"+media.cloud).equals(System.getenv("GG_APPROVED_STAGING_CLOUD")));
+                && isolated(media.cloud,System.getenv("GG_PRODUCTION_CLOUD"),System.getenv("GG_APPROVED_STAGING_CLOUD")));
             stage="synthetic ledger";
             var directory=Path.of(System.getenv("GG_SYNTHETIC_LEDGER_DIR")).toRealPath();
             check(!directory.startsWith(Path.of("..").toRealPath()));
@@ -165,6 +170,8 @@ class CloudinaryStagingAcceptance {
             check(result.path("existing").asBoolean(false) && result.path("version").asLong()==version
                 && result.path("bytes").asLong()==tagged.length);
             stage="original and unsigned transformation";
+            check(first.path("width").asInt()==16 && first.path("height").asInt()==12);
+            check(first.path("access_control").size()==0);
             String cdn="https://res.cloudinary.com/"+media.cloud+"/image/";
             denied(cdn+"authenticated/v"+version+"/"+id+".jpg");
             denied(cdn+"upload/v"+version+"/"+id+".jpg");
@@ -188,6 +195,16 @@ class CloudinaryStagingAcceptance {
             check(payload.startsWith("RIFF") && payload.startsWith("WEBP",8) &&
                 !payload.contains("EXIF") && !payload.contains("Synthetic only") && !payload.contains("GPSLatitude"));
 
+            stage="application dimensions and explicit fallback";
+            var display=media.delivery(id,version,"COVER",16,12);
+            check(display.webp().keySet().equals(Set.of(16)) && display.jpeg().equals(variants.get(320)));
+            var actual=fetch(display.webp().get(16),accept);
+            check(actual.statusCode()==200 && actual.headers().firstValue("Content-Type").orElse("").startsWith("image/webp"));
+            for(byte[] rendered:List.of(actual.body(),jpeg.body())) {
+                clean(rendered);
+                var decoded=ImageIO.read(new ByteArrayInputStream(rendered));
+                check(decoded.getWidth()==16 && decoded.getHeight()==12);
+            }
             stage="larger responsive variants";
             for(int width:List.of(1280,1920)) {
                 String url=variants.get(width);

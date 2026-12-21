@@ -74,6 +74,42 @@ class PhotoIngestionTest {
         }
     }
 
+    public static class Child {
+        public static void main(String[] args) throws Exception {
+            System.in.readAllBytes();
+            if(args[0].equals("timeout")) Thread.sleep(30000);
+            System.exit(3);
+        }
+    }
+
+    @Test void decoderExitAndTimeoutReleaseTheSlot() throws Exception {
+        var processor=new PhotoIngestion();
+        byte[] png=fixture("still.png");
+        for(String mode:List.of("exit","timeout")) {
+            ProcessBuilder child=PhotoIngestion.decoder(6000,20000000);
+            var args=child.command();
+            args.set(args.size()-3,Child.class.getName());
+            args.set(args.size()-2,mode);
+            try(var factory=org.mockito.Mockito.mockStatic(PhotoIngestion.class)) {
+                factory.when(()->PhotoIngestion.decoder(6000,20000000)).thenReturn(child);
+                long start=System.nanoTime();
+                assertThatThrownBy(()->processor.sanitize(new ByteArrayInputStream(png),5000000,6000,20000000))
+                    .isInstanceOf(BusinessRuleException.class);
+                if(mode.equals("timeout")) assertThat(System.nanoTime()-start).isGreaterThanOrEqualTo(9900000000L);
+            }
+            long deadline=System.nanoTime()+3000000000L;
+            while(true) {
+                try {
+                    assertThat(processor.sanitize(new ByteArrayInputStream(png),5000000,6000,20000000)).isNotEmpty();
+                    break;
+                } catch(com.gullygroom.common.exception.ServiceUnavailableException busy) {
+                    if(System.nanoTime()>=deadline) throw busy;
+                    Thread.sleep(25);
+                }
+            }
+        }
+    }
+
     @Test void limitsAndProcessBoundary() throws Exception {
         var png=fixture("still.png");
         var processor=new PhotoIngestion();
