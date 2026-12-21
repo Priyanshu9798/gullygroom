@@ -487,15 +487,17 @@ export function Discovery() {
           Saved salons
         </Button>
         {list.isPending ? (
-          <p role="status">Loading salons...</p>
+          <p role="status" className="min-h-[60vh]">
+            Loading salons...
+          </p>
         ) : list.error ? (
           <ErrorState error={list.error} retry={() => void list.refetch()} />
         ) : (
           <>
             {results.length ? (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {results.map((shop) => (
-                  <ShopCard key={shop.id} shop={shop} />
+                {results.map((shop, index) => (
+                  <ShopCard key={shop.id} shop={shop} eager={index === 0} />
                 ))}
               </div>
             ) : (
@@ -1191,8 +1193,11 @@ export function ShopDetail({ id: propId }) {
               className="h-full w-full object-cover"
               shop={{
                 ...shop,
-                cover: Object.keys(shop.cover ?? {}).length ? shop.cover : media.data?.find((m) => m.kind === "COVER")?.sources,
-                coverDelivery: shop.coverDelivery ?? media.data?.find((m) => m.kind === "COVER")?.delivery,
+                cover: Object.keys(shop.cover ?? {}).length
+                  ? shop.cover
+                  : media.data?.find((m) => m.kind === "COVER")?.sources,
+                coverDelivery:
+                  shop.coverDelivery ?? media.data?.find((m) => m.kind === "COVER")?.delivery,
               }}
             />
           </div>

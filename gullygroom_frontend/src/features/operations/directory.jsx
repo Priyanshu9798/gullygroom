@@ -41,8 +41,7 @@ function Gallery({ items, label }) {
   );
 }
 export function Directory({ slug, media = [] }) {
-  const photo = (kind, target) =>
-    media.find((m) => m.kind === kind && m.target === target);
+  const photo = (kind, target) => media.find((m) => m.kind === kind && m.target === target);
   const root = "/shops/" + encodeURIComponent(slug);
   const services = useResource(root + "/services");
   const team = useResource(root + "/staff");

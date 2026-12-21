@@ -162,7 +162,9 @@ export default function MediaEditor({ title, kind, target, shop, readOnly = fals
   return (
     <section aria-label={title} className="my-4 space-y-3 rounded-2xl border bg-card p-4 min-w-0">
       <h3 className="font-semibold">{title}</h3>
-      {!data.enabled && <p>Read-only photos. Uploads are disabled.</p>}
+      {!data.enabled && (
+        <p>Uploads are disabled. Existing photos can still be viewed or removed.</p>
+      )}
       {data.deliveryEnabled === false && <p>Photo previews unavailable.</p>}
       <p className="text-sm">
         {kind === "AVATAR"
@@ -188,7 +190,9 @@ export default function MediaEditor({ title, kind, target, shop, readOnly = fals
                 Replace photo {i + 1}
               </button>
             )}
-            {data.deliveryEnabled !== false && <Existing item={item} title={title + " " + (i + 1)} />}
+            {data.deliveryEnabled !== false && (
+              <Existing item={item} title={title + " " + (i + 1)} />
+            )}
             {many && writable && (
               <>
                 <button
