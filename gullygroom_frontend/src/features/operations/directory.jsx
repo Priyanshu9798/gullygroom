@@ -40,12 +40,14 @@ function Gallery({ items, label }) {
   );
 }
 export function Directory({ slug, media = [] }) {
-  const { account, isFavorite, toggleFavorite, saving } = useFavorites();
   const photo = (kind, target) =>
     media.find((m) => m.kind === kind && m.target === target)?.sources;
   const root = "/shops/" + encodeURIComponent(slug);
   const services = useResource(root + "/services");
   const team = useResource(root + "/staff");
+  const { account, isFavorite, toggleFavorite, saving } = useFavorites(
+    (team.data ?? []).map((p) => [slug, p.id]),
+  );
   const chairs = useResource(root + "/chairs");
   return (
     <div id="service-menu" className="grid gap-4 mt-6">

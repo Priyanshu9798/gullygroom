@@ -2407,7 +2407,122 @@ class OperationsTest {
         login(buyer);
         assertThat(reviews.status(visit).toString()).contains("open=false","editable=false").doesNotContain("editable=true");
         assertThatThrownBy(()->reviews.edit(salon,0,score)).isInstanceOf(ConflictException.class);
-        reviews.delete(salon,0);
+        var active=(Map<?,?>) asAdminRestriction(admin,visit);
+        var correction=new ReviewDiscussion.Reversal((UUID)active.get("decision"),ReviewDiscussion.Correction.WRONG_VISIT);
+        login(owner);
+        assertThatThrownBy(()->discussion.reverse(visit,correction))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(admin);
+        assertThatThrownBy(()->discussion.reverse(visit,new ReviewDiscussion.Reversal(correction.decision(),null)))
+            .isInstanceOf(BusinessRuleException.class);
+        discussion.decide(salon,new ReviewDiscussion.Decision(ReviewDiscussion.Action.HIDE,ReviewDiscussion.Reason.SPAM,0));
+        var barrier=new CyclicBarrier(2);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            Callable<Boolean> reverse=()->{
+                login(admin);
+                try {
+                    barrier.await(10,TimeUnit.SECONDS);
+                    discussion.reverse(visit,correction);
+                    return true;
+                } catch(ConflictException stale) {return false;}
+                finally {clear();}
+            };
+            var result=pool.invokeAll(List.of(reverse,reverse),20,TimeUnit.SECONDS);
+            assertThat(List.of(result.getFirst().get(),result.getLast().get())).containsExactlyInAnyOrder(true,false);
+        }
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isOne();
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        discussion.decide(salon,new ReviewDiscussion.Decision(ReviewDiscussion.Action.RESTORE,ReviewDiscussion.Reason.VERIFIED,1));
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isEqualTo(2);
+        assertThat(media.publishedPhoto(photo.id(),slug)).containsExactly(42);
+        assertThat(db.queryForObject("select status from retention_jobs where visit=? and kind='REVIEW'",String.class,visit)).isEqualTo("SUPPRESSED");
+        assertThat(db.queryForObject("select status from retention_jobs where visit=? and kind='REBOOK'",String.class,visit)).isEqualTo("WAITING");
+        discussion.restrict(visit,new ReviewDiscussion.FraudDecision(UUID.randomUUID(),true));
+        assertThatThrownBy(()->discussion.reverse(visit,correction)).isInstanceOf(ConflictException.class);
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isZero();
+        assertThat(db.queryForObject("""
+            select count(*) from review_fraud_restrictions where visit=? and actor=? and case_reference=?
+            and reversed_by=? and reversed_at is not null and reversal_reason='WRONG_VISIT'
+            """,Integer.class,visit,admin,reference,admin)).isOne();
+        login(buyer);
+        reviews.delete(salon,2);
+    }
+
+    private Object asAdminRestriction(long admin,UUID visit) {
+        login(admin);
+        return discussion.activeRestriction(visit);
+    }
+
+    @Test
+    void reviewCorrectionPreservesOptOut() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        retention.consent(Retention.Kind.REVIEW,true);
+        retention.consent(Retention.Kind.REBOOK,true);
+        attest(visit);
+        long admin=user(slug+"correct@example.invalid","ADMIN");
+        login(admin);
+        var result=(Map<?,?>)discussion.restrict(visit,new ReviewDiscussion.FraudDecision(UUID.randomUUID(),true));
+        login(buyer);
+        retention.consent(Retention.Kind.REBOOK,false);
+        retention.consent(Retention.Kind.REBOOK,true);
+        login(admin);
+        discussion.reverse(visit,new ReviewDiscussion.Reversal((UUID)result.get("decision"),ReviewDiscussion.Correction.CASE_OVERTURNED));
+        retention.dispatch();
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW'",Integer.class,visit)).isOne();
+        assertThat(db.queryForObject("select status from retention_jobs where visit=? and kind='REBOOK'",String.class,visit)).isEqualTo("SUPPRESSED");
+    }
+
+    @Test
+    void reviewPagedMembershipAndPerformance() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        attest(visit);
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",5);
+        reviews.publish(visit,ReviewService.Subject.SALON,score);
+        reviews.publish(visit,ReviewService.Subject.BARBER,score);
+        long buyer=visitCustomer(visit);
+        favourites.save(slug,null);
+        favourites.save(slug,staff);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            db.update("""
+                with added as (
+                    insert into shop_staff(shop_id,display_name)
+                    select ?, 'Fixture '||n from generate_series(1,1000) n returning id,shop_id
+                )
+                insert into customer_favourites(customer,shop,staff) select ?,shop_id,id from added
+                """,shop,buyer);
+            Map<?,?> page=(Map<?,?>)favourites.page(0);
+            var rows=(List<?>)page.get("rows");
+            assertThat(rows).hasSize(30);
+            assertThat(page.get("total")).isEqualTo(1002L);
+            assertThat(page.get("more")).isEqualTo(true);
+            long cursor=(Long)((Map<?,?>)rows.getLast()).get("id");
+            assertThat(favourites.membership(slug,null)).isEqualTo(Map.of("saved",true));
+            assertThat(favourites.membership(slug,staff)).isEqualTo(Map.of("saved",true));
+            sampleLatency("page",()->favourites.page(cursor));
+            sampleLatency("membership",()->favourites.membership(slug,staff));
+            login(user(slug+"other-fan@example.invalid","CUSTOMER"));
+            assertThat(favourites.membership(slug,staff)).isEqualTo(Map.of("saved",false));
+        });
+        login(owner);
+        sampleLatency("rating",()->db.queryForList("select * from salon_scores where shop=?",shop));
+        sampleLatency("reputation",()->reputation.report(shop,7,null,null));
+    }
+
+    private void sampleLatency(String label,Runnable query) {
+        query.run();
+        long[] times=new long[20];
+        for(int i=0;i<times.length;i++) {
+            long start=System.nanoTime();
+            query.run();
+            times[i]=System.nanoTime()-start;
+        }
+        Arrays.sort(times);
+        System.out.printf(Locale.ROOT,"RC latency %s median=%.3f p95=%.3f ms%n",label,
+            (times[9]+times[10])/2e6,times[18]/1e6);
     }
 
     private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {

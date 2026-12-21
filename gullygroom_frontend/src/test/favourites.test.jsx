@@ -14,7 +14,7 @@ vi.mock("@/lib/api/client", () => ({
   snapshot: () => store.state,
 }));
 function Saved() {
-  const { isFavorite, toggleFavorite, query } = useFavorites();
+  const { isFavorite, toggleFavorite, query } = useFavorites([["demo"]]);
   return (
     <button
       disabled={query.isPending}
@@ -102,10 +102,42 @@ it("stops fetching pages after the signed-in customer changes", async () => {
     </QueryClientProvider>,
   );
   await waitFor(() => expect(client.getQueryState(["favourites", 1])?.status).toBe("error"));
-  await waitFor(() => expect(client.getQueryData(["favourites", 2])).toEqual([]));
+  await waitFor(() => expect(client.getQueryData(["favourites", 2])).toEqual({ rows: [] }));
   expect(request.mock.calls.map(([url]) => url)).toEqual([
     "/favourites?before=0",
     "/favourites?before=0",
   ]);
   expect(client.getQueryData(["favourites", 1])).toBeUndefined();
+});
+
+it("limits a large collection to one page and a visible membership check until navigation", async () => {
+  actor(1);
+  const first = Array.from({ length: 30 }, (_, i) => ({
+    id: 10000 - i,
+    name: "Shop " + i,
+    slug: "shop" + i,
+    staff: null,
+  }));
+  request.mockImplementation(async (url) => {
+    if (url === "/favourites?before=0") return { rows: first, more: true, total: 10000 };
+    if (url === "/favourites/membership?slug=demo") return { saved: true };
+    if (url === "/favourites?before=9971")
+      return { rows: [{ slug: "demo", staff: null, name: "Older" }], more: false };
+    throw new Error("Unexpected page");
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <Saved />
+        <SavedList />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Save")).toHaveAttribute("aria-pressed", "true"));
+  expect(request).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByText("More favourites"));
+  expect(await screen.findByText("Older")).toBeVisible();
+  fireEvent.click(screen.getByText("Previous favourites"));
+  expect(await screen.findByText("Shop 0")).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(3);
 });

@@ -1,9 +1,19 @@
 import { Link } from "react-router-dom";
-import { useFavorites, useSavedPage } from "./lib/favourites";
+import { useState } from "react";
+import { useFavorites } from "./lib/favourites";
 
 export function SavedList() {
-  const { rows = [], query, busy, toggleFavorite } = useFavorites();
-  const { current, last, setPage, items } = useSavedPage(rows);
+  const { account } = useFavorites();
+  return <SavedPages key={account} />;
+}
+function SavedPages() {
+  const [history, setHistory] = useState([0]);
+  const { rows: items = [], query, busy, toggleFavorite } = useFavorites([], history.at(-1));
+  const back = history.length > 1 && (
+    <button disabled={busy} onClick={() => setHistory(history.slice(0, -1))}>
+      Previous favourites
+    </button>
+  );
   if (!query || query.isPending) return <p role="status">Loading favourites...</p>;
   if (query.isError)
     return (
@@ -14,7 +24,7 @@ export function SavedList() {
   if (!items.length)
     return (
       <p>
-        No saved favourites yet. <Link to="/shops">Explore salons</Link>
+        {back || "No saved favourites yet."} <Link to="/shops">Explore salons</Link>
       </p>
     );
   return (
@@ -55,8 +65,12 @@ export function SavedList() {
           </button>
         </article>
       ))}
-      {current > 0 && <button onClick={() => setPage(current - 1)}>Previous favourites</button>}
-      {current < last && <button onClick={() => setPage(current + 1)}>More favourites</button>}
+      {back}
+      {query.data.more && (
+        <button disabled={busy} onClick={() => setHistory([...history, items.at(-1).id])}>
+          More favourites
+        </button>
+      )}
     </section>
   );
 }

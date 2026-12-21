@@ -126,14 +126,52 @@ class ReviewDiscussion {
         SalonAccess.changed(a.db.update("""
             update review_receipts set restricted=true where visit=? and not restricted
             """,visit));
-        a.db.update("insert into review_fraud_restrictions(visit,actor,case_reference) values(?,?,?)",
-            visit,actor,decision.caseReference());
-        a.db.update("update retention_jobs set status='SUPPRESSED' where visit=? and status='WAITING'",visit);
+        UUID incident=a.db.queryForObject("""
+            insert into review_fraud_restrictions(visit,actor,case_reference) values(?,?,?) returning decision
+            """,UUID.class,visit,actor,decision.caseReference());
+        a.db.update("update retention_jobs set status='SUPPRESSED',suppressed_by=? where visit=? and status='WAITING'",
+            incident,visit);
         a.db.update("""
             update booking_inbox set obsolete=true where visit=? and event in ('REVIEW','REBOOK')
             and read_at is null
             """,visit);
-        return Map.of("restricted",true);
+        return Map.of("restricted",true,"decision",incident);
+    }
+
+    enum Correction { WRONG_VISIT, CASE_OVERTURNED, EVIDENCE_CORRECTED }
+    record Reversal(UUID decision, Correction reason) {}
+
+    @GetMapping("/eligibility/{visit}/restriction")
+    public Object activeRestriction(@PathVariable UUID visit) {
+        admin();
+        return a.one("""
+            select decision,case_reference,decided_at from review_fraud_restrictions
+            where visit=? and reversed_at is null
+            """,visit);
+    }
+
+    @PostMapping("/eligibility/{visit}/reverse")
+    public Object reverse(@PathVariable UUID visit,@RequestBody Reversal body) {
+        long actor=admin();
+        if(body.decision()==null || body.reason()==null)
+            throw new BusinessRuleException("Select the active decision and correction reason.");
+        // Same lock order as restrict. A stale decision must never lift a later restriction.
+        a.one("select visit from review_receipts where visit=? for update",visit);
+        SalonAccess.changed(a.db.update("""
+            update review_fraud_restrictions set reversed_by=?,reversed_at=clock_timestamp(),reversal_reason=?
+            where visit=? and decision=? and reversed_at is null
+            """,actor,body.reason().name(),visit,body.decision()));
+        SalonAccess.changed(a.db.update("update review_receipts set restricted=false where visit=? and restricted",visit));
+        // Dispatch still checks deadlines, newer visits, moderation-independent consumption and cooldown.
+        a.db.update("""
+            update retention_jobs j set status='WAITING',suppressed_by=null
+            from review_receipts r join booking_preferences p on p.recipient=r.recipient
+            where r.visit=j.visit and j.visit=? and j.suppressed_by=? and j.status='SUPPRESSED'
+              and ((j.kind='REVIEW' and p.review_opt_in and r.completed+interval '720 hours'>clock_timestamp()
+                  and not exists(select from visit_reviews v where v.visit=r.visit))
+                or (j.kind='REBOOK' and p.rebook_opt_in))
+            """,visit,body.decision());
+        return Map.of("restricted",false);
     }
 
     @GetMapping("/queue")

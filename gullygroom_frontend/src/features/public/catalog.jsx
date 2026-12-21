@@ -218,7 +218,7 @@ export function SearchBar({ initial = "", hero = false, live = false, onSearch }
 export function ShopCard({ shop, eager = false }) {
   const state = useStore();
   const now = useLiveNow();
-  const { isFavorite, toggleFavorite, saving } = useFavorites();
+  const { isFavorite, toggleFavorite, saving } = useFavorites([[shop.id]]);
   const saved = isFavorite(shop.id);
   const r = state ? rating(state, shop.id) : { count: 0, average: null };
   const services = shop.services.filter((x) => x.active);
@@ -336,7 +336,6 @@ export function Discovery() {
   const [searchParams] = useSearchParams();
   const [mobile, setMobile] = useState(false);
   const state = useStore();
-  const { favorites, isFavorite } = useFavorites();
 
   const filters = {
     q: searchParams.get("q") || undefined,
@@ -395,6 +394,11 @@ export function Discovery() {
     list.data?.pages
       .flatMap((p) => p.items)
       .filter((v, i, a) => a.findIndex((x) => x.id === v.id) === i) ?? [];
+  const {
+    favorites,
+    count = favorites.length,
+    isFavorite,
+  } = useFavorites(fetchedResults.map((shop) => [shop.id]));
   const results = filters.saved
     ? fetchedResults.filter((shop) => isFavorite(shop.id))
     : fetchedResults;
@@ -597,7 +601,7 @@ export function Discovery() {
             checked={!!filters.saved}
             onChange={(e) => change("saved", e.target.checked || undefined)}
           />
-          Saved salons ({favorites.length})
+          Saved salons ({count})
         </label>
       </div>
     </>
@@ -1057,7 +1061,7 @@ export function ShopDetail({ id: propId }) {
   const id = propId ?? params.shopId;
   const state = useStore();
   const now = useLiveNow();
-  const { isFavorite, toggleFavorite, saving } = useFavorites();
+  const { isFavorite, toggleFavorite, saving } = useFavorites([[id]]);
 
   const [selected, setSelected] = useState([]);
   const [categoryFilter, setCategoryFilter] = useState("All");

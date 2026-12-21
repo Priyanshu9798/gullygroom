@@ -36,8 +36,8 @@ class Retention {
             """,actor,enabled);
         if (!enabled) {
             a.db.update("""
-                update retention_jobs j set status='SUPPRESSED' from review_receipts r
-                where r.visit=j.visit and r.recipient=? and j.kind=? and j.status='WAITING'
+                update retention_jobs j set status='SUPPRESSED',suppressed_by=null from review_receipts r
+                where r.visit=j.visit and r.recipient=? and j.kind=? and (j.status='WAITING' or j.suppressed_by is not null)
                 """,actor,kind.name());
             a.db.update("""
                 update booking_inbox set obsolete=true where recipient=? and event=? and read_at is null

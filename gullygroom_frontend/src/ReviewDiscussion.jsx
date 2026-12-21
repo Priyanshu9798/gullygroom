@@ -12,6 +12,7 @@ function useAction(id) {
     onSuccess: () =>
       Promise.all(
         [
+          "active-restriction",
           "public-reviews",
           "review-list",
           "visit-review",
@@ -168,8 +169,8 @@ function FraudRestriction() {
       <summary>Restrict eligibility for confirmed fraud</summary>
       <fieldset disabled={change.isPending} className="grid gap-3 p-3">
         <p>
-          This permanently excludes both ratings and public photos for the visit and stops pending
-          reminders. A refund or report alone is insufficient.
+          This excludes both ratings and public photos for the visit and stops pending reminders. A
+          refund or report alone is insufficient.
         </p>
         <label>
           Visit UUID
@@ -230,6 +231,90 @@ function FraudRestriction() {
   );
 }
 
+function ReverseRestriction() {
+  const [visit, setVisit] = useState("");
+  const [reason, setReason] = useState("");
+  const change = useAction("eligibility");
+  const lookup = useQuery({
+    queryKey: ["active-restriction", visit],
+    enabled: uuid.test(visit),
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) =>
+      request("/reviews/eligibility/" + visit + "/restriction", { signal, cache: "no-store" }),
+  });
+  const active = lookup.data;
+  return (
+    <details>
+      <summary>Correct a fraud restriction</summary>
+      <fieldset disabled={change.isPending} className="grid gap-3 p-3">
+        <label>
+          Restricted visit UUID
+          <input
+            className="block w-full border"
+            value={visit}
+            onChange={(e) => {
+              setVisit(e.target.value.trim());
+              setReason("");
+              change.reset();
+            }}
+          />
+        </label>
+        {lookup.isFetching && <p role="status">Checking the active decision...</p>}
+        {lookup.isError && (
+          <p role="alert">
+            No accessible active restriction.{" "}
+            <button type="button" onClick={() => lookup.refetch()}>
+              Check again
+            </button>
+          </p>
+        )}
+        {active && !lookup.isError && (
+          <>
+            <p>
+              Case {active.case_reference} · {active.decided_at}
+            </p>
+            <p>
+              Reverse only this decision. Other moderation decisions and reminder preferences still
+              apply.
+            </p>
+            <label>
+              Correction reason
+              <select value={reason} onChange={(e) => setReason(e.target.value)}>
+                <option value="">Choose reason</option>
+                <option value="WRONG_VISIT">Wrong visit</option>
+                <option value="CASE_OVERTURNED">Case overturned</option>
+                <option value="EVIDENCE_CORRECTED">Evidence corrected</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={!reason || lookup.isFetching}
+              onClick={() =>
+                change.mutate(
+                  {
+                    path: "/" + visit + "/reverse",
+                    body: { decision: active.decision, reason },
+                  },
+                  {
+                    onSuccess: () => {
+                      setVisit("");
+                      setReason("");
+                    },
+                  },
+                )
+              }
+            >
+              Reverse restriction
+            </button>
+          </>
+        )}
+        <Feedback action={change} />
+      </fieldset>
+    </details>
+  );
+}
+
 export function ReviewList({ shop }) {
   const [page, setPage] = useState(0);
   const url = shop ? "/reviews/owner/" + shop : "/reviews/queue";
@@ -242,7 +327,12 @@ export function ReviewList({ shop }) {
   return (
     <section className="my-4">
       <h2>{shop ? "Published reviews" : "Moderation queue"}</h2>
-      {!shop && <FraudRestriction />}
+      {!shop && (
+        <>
+          <FraudRestriction />
+          <ReverseRestriction />
+        </>
+      )}
       {q.isPending && <p role="status">Loading reviews...</p>}
       {q.isError && <button onClick={() => q.refetch()}>Retry reviews</button>}
       {q.data?.length === 0 && <p>No reviews on this page.</p>}

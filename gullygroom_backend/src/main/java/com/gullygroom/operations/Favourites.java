@@ -30,7 +30,17 @@ class Favourites {
             left join salon_scores ss on ss.shop=f.shop left join barber_scores bs on bs.performer=t.user_id
             where f.customer=? and (?=0 or f.id<?) order by f.id desc limit 31
             """,access.customer(),before,before);
-        return Map.of("rows",rows.subList(0,Math.min(rows.size(),30)),"more",rows.size()>30);
+        return Map.of("rows",rows.subList(0,Math.min(rows.size(),30)),"more",rows.size()>30,
+            "total",access.db.queryForObject("select count(*) from customer_favourites where customer=?",Long.class,access.customer()));
+    }
+
+    // Resolve only visible targets outside the first page. A slug denotes a salon, a numeric ID a staff membership.
+    @GetMapping("/membership")
+    public Object membership(@RequestParam String slug, @RequestParam(required=false) Long staff) {
+        return Map.of("saved",access.exists("""
+            select from customer_favourites f join shops s on s.id=f.shop
+            where f.customer=? and s.slug=? and f.staff is not distinct from ?
+            """,access.customer(),slug,staff));
     }
 
     private long lock() {

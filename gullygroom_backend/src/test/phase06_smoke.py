@@ -121,14 +121,19 @@ def main():
         else:
             raise RuntimeError("Readiness timeout")
         print("ready seconds", round(time.monotonic() - started, 2))
+        packaged = docker("exec", app, "sha256sum", "/app/app.jar").split()[0]
+        require(packaged == digest, "Container JAR mismatch")
+        print("packaged", packaged)
         paths = ["/api/v1/shops", "/api/v1/shops?topRated=true", "/api/v1/shops/demo/reviews"]
-        for path in paths + ["/api/v1/reviews/queue", "/api/v1/favourites", "/api/v1/reputation"]:
+        for path in paths + ["/api/v1/reviews/queue", "/api/v1/favourites", "/api/v1/reputation",
+                             "/api/v1/favourites/membership?slug=demo",
+                             "/api/v1/reviews/eligibility/00000000-0000-0000-0000-000000000001/restriction"]:
             status = get(path)
             print(path, status)
             require(status in ((200,) if path in paths else (401, 403)), "Unexpected HTTP status")
         count = sql("select count(*) from flyway_schema_history where success")
         print("migrations", count)
-        require(count == "25", "Unexpected migration count")
+        require(count == "26", "Unexpected migration count")
         sql("create extension pg_stat_statements")
         for path in paths:
             sql("select pg_stat_statements_reset()")
@@ -146,7 +151,13 @@ def main():
                   "select calls", calls)
         print(docker("stats", "--no-stream", app, "--format", "{{.MemUsage}} {{.CPUPerc}}"))
         print(sql("explain (analyze,buffers) select * from salon_scores where shop=1"))
+        stopping = time.monotonic()
         docker("stop", "-t", "45", app)
+        logs = docker("logs", app, stderr=subprocess.STDOUT)
+        require("supervisor shutdown complete" in logs and "shutdown grace expired" not in logs,
+                "Supervisor did not finish within grace period")
+        print("shutdown seconds", round(time.monotonic() - stopping, 2),
+              "spring graceful", "Graceful shutdown complete" in logs)
         state = docker("inspect", app, "--format", "{{.State.ExitCode}} {{.State.OOMKilled}}")
         print("stopped", state)
         require(state in ("0 false", "143 false"), "Unexpected shutdown")
