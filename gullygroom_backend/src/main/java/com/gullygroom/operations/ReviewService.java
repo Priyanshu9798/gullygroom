@@ -103,6 +103,7 @@ class ReviewService {
 
     public void edit(UUID id, long revision, JsonNode input) {
         var content = Content.parse(input);
+        a.lockReceipt(id);
         SalonAccess.changed(a.db.update("""
             update visit_reviews v set rating=?,body=?,edited=clock_timestamp(),revision=revision+1
             from review_receipts r where r.visit=v.visit and r.recipient=? and not r.restricted
@@ -112,6 +113,7 @@ class ReviewService {
     }
 
     public void delete(UUID id, long revision) {
+        a.lockReceipt(id);
         SalonAccess.changed(a.db.update("""
             update visit_reviews v set rating=null,body=null,edited=null,visibility='DELETED',revision=revision+1
             from review_receipts r where r.visit=v.visit and r.recipient=? and v.id=? and v.revision=?

@@ -2526,6 +2526,88 @@ class OperationsTest {
             (times[9]+times[10])/2e6,times[18]/1e6);
     }
 
+    @Test
+    void reviewRestrictionSerializesAllWrites() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        reviews.confirm(visit,ReviewService.Confirmation.RECEIVED);
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",4);
+        UUID review=reviews.publish(visit,ReviewService.Subject.SALON,score);
+        mockMedia();
+        var target=new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,db.queryForObject(
+            "select media_target from visit_reviews where id=?",Long.class,review));
+        UUID photo=finish(ticket(target).id()).id();
+        long admin=user(slug+"race@example.invalid","ADMIN");
+        var tx=new TransactionTemplate(transactions);
+        try(var executor=Executors.newSingleThreadExecutor()) {
+            for(String op:List.of("edit","authorize","order","finish")) {
+                login(buyer);
+                UUID pending=op.equals("finish")?ticket(target).id():null;
+                login(admin);
+                var done=new CountDownLatch(1);
+                var release=new CountDownLatch(1);
+                var incident=executor.submit(()->{
+                    login(admin);
+                    try {
+                        return tx.execute(status->{
+                            var result=(Map<?,?>)discussion.restrict(visit,new ReviewDiscussion.FraudDecision(UUID.randomUUID(),true));
+                            done.countDown();
+                            awaitRelease(release);
+                            return (UUID)result.get("decision");
+                        });
+                    } finally {clear();}
+                });
+                assertThat(done.await(10,TimeUnit.SECONDS)).isTrue();
+                login(buyer);
+                var waiter=Executors.newSingleThreadExecutor();
+                try {
+                    var write=waiter.submit(()->{
+                        login(buyer);
+                        try {
+                            switch(op) {
+                                case "edit" -> reviews.edit(review,0,score);
+                                case "authorize" -> ticket(target);
+                                case "order" -> media.order(target,List.of(photo));
+                                case "finish" -> finish(pending);
+                            }
+                            return false;
+                        } catch(ResourceNotFoundException | ConflictException denied) {return true;}
+                        finally {clear();}
+                    });
+                    long limit=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                    boolean blocked=false;
+                    while(!write.isDone() && System.nanoTime()<limit) {
+                        blocked=db.queryForObject("""
+                            select exists(select from pg_stat_activity where datname=current_database()
+                              and wait_event_type='Lock' and query like '%review_receipts%' and cardinality(pg_blocking_pids(pid))>0)
+                            """,Boolean.class);
+                        if(blocked) break;
+                        Thread.sleep(10);
+                    }
+                    release.countDown();
+                    assertThat(blocked).as(op).isTrue();
+                    assertThat(write.get(10,TimeUnit.SECONDS)).isTrue();
+                } finally {release.countDown();waiter.shutdownNow();}
+                login(admin);
+                discussion.reverse(visit,new ReviewDiscussion.Reversal(incident.get(10,TimeUnit.SECONDS),ReviewDiscussion.Correction.WRONG_VISIT));
+                if(pending!=null) {
+                    assertThat(db.update("update media_assets set retry_at=now() where id=? and state='DELETING'",pending)).isOne();
+                    media.clean();
+                    verify(storage).delete("gg_"+pending);
+                }
+            }
+        }
+        login(buyer);
+        reviews.edit(review,0,score);
+        media.order(target,List.of(photo));
+    }
+
+    private static void awaitRelease(CountDownLatch latch) {
+        try { if(!latch.await(15,TimeUnit.SECONDS)) throw new AssertionError("Lock release timeout"); }
+        catch(InterruptedException e) {Thread.currentThread().interrupt();throw new AssertionError(e);}
+    }
+
     private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {
         var cp=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
         var args=java.nio.file.Files.createTempFile(dir,"worker",".args");

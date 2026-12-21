@@ -24,3 +24,20 @@ create trigger retention_after_proof after update on review_receipts
 for each row when (not new.restricted and new.received is not null and
     (old.received is null or (old.performed is null and new.performed is not null)))
 execute function enqueue_retention();
+
+create or replace function guard_review_media() returns trigger language plpgsql as $$
+begin
+    perform 1 from review_receipts where visit=(
+        select visit from visit_reviews where media_target=new.target
+    ) for update;
+    perform 1 from visit_reviews v join review_receipts r on r.visit=v.visit
+    where v.media_target=new.target and r.shop=new.shop and r.recipient=new.actor
+      and v.visibility='PUBLISHED' and not r.restricted and v.published+interval '48 hours'>clock_timestamp()
+    for update of v;
+    if not found then raise exception 'Review cannot accept media' using errcode='23514'; end if;
+    if new.state='READY' and (select count(*) from media_assets where kind='REVIEW'
+        and target=new.target and state='READY' and id<>new.id)>=3 then
+        raise exception 'Review media limit' using errcode='23514';
+    end if;
+    return new;
+end $$;

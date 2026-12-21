@@ -30,6 +30,7 @@ class ReviewDiscussion {
     }
 
     private Map<String,Object> lock(UUID id) {
+        a.lockReceipt(id);
         return a.one("""
             select r.shop,r.recipient,r.restricted,v.visibility,v.revision from visit_reviews v
             join review_receipts r on v.visit=r.visit where v.id=? and v.visibility<>'DELETED' for update of v

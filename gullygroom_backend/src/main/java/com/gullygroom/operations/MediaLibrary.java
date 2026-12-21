@@ -77,6 +77,10 @@ public class MediaLibrary {
     }
 
     private void reviewOwner(Target t,boolean lock,boolean editing) {
+        if(lock) a.one("""
+            select visit from review_receipts where shop=? and recipient=?
+            and visit=(select visit from visit_reviews where media_target=?) for update
+            """,t.shop,a.customer(),t.target);
         a.one("""
             select v.id from visit_reviews v join review_receipts r on r.visit=v.visit
             where v.media_target=? and r.shop=? and r.recipient=? and v.visibility<>'DELETED'
@@ -189,6 +193,16 @@ public class MediaLibrary {
             a.db.update("update media_assets set state='DELETING',retry_at=expires+interval '5 minutes' where id=? and state='PENDING'",id);
             throw new BusinessRuleException("Photo failed provider verification or exceeds the size limit.");
         }
+        try {
+            return finalizeUpload(id,t,v);
+        } catch (RuntimeException failure) {
+            // A failed authorization after provider upload must never publish the blob.
+            retire(id);
+            throw failure;
+        }
+    }
+
+    private Item finalizeUpload(UUID id,Target t,MediaProvider.Verified v) {
         return tx.execute(status -> {
             access(t,true);
             var row=owned(id,true);
