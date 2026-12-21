@@ -1235,6 +1235,32 @@ class OperationsTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 5, 10, 25, 50})
+    void singleSlotContention(int buyers) throws Exception {
+        prepare();
+        var attempts = new ArrayList<Callable<Boolean>>();
+        var gate = new CyclicBarrier(buyers);
+        for (int i = 0; i < buyers; i++) {
+            long customer = user(slug + i + "@example.invalid", "CUSTOMER");
+            login(customer);
+            var hold = request(false);
+            attempts.add(() -> tryHold(customer, hold, gate));
+        }
+        try (var pool = Executors.newFixedThreadPool(buyers)) {
+            long start = System.nanoTime();
+            int winners = 0;
+            for (var result : pool.invokeAll(attempts, 45, TimeUnit.SECONDS)) {
+                if (result.get()) winners++;
+            }
+            System.out.printf("slot contenders=%d winners=%d elapsedMs=%d%n", buyers, winners,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+            assertThat(winners).isOne();
+        }
+        assertThat(db.queryForObject("select count(*) from gg_visits where shop=?", Integer.class, shop))
+            .isOne();
+    }
+
     @Test
     void concurrentCustomers() throws Exception {
         prepare();
@@ -1906,6 +1932,36 @@ class OperationsTest {
 
     private static MediaLibrary.Item publicPhoto(MediaLibrary.Item item) {
         return new MediaLibrary.Item(item.id(),item.kind(),0,item.width(),item.height(),item.sources());
+    }
+
+    @Test
+    void verificationMetadataIsNotMedia() throws Exception {
+        mockMedia();
+        UUID document = UUID.randomUUID();
+        String storageKey = "private/" + UUID.randomUUID();
+        db.update("insert into shop_documents(id,shop_id,category,storage_key) values(?,?,'OWNER_IDENTITY',?)",
+            document, shop, storageKey);
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town',?,'Test','482001')",
+            shop, slug);
+        clear();
+        String path = "/api/v1/shops/" + slug;
+        for (String url : List.of("/api/v1/shops?city=" + slug, path, path + "/media")) {
+            String response = mvc.perform(get(url)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+            if (!url.endsWith("/media")) assertThat(response).contains(slug);
+            assertThat(response).doesNotContain(storageKey, document.toString(), "OWNER_IDENTITY");
+        }
+        long otherCustomer = user(slug + "-other@example.invalid", "CUSTOMER");
+        createSalonFixture();
+        for (long actor : List.of(otherCustomer, owner)) {
+            login(actor);
+            assertThatThrownBy(() -> media.avatar(document)).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> media.remove(document)).isInstanceOf(ResourceNotFoundException.class);
+        }
+        verify(storage, never()).avatar(any(), anyLong());
+        verify(storage, never()).delete(any());
+        assertThat(db.queryForObject("select storage_key from shop_documents where id=?", String.class, document))
+            .isEqualTo(storageKey);
     }
 
     @Test
