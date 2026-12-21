@@ -2761,7 +2761,7 @@ class OperationsTest {
                         }
                     }
                     assertThat(seen).hasSize(total).contains(pinned);
-                    var filtered=directoryService.listPublicShops("batch"+total,"town",null,"Studio 1",null,4,ranked,0,5);
+                    var filtered=directoryService.listPublicShops("batch"+total,"town",null,"Studio 1",null,ranked?4:0,ranked,0,5);
                     assertThat(filtered.items()).hasSize(5);
                     assertThat(filtered.items()).allMatch(item->item.name().startsWith("Studio 1"));
                 }
