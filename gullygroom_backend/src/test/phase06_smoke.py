@@ -58,10 +58,14 @@ def main():
     digest = hashlib.sha256(jar.read_bytes()).hexdigest()
     prefix = "gg06-" + secrets.token_hex(5)
     image = "gullygroom-backend:phase06-" + digest[:12]
-    subprocess.run([
-        "docker", "build", "--platform", "linux/amd64", "-f", "Dockerfile.zoho",
-        "--build-arg", "APP_SHA256=" + digest, "-t", image, ".",
-    ], check=True)
+    if not os.getenv("GG_EXISTING_IMAGE"):
+        subprocess.run([
+            "docker", "build", "--platform", "linux/amd64", "-f", "Dockerfile.zoho",
+            "--build-arg", "APP_SHA256=" + digest, "-t", image, ".",
+        ], check=True)
+    else:
+        image = os.environ["GG_EXISTING_IMAGE"]
+        require(image.startswith("sha256:") and len(image) == 71, "Use the exact local image ID")
     image_id = docker("image", "inspect", image, "--format", "{{.Id}}")
     print("runtime", image, image_id, digest, flush=True)
     label = docker("image", "inspect", image_id, "--format",
@@ -69,6 +73,9 @@ def main():
     require(label == digest, "Unexpected JAR digest")
 
     env = local_credentials()
+    timed = os.getenv("GG_TIMED_LOAD") == "true"
+    if timed:
+        env["JAVA_TOOL_OPTIONS"] = "-Xlog:gc:file=/tmp/bench-gc.log:uptime:filecount=2,filesize=1M"
     containers = []
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -150,6 +157,9 @@ def main():
             """)
             print("sample", path, "median", statistics.median(times), "p95", sorted(times)[18],
                   "select calls", calls)
+        if timed:
+            from phase06_windows import measure
+            measure(app, cache, get, paths, sql, docker)
         if os.getenv("GG_LOCAL_LOAD") == "true":
             # Only the loopback address of this disposable container is reachable here.
             def read(i):
