@@ -4,6 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { it, expect, vi, afterEach } from "vitest";
 import { useFavorites } from "../lib/favourites";
 import { SavedList } from "../SavedList";
+import { toast } from "sonner";
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 import { request } from "@/lib/api/client";
 
 const store = vi.hoisted(() => ({ state: null }));
@@ -14,10 +16,10 @@ vi.mock("@/lib/api/client", () => ({
   snapshot: () => store.state,
 }));
 function Saved() {
-  const { isFavorite, toggleFavorite, query } = useFavorites([["demo"]]);
+  const { isFavorite, toggleFavorite, saving } = useFavorites([["demo"]]);
   return (
     <button
-      disabled={query.isPending}
+      disabled={saving}
       aria-pressed={isFavorite("demo")}
       onClick={() => toggleFavorite("demo")}
     >
@@ -140,4 +142,27 @@ it("limits a large collection to one page and a visible membership check until n
   fireEvent.click(screen.getByText("Previous favourites"));
   expect(await screen.findByText("Shop 0")).toBeVisible();
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+it("offers sign-in and never creates a guest favourite", async () => {
+  store.state = null;
+  const client = new QueryClient();
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <Saved />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(tree());
+  const button = screen.getByText("Save");
+  fireEvent.click(button);
+  expect(button).toHaveAttribute("aria-pressed", "false");
+  expect(toast.error).toHaveBeenCalledWith(
+    expect.stringMatching(/Sign in/),
+    expect.objectContaining({ action: expect.objectContaining({ label: "Sign in" }) }),
+  );
+  expect(request).not.toHaveBeenCalled();
+  actor(7);
+  request.mockResolvedValue({ rows: [{ slug: "demo", staff: null }] });
+  rerender(tree());
+  await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
 });

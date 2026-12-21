@@ -91,11 +91,14 @@ export function useFavorites(targets = [], before = 0) {
     },
     onSettled: () => client.invalidateQueries({ queryKey: key }),
   });
-  if (dataMode === "mock" || !actor) return local;
+  if (dataMode === "mock") return local;
   const isFavorite = (slug, staff = null) =>
     listed(slug, staff) || status[indexFor(slug, staff)]?.data?.saved === true;
   function toggleFavorite(slug, staff = null) {
-    if (!account) return toast.error("Sign in as a customer to save favourites.");
+    if (!account)
+      return toast.error("Sign in as a customer to save favourites.", {
+        action: { label: "Sign in", onClick: () => window.location.assign("/login") },
+      });
     if (client.isMutating({ mutationKey: key })) return;
     const lookup = status[indexFor(slug, staff)];
     if (lookup && !lookup.data) {
@@ -109,6 +112,7 @@ export function useFavorites(targets = [], before = 0) {
     write.mutate({ slug, staff, saved: isFavorite(slug, staff) });
   }
   return {
+    needsLogin: !actor,
     count: query.data?.total ?? rows.length,
     favorites: rows.map((r) => r.slug),
     rows,
