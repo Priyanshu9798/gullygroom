@@ -20,7 +20,8 @@ Base path /api/v1. Authentication and CSRF use the existing request client and S
 |GET /reviews/queue|Active ADMIN, zero-based page|20 moderation targets, categories and appeal state|
 |GET /reviews/queue/{review}/photos/{asset}|Active ADMIN with an open report or hidden/removed review|Private JPEG with no-store, unavailable on mismatched or resolved targets.|
 |POST /reviews/{id}/decision|Active ADMIN, action, reason code and revision|HIDE, REMOVE, DISMISS, RESTORE or START_APPEAL, ACCEPT_APPEAL, REJECT_APPEAL, CLOSE_APPEAL|
-|GET /favourites?before=N|Customer, initial cursor 0|Newest 30 and more flag. Next cursor is final row ID|
+|GET /favourites?before=N|Customer, initial cursor 0|Newest 30, total and more flag. Next cursor is final row ID|
+|GET /favourites/membership?slug=S&staff=N|Customer. Omit staff for salon|Exact saved status for one target beyond the displayed page|
 |PUT or DELETE /favourites/{slug}?staff=N|Customer. Omit staff for salon|Explicit saved state|
 |POST /notifications/optional/{kind}/{enabled}|Customer, REVIEW or REBOOK, boolean|Preference saved. Existing notification pages also return optional flags|
 |GET /reputation|Owner with shop or personal barber without shop. days 7, 30, 90 or ISO start and end|Lifetime and date-filtered metrics|
@@ -33,4 +34,10 @@ GET /visits adds repeat_services to completed online roots. Historical selection
 
 An active ADMIN can POST to `/api/v1/reviews/eligibility/{visit}/restrict` with a nonzero UUID in `caseReference` and `independentlyConfirmed` set to true. The moderation queue includes the visit UUID and restricted flag. Use the visit from a verified independent case. A report, moderation reason or refund does not establish fraud. The server records the administrator, visit, case reference, timestamp and fixed reason. It relies on the administrator to verify the external case.
 
-The decision covers both review subjects for one receipt. It suppresses waiting reminders and marks unread optional reminders obsolete. Successful responses contain `{"restricted":true}`. A repeated or unavailable decision conflicts. There is no reversal endpoint. Deleting authored content remains available. Apply V25 before using this workflow.
+The decision covers both review subjects for one receipt. It suppresses waiting reminders and marks unread optional reminders obsolete. V26 also returns the decision UUID with the restricted flag. A repeated or unavailable decision conflicts. Deleting authored content remains available.
+
+## Correction (V26)
+
+Active ADMIN users can retrieve the current decision, case reference and timestamp with GET `/api/v1/reviews/eligibility/{visit}/restriction`. After verifying the case, POST to `/api/v1/reviews/eligibility/{visit}/reverse` with the displayed decision UUID in `decision` and a required `reason` of WRONG_VISIT, CASE_OVERTURNED or EVIDENCE_CORRECTED. Use the authenticated CSRF-protected client. A stale or repeated decision conflicts. Reload the case before taking further action.
+
+The receipt lock serializes changes. The original administrator, timestamp, reference and reason stay intact. The correction records its own actor, timestamp and reason. It never changes review visibility, deadlines, appeals, consent or booking state. Only waiting work paused by that exact incident can resume, subject to current consent and normal dispatcher checks. Previously delivered messages, historical V25 suppressions without provenance and work cancelled by opt-out are never replayed.

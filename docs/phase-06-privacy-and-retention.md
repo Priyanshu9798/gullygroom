@@ -17,7 +17,7 @@ No automatic global account erasure was added. Receipt, review history and exist
 
 ## Production launch decision required for account deletion
 
-Launch remains blocked on an approved account-erasure policy and a tested implementation. Account deactivation and deleting a review do not erase an account. Do not hard-delete referenced users or silently cascade through booking records. V25 also references the administrator who made a fraud decision.
+Launch remains blocked on an approved account-erasure policy and a tested implementation. Account deactivation and deleting a review do not erase an account. Do not hard-delete referenced users or silently cascade through booking records. V25 references the administrator who made a fraud decision. V26 also references the reversing administrator. The decision UUID, case link, both actors and timestamps need an approved retention and pseudonymization policy. Reversing a decision does not authorize erasing the audit trail.
 
 Before launch, the product and privacy owners must approve the following decisions with operations.
 

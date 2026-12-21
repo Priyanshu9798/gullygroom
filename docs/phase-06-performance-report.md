@@ -23,7 +23,7 @@ Three local mobile Lighthouse performance runs per build used headless Edge, gzi
 
 ## Query strategy
 
-Discovery batches summary lookup for a page of shop IDs, with separate ranked and standard paths. Live PostgreSQL aggregates avoid counter reconciliation. Public rating data uses three queries per feed request for summary, distribution and page, with correlated photo and reply lookups. Directory and options join score projections. Favourites use a keyset cursor, but the client currently drains all pages to establish cross-screen status. The full-table cost of recomputing priors, correlated subplans, per-shop owner feeds and many saved targets need larger-data profiling before scale-up.
+Discovery batches summary lookup for a page of shop IDs, with separate ranked and standard paths. Live PostgreSQL aggregates avoid counter reconciliation. Public rating data uses three queries per feed request for summary, distribution and page, with correlated photo and reply lookups. Directory and options join score projections. The original client drained all cursor pages. The release candidate fetches one 30-row page at a time plus membership lookups for visible targets when the first page is incomplete. The total count still depends on collection size and membership requests can grow with the displayed directory. The full-table cost of recomputing priors, correlated subplans, per-shop owner feeds and many saved targets need larger-data profiling before scale-up.
 
 ## Final mobile comparison
 

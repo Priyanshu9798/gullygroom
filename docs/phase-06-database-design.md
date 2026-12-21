@@ -10,6 +10,8 @@ All migrations are forward only. V1 through V18 stay unchanged. See the SQL unde
 |22|visit_reviews.media_target, media_assets|Generated unique numeric destination for the existing media API. REVIEW added to the kind constraint. Trigger verifies actor, shop, state, edit window and three ready assets. Deletion schedules cleanup of pending and ready assets.|
 |23|review_replies, review_reports, review_history, review_appeals|One reply and appeal per review, report key review and reporter, indexed open reports and actor rate. History key review and revision. Erasure cascades discussion content via trigger.|
 |24|eligible_ratings, salon_scores, barber_scores|Live views, no materialized or Redis counters. Confirmed non-restricted published rows grouped by original shop or stable performer.|
+|25|review_fraud_restrictions|Visit, ADMIN user FK, case reference, decision timestamp and fixed reason.|
+|26|review_fraud_restrictions, retention_jobs|Adds decision UUID primary key, one active restriction per visit via partial unique index, all-or-none reversal fields with moderator FK and constrained reason, nullable job suppression FK. Existing V25 decisions receive UUIDs without changing their case details.|
 
 A single performer can be proven for the online root in this schema. Service lines never multiply votes. Group guest records and unidentified walk-ins cannot be claimed. If multiple linked performers per root are introduced, extend the receipt key and barber uniqueness together before accepting further identities.
 
