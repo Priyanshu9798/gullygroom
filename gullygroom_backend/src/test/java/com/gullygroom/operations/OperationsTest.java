@@ -2671,6 +2671,39 @@ class OperationsTest {
         } finally {media.shopLimit=operational;media.reviewShopLimit=reviewLimit;}
     }
 
+    @Test
+    void directoryCoverAndPagination() {
+        mockMedia();
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','Test','Test','482001')",shop);
+        finish(ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop)).id());
+        assertThat(directoryService.getPublicShopBySlug(slug).cover()).containsKey(640);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            for(int total:List.of(100,500)) {
+                db.update("""
+                    with added as (
+                      insert into shops(public_id,owner_user_id,name,slug,shop_type,status)
+                      select gen_random_uuid(),?,'Studio '||n,?||'-'||n,'GENTS','ACTIVE'
+                      from generate_series(1,?) n returning id
+                    )
+                    insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code)
+                    select id,'Road','Town',?,'Test','482001' from added
+                    """,owner,slug+total,total,"Batch"+total);
+                for(boolean ranked:List.of(false,true)) {
+                    var seen=new HashSet<String>();
+                    for(int page=0;page<total/50;page++) {
+                        var result=directoryService.listPublicShops("Batch"+total,null,null,null,null,0,ranked,page,50);
+                        assertThat(result.totalElements()).isEqualTo(total);
+                        assertThat(result.hasNext()).isEqualTo(page<total/50-1);
+                        assertThat(result.items()).hasSize(50);
+                        for(var item:result.items()) assertThat(seen.add(item.slug())).isTrue();
+                    }
+                    assertThat(seen).hasSize(total);
+                }
+            }
+        });
+    }
+
     private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {
         var cp=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
         var args=java.nio.file.Files.createTempFile(dir,"worker",".args");

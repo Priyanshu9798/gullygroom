@@ -269,7 +269,8 @@ public final class ShopDtos {
             AddressResponse address,
             List<AmenityResponse> amenities,
             List<DayBusinessHoursDto> businessHours,
-            PolicyResponse policy
+            PolicyResponse policy,
+            java.util.Map<Integer,String> cover
     ) {
     }
 }

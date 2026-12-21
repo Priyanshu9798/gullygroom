@@ -8,7 +8,14 @@ import { shopImages, images, variants } from "@/features/media/presets";
 import OptimizedImage from "@/features/media/OptimizedImage";
 
 // A salon photo, with an editorial placeholder fallback if an uploaded or remote image fails to load.
-export function Photo({ shop, className = "", eager = false, index = 0 }) {
+export function Photo({
+  shop,
+  className = "",
+  eager = false,
+  index = 0,
+  thumbnail = false,
+  sizes,
+}) {
   const list = shopImages(shop);
   const fallback = list[index] ?? list[0];
   const custom = index === 0 && shop.cover?.[640] && !shop.gallery?.length;
@@ -40,7 +47,12 @@ export function Photo({ shop, className = "", eager = false, index = 0 }) {
 
   return (
     <OptimizedImage
-      sources={sources}
+      sources={
+        thumbnail && sources && Object.keys(sources).some((w) => Number(w) <= 640)
+          ? Object.fromEntries(Object.entries(sources).filter(([w]) => Number(w) <= 640))
+          : sources
+      }
+      sizes={sizes}
       priority={eager}
       className={className}
       src={src}

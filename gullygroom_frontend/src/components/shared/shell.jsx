@@ -245,7 +245,7 @@ export function Shell({ children }) {
           </div>
         </div>
       )}
-      {children}
+      {/^\/shops\/[^/]+\/?$/.test(path) ? <div className="min-h-screen">{children}</div> : children}
       {!workspace && (
         <footer className="site-footer">
           <div className="container-page">

@@ -3,7 +3,7 @@ import { PublishedReviews } from "@/VisitReview";
 
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Search,
   X,
@@ -232,7 +232,12 @@ export function ShopCard({ shop, eager = false }) {
     <article className="shop-card">
       <div className="shop-photo">
         <Link to={`/shops/${shop.id}`} aria-label={`View ${shop.name}`} className="block h-full">
-          <Photo shop={shop} eager={eager} />
+          <Photo
+            shop={shop}
+            thumbnail
+            eager={eager}
+            sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 960px) 46vw, 390px"
+          />
         </Link>
         <span className="type-tag">
           {shop.type === "BARBER_SHOP"
@@ -1011,7 +1016,7 @@ export function Discovery() {
                 <>
                   <div className="shop-grid">
                     {results.map((shop, i) => (
-                      <ShopCard key={shop.id} shop={shop} eager={i < 3} />
+                      <ShopCard key={shop.id} shop={shop} eager={i === 0} />
                     ))}
                   </div>
                   <div className="text-center mt-8">
@@ -1076,6 +1081,7 @@ export function ShopDetail({ id: propId }) {
   const [photo, setPhoto] = useState(0);
 
   // Fallback query for HTTP mode where global mock store is not populated.
+  const client = useQueryClient();
   const remoteShop = useQuery({
     queryKey: ["shop", id],
     queryFn: ({ signal }) => api.shop(id, signal),
@@ -1128,10 +1134,30 @@ export function ShopDetail({ id: propId }) {
         : null;
 
   if (dataMode === "http" && remoteShop.isPending) {
+    // Only reuse a fresh public listing while the authoritative detail request is in flight.
+    const cached = client
+      .getQueryCache()
+      .findAll({ queryKey: ["shops"], stale: false })
+      .flatMap((q) => q.state.data?.pages ?? [])
+      .flatMap((page) => page.items ?? [])
+      .find((item) => item.slug === id && item.cover?.[640]);
     return (
-      <div className="container-page section">
-        <div className="skeleton-card" />
-      </div>
+      <section className="container-page section" aria-busy="true">
+        <Link to="/shops">Explore salons</Link>
+        <div className="two-col mt-5">
+          <div className="h-64 rounded overflow-hidden bg-muted">
+            {cached && (
+              <Photo
+                eager
+                shop={cached}
+                sizes="(max-width: 900px) calc(100vw - 32px), 606px"
+                className="h-full w-full object-cover"
+              />
+            )}
+          </div>
+          <div className="h-64 rounded bg-muted" />
+        </div>
+      </section>
     );
   }
 
@@ -1161,7 +1187,12 @@ export function ShopDetail({ id: propId }) {
           <div className="h-64 rounded overflow-hidden">
             <Photo
               eager
-              shop={{ ...shop, cover: media.data?.find((m) => m.kind === "COVER")?.sources }}
+              sizes="(max-width: 900px) calc(100vw - 32px), 606px"
+              className="h-full w-full object-cover"
+              shop={{
+                ...shop,
+                cover: shop.cover ?? media.data?.find((m) => m.kind === "COVER")?.sources,
+              }}
             />
           </div>
           <div>

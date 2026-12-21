@@ -1009,7 +1009,6 @@ export const api = {
   },
   async shop(slug, signal) {
     if (dataMode === "http") {
-      await ready();
       const shop = await request(`/shops/${encodeURIComponent(slug)}`, { skipAuth: true, signal });
       return isPublicShop(shop) ? mapShop(shop) : null;
     }

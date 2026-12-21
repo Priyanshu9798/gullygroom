@@ -25,7 +25,7 @@ function Gallery({ items, label }) {
           <OptimizedImage
             key={item.id}
             sources={item.sources}
-            sizes="(max-width:640px) 45vw, 360px"
+            sizes="(max-width:767px) 45vw, (max-width:1280px) 31vw, 408px"
             className="w-full rounded-xl aspect-[4/3] object-cover"
             alt={label + " " + (i + 1)}
           />
