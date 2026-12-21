@@ -1,3 +1,4 @@
+import VerificationDocuments from "@/features/media/VerificationDocuments";
 import { ReviewList } from "@/ReviewDiscussion";
 import { Accounts, Sessions } from "./AccessControls";
 // The platform admin's area: overview, salon approvals, salons, users and operations.
@@ -469,6 +470,9 @@ export function Admin({ view, shopId: propShopId }) {
                 </p>
               )}
               {shop.reason && <p className="notice-box mt-5">Latest reason: {shop.reason}</p>}
+              {dataMode === "http" && shop.numericId && (
+                <VerificationDocuments key={shop.numericId} shop={shop.numericId} reviewer />
+              )}
               <h2 className="data-title mt-8">Decision history</h2>
               {dataMode === "http" &&
               statusHistory.shopId === shop.numericId &&

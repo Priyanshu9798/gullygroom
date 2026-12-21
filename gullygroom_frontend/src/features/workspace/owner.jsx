@@ -1,3 +1,4 @@
+import VerificationDocuments from "@/features/media/VerificationDocuments";
 import Reputation from "@/Reputation";
 import { ReviewList } from "@/ReviewDiscussion";
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
@@ -809,6 +810,13 @@ export function Owner({ view, staffId: propStaffId }) {
             <MediaEditor title="Salon gallery" kind="GALLERY" shop={shop.id} target={shop.id} />
           </MediaPanel>
         ))}
+        {dataMode === "http" &&
+          shops.map((shop) => (
+            <details key={"docs" + shop.id}>
+              <summary>Verification · {shop.name}</summary>
+              <VerificationDocuments shop={shop.id} />
+            </details>
+          ))}
         <p className="notice-box mt-5">
           <Link className="font-semibold text-primary" to="/owner/readiness">
             Check operational readiness

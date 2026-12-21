@@ -2,6 +2,7 @@ import { it, expect, vi, afterEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { request } from "@/lib/api/client";
 import { upload, validateFile } from "@/features/media/upload";
+import VerificationDocuments from "@/features/media/VerificationDocuments";
 import OptimizedImage from "@/features/media/OptimizedImage";
 vi.mock("@/lib/api/client", () => ({ request: vi.fn() }));
 afterEach(() => {
@@ -115,4 +116,16 @@ it("uses opaque signed fallbacks once and ignores stale failures", () => {
   rerender(<OptimizedImage delivery={{ jpeg: "/only" }} alt="Tiny" />);
   fireEvent.error(screen.getByAltText("Tiny"));
   expect(screen.queryByAltText("Tiny")).toBeNull();
+});
+
+it("keeps quarantined verification data outside the photo workflow", async () => {
+  request.mockResolvedValue([
+    { id: "doc", category: "OTHER", verification_status: "QUARANTINE", scan_state: "UNAVAILABLE" },
+  ]);
+  render(<VerificationDocuments shop={7} />);
+  fireEvent.click(screen.getByText("View private verification documents"));
+  await screen.findByText(/Scan UNAVAILABLE/);
+  expect(request).toHaveBeenCalledWith("/owner/shops/7/documents", { cache: "no-store" });
+  expect(screen.queryByText("Download")).toBeNull();
+  expect(screen.queryByText("Approve document")).toBeNull();
 });
