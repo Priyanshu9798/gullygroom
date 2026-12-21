@@ -27,6 +27,13 @@ class CloudinaryMediaTest {
         assertThat(media.variants("gg_example",123,"AVATAR")).isEmpty();
         var cover=media.variants("gg_example",123,"COVER");
         assertThat(cover).containsOnlyKeys(320,640,1280,1920);
-        assertThat(cover.get(640)).contains("/authenticated/s--","f_auto","w_640/v123/gg_example");
+        assertThat(cover.get(640)).contains("/authenticated/s--","f_webp","w_640/v123/gg_example");
+        assertThat(cover.get(320)).contains("f_jpg","w_320/v123/gg_example");
+        for(String kind:java.util.List.of("BARBER","PORTFOLIO","SERVICE","GALLERY","COVER")) {
+            var variants=media.variants("gg_example",123,kind);
+            assertThat(variants.values()).allMatch(url->!url.contains("f_auto"));
+            assertThat(variants.values().stream().filter(url->url.contains("f_jpg")).count()).isOne();
+            assertThat(variants.values()).anyMatch(url->url.contains("f_webp"));
+        }
     }
 }

@@ -112,9 +112,9 @@ class CloudinaryMedia implements MediaProvider {
             jpeg.length,n.path("version").asLong());
     }
 
-    private String url(String object, long version, int width, boolean square, boolean privateAvatar) {
+    private String url(String object, long version, int width, boolean square, boolean jpeg) {
         String transform = (square ? "c_fill,g_auto,h_"+width : "c_limit") +
-            (privateAvatar ? ",f_jpg" : ",f_auto") + ",q_auto:good,w_" + width;
+            (jpeg ? ",f_jpg" : ",f_webp") + ",q_auto:good,w_" + width;
         String path = transform + "/v" + version + "/" + object;
         String signature = Base64.getUrlEncoder().withoutPadding().encodeToString(digest(path)).substring(0,8);
         return "https://res.cloudinary.com/"+cloud+"/image/authenticated/s--"+signature+"--/"+path;
@@ -129,7 +129,8 @@ class CloudinaryMedia implements MediaProvider {
             default -> new int[]{320,640,1280};
         };
         var result = new TreeMap<Integer,String>();
-        for (int w : sizes) result.put(w,url(object,version,w,kind.equals("BARBER"),false));
+        // Keep one independently signed JPEG as the compact compatibility fallback.
+        for (int w : sizes) result.put(w,url(object,version,w,kind.equals("BARBER"),w==sizes[0]));
         return result;
     }
 

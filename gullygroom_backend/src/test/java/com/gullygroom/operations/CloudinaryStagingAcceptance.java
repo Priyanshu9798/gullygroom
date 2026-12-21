@@ -23,8 +23,11 @@ class CloudinaryStagingAcceptance {
     }
 
     private HttpResponse<byte[]> fetch(String url) throws Exception {
+        return fetch(url,"image/jpeg");
+    }
+    private HttpResponse<byte[]> fetch(String url,String accept) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10))
-            .header("Accept","image/jpeg").build(),HttpResponse.BodyHandlers.ofByteArray());
+            .header("Accept",accept).build(),HttpResponse.BodyHandlers.ofByteArray());
     }
     private void denied(String url) throws Exception {
         check(Set.of(401,403,404).contains(fetch(url).statusCode()));
@@ -99,6 +102,18 @@ class CloudinaryStagingAcceptance {
             var response=fetch(media.variants(id,version,"COVER").get(320));
             check(response.statusCode()==200 && response.headers().firstValue("Content-Type").orElse("").startsWith("image/jpeg"));
             clean(response.body());
+            stage="browser Accept header";
+            String accept="image/avif,image/webp,image/apng,image/*,*/*;q=0.8";
+            var variants=media.variants(id,version,"COVER");
+            var jpeg=fetch(variants.get(320),accept);
+            check(jpeg.statusCode()==200 && jpeg.headers().firstValue("Content-Type").orElse("").startsWith("image/jpeg"));
+            clean(jpeg.body());
+            var webp=fetch(variants.get(640),accept);
+            check(webp.statusCode()==200 && webp.headers().firstValue("Content-Type").orElse("").startsWith("image/webp"));
+            check(webp.body().length>12 && webp.body().length<500000);
+            var payload=new String(webp.body(),java.nio.charset.StandardCharsets.ISO_8859_1);
+            check(payload.startsWith("RIFF") && payload.startsWith("WEBP",8) &&
+                !payload.contains("EXIF") && !payload.contains("Synthetic only") && !payload.contains("GPSLatitude"));
 
             stage="private avatar";
             String avatar="gg_accept_"+UUID.randomUUID();
