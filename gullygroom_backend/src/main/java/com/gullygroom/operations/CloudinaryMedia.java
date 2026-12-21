@@ -19,6 +19,8 @@ class CloudinaryMedia implements MediaProvider {
     @Value("${MEDIA_API_KEY:}") String key;
     @Value("${MEDIA_API_SECRET:}") String secret;
     @Value("${MEDIA_SIGNED_PRESET:}") String preset;
+    @Value("${MEDIA_DELIVERY_ENABLED:${MEDIA_INGESTION_ENABLED:false}}") Boolean delivery;
+    @Value("${MEDIA_CLEANUP_ENABLED:${MEDIA_INGESTION_ENABLED:false}}") Boolean cleanup;
     private final ObjectMapper json;
     private final Clock clock;
     // No discovery, network calls or transformations on startup.
@@ -32,9 +34,12 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     public String name() { return "cloudinary:" + cloud; }
-    public boolean enabled() {
-        return ingestion && cloud.matches("[a-zA-Z0-9_-]{1,64}") && key.matches("[0-9]+") &&
-            !secret.isBlank() && preset.matches("[a-zA-Z0-9_-]{1,100}");
+    public boolean enabled() { return configured() && ingestion && preset.matches("[a-zA-Z0-9_-]{1,100}"); }
+    public boolean deliveryEnabled() { return configured() && (delivery == null ? ingestion : delivery); }
+    public boolean cleanupEnabled() { return configured() && (cleanup == null ? ingestion : cleanup); }
+    boolean configured() {
+        return cloud.matches("[a-zA-Z0-9_-]{1,64}") && key.matches("[0-9]+") &&
+            !secret.isBlank();
     }
 
     private String api() { return "https://api.cloudinary.com/v1_1/" + cloud + "/"; }
@@ -48,7 +53,7 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     private Map<String,String> signed(Map<String,String> params) {
-        if (!enabled()) throw unavailable();
+        if (!configured()) throw unavailable();
         var result = new TreeMap<>(params);
         String canonical = result.entrySet().stream().map(e -> e.getKey()+"="+e.getValue())
             .collect(Collectors.joining("&"));
@@ -58,6 +63,7 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     Grant grant(String object, Instant expires) {
+        if (!enabled()) throw unavailable();
         // Cloudinary checks a one-hour signature window. Align its end with our short grant.
         return new Grant(api()+"image/upload", signed(Map.of(
             "timestamp", Long.toString(expires.minusSeconds(3600).getEpochSecond()),
@@ -66,7 +72,7 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     private HttpRequest.Builder request(String url) {
-        if (!enabled()) throw unavailable();
+        if (!configured()) throw unavailable();
         return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(8));
     }
 
@@ -121,7 +127,7 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     public Map<Integer,String> variants(String object,long version,String kind) {
-        if (!enabled() || kind.equals("AVATAR")) return Map.of();
+        if (!deliveryEnabled() || !Set.of("COVER","GALLERY","SERVICE","BARBER","PORTFOLIO").contains(kind)) return Map.of();
         int[] sizes = switch(kind) {
             case "BARBER" -> new int[]{128,256};
             case "SERVICE" -> new int[]{320,640};
@@ -135,6 +141,7 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     public byte[] avatar(String object,long version) {
+        if (!deliveryEnabled()) throw unavailable();
         var response = send(request(url(object,version,256,true,true)));
         if (!response.headers().firstValue("Content-Type").orElse("").startsWith("image/jpeg") ||
             response.body().length>512000) throw unavailable();
@@ -142,6 +149,7 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     public void delete(String object) {
+        if (!cleanupEnabled()) throw unavailable();
         var params = signed(Map.of("timestamp",Long.toString(clock.instant().getEpochSecond()),
             "type","authenticated","invalidate","true","public_id",object));
         String form = params.entrySet().stream().map(e -> e.getKey()+"="+URLEncoder.encode(e.getValue(),StandardCharsets.UTF_8))

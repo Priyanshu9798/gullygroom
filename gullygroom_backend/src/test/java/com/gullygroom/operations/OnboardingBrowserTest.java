@@ -38,6 +38,8 @@ class OnboardingBrowserTest extends BrowserFixture {
         System.out.println("JVM zone " + java.time.ZoneId.systemDefault());
         when(media.name()).thenReturn("mock");
         when(media.enabled()).thenReturn(true);
+        when(media.deliveryEnabled()).thenReturn(true);
+        when(media.cleanupEnabled()).thenReturn(true);
         when(media.upload(any(),any())).thenAnswer(call->new MediaProvider.Verified(
             call.getArgument(0),"png",1,1,68,1));
         when(media.variants(any(),anyLong(),any())).thenReturn(java.util.Map.of(320,"https://uploads.invalid/view"));

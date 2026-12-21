@@ -89,7 +89,7 @@ export default function MediaEditor({ title, kind, target, shop, readOnly = fals
         </button>
       </p>
     );
-  if (!data?.enabled && !(kind === "REVIEW" && data?.items?.length))
+  if (!data?.enabled && !(data?.deliveryEnabled ?? (kind === "REVIEW" && data?.items?.length)))
     return (
       <p className="text-sm">
         {title} · Photo uploads unavailable. Uploads are disabled. Your other settings are
@@ -161,6 +161,8 @@ export default function MediaEditor({ title, kind, target, shop, readOnly = fals
   return (
     <section aria-label={title} className="my-4 space-y-3 rounded-2xl border bg-card p-4 min-w-0">
       <h3 className="font-semibold">{title}</h3>
+      {!data.enabled && <p>Read-only photos. Uploads are disabled.</p>}
+      {data.deliveryEnabled === false && <p>Photo previews unavailable.</p>}
       <p className="text-sm">
         {kind === "AVATAR"
           ? "Visible only to you."
@@ -185,7 +187,7 @@ export default function MediaEditor({ title, kind, target, shop, readOnly = fals
                 Replace photo {i + 1}
               </button>
             )}
-            <Existing item={item} title={title + " " + (i + 1)} />
+            {data.deliveryEnabled !== false && <Existing item={item} title={title + " " + (i + 1)} />}
             {many && writable && (
               <>
                 <button

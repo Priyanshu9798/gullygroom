@@ -1920,6 +1920,8 @@ class OperationsTest {
     private void mockMedia() {
         when(processor.sanitize(any(),anyInt(),anyInt(),anyLong())).thenReturn(new byte[]{1});
         when(storage.enabled()).thenReturn(true);
+        when(storage.deliveryEnabled()).thenReturn(true);
+        when(storage.cleanupEnabled()).thenReturn(true);
         when(storage.name()).thenReturn("mock");
         when(storage.upload(any(),any())).thenAnswer(call -> new MediaProvider.Verified(
             call.getArgument(0),"jpg",800,600,34000,1));

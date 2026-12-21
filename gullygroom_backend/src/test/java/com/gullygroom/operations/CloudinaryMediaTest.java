@@ -38,6 +38,20 @@ class CloudinaryMediaTest {
         assertThat(retry.attempts).isEqualTo(2);
     }
 
+    @Test void independentCapabilities() {
+        for(int mask=0;mask<8;mask++) {
+            var m=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());
+            m.cloud="example"; m.key="123"; m.secret="fixture"; m.preset="signed";
+            m.ingestion=(mask&1)!=0; m.delivery=(mask&2)!=0; m.cleanup=(mask&4)!=0;
+            assertThat(m.enabled()).isEqualTo(m.ingestion);
+            assertThat(m.cleanupEnabled()).isEqualTo(m.cleanup);
+            assertThat(m.variants("asset",1,"COVER").isEmpty()).isEqualTo(!m.delivery);
+            assertThat(m.variants("asset",1,"REVIEW")).isEmpty();
+            m.secret="";
+            assertThat(m.enabled() || m.deliveryEnabled() || m.cleanupEnabled()).isFalse();
+        }
+    }
+
     @Test void restrictedGrantAndDeliveryWithoutNetwork() {
         var clock=Clock.fixed(Instant.ofEpochSecond(1700000000),ZoneOffset.UTC);
         var media=new CloudinaryMedia(new ObjectMapper(),clock);

@@ -18,7 +18,7 @@ public class MediaLibrary {
         boolean many() { return kind==Kind.GALLERY || kind==Kind.PORTFOLIO || kind==Kind.REVIEW; }
     }
     record Item(UUID id, Kind kind, long target, int width, int height, Map<Integer,String> sources) {}
-    record Library(boolean enabled,long maxBytes,int maxEdge,long maxPixels,int capacity,List<Item> items) {}
+    record Library(boolean enabled,boolean deliveryEnabled,long maxBytes,int maxEdge,long maxPixels,int capacity,List<Item> items) {}
     record Ticket(UUID id,Instant expires) {}
     private final SalonAccess a;
     private final MediaProvider provider;
@@ -133,7 +133,7 @@ public class MediaLibrary {
 
     Library list(Target t) {
         if(t.kind==Kind.REVIEW) reviewOwner(t,false,false); else access(t,false);
-        return new Library(provider.enabled(),maxBytes,maxEdge,maxPixels,capacity(t),rows(t).stream().map(this::item).toList());
+        return new Library(provider.enabled(),provider.deliveryEnabled(),maxBytes,maxEdge,maxPixels,capacity(t),rows(t).stream().map(this::item).toList());
     }
 
     // Called after access(t,true) in both transactions. Keep the same budget
@@ -198,6 +198,7 @@ public class MediaLibrary {
         Target t=target(original);
         access(t,false);
         if("READY".equals(original.get("state"))) return item(original);
+        requireUploads();
         pending(original);
         String key=(String)original.get("object_key");
         // Claim an upload once before decoding. Never expose a reusable provider signature.
@@ -215,11 +216,16 @@ public class MediaLibrary {
         }
     }
 
+    private void requireUploads() {
+        if (!provider.enabled()) throw new ServiceUnavailableException("Photo uploads unavailable.");
+    }
+
     private Item uploadClaimed(UUID id,Target t,String key,java.io.InputStream input) {
         if(!provider.enabled()) throw new ServiceUnavailableException("Photo uploads unavailable.");
         byte[] clean=processor.sanitize(input,(int)maxBytes,maxEdge,maxPixels);
         pending(owned(id,false));
         access(t,false);
+        requireUploads();
         var v=provider.upload(key,clean);
         if(!key.equals(v.key()) || !FORMATS.contains(v.format()) || v.version()<1 ||
             v.width()<1 || v.height()<1 || v.width()>maxEdge || v.height()>maxEdge ||
@@ -236,6 +242,7 @@ public class MediaLibrary {
             lockReviewBudget(t);
             var row=owned(id,true);
             if("READY".equals(row.get("state"))) return item(row);
+            requireUploads();
             pending(row);
             var current=rows(t);
             int position=current.stream().mapToInt(r->(int)r.get("position")).max().orElse(-1)+1;
@@ -288,7 +295,7 @@ public class MediaLibrary {
 
     public Map<Long,Map<Integer,String>> covers(List<Long> shops) {
         Map<Long,Map<Integer,String>> result=new HashMap<>();
-        if(!provider.enabled() || shops.isEmpty()) return result;
+        if(!provider.deliveryEnabled() || shops.isEmpty()) return result;
         String placeholders=String.join(",",Collections.nCopies(shops.size(),"?"));
         for(var row:a.db.queryForList("select * from media_assets where state='READY' and kind='COVER' and shop in ("+placeholders+")",shops.toArray()))
             result.put((long)row.get("shop"),item(row).sources());
@@ -296,7 +303,7 @@ public class MediaLibrary {
     }
 
     List<Item> directory(String slug) {
-        if(!provider.enabled()) return List.of();
+        if(!provider.deliveryEnabled()) return List.of();
         return a.db.queryForList("""
             select m.* from media_assets m join shops s on s.id=m.shop and s.status='ACTIVE'
             where s.slug=? and m.state='READY' and m.kind<>'AVATAR' and m.provider=?
@@ -312,7 +319,7 @@ public class MediaLibrary {
 
     @Scheduled(initialDelayString="${MEDIA_SWEEP_MS:300000}",fixedDelayString="${MEDIA_SWEEP_MS:300000}")
     void scheduleCleanup() {
-        if(!provider.enabled() || !cleaning.compareAndSet(false,true)) return;
+        if(!provider.cleanupEnabled() || !cleaning.compareAndSet(false,true)) return;
         Thread.startVirtualThread(()->{
             try { clean(); }
             finally { cleaning.set(false); }

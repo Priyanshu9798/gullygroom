@@ -9,7 +9,9 @@ interface MediaProvider {
     record Verified(String key, String format, int width, int height, long bytes, long version) {}
 
     String name();
-    boolean enabled();
+    boolean enabled(); // upload admission
+    default boolean deliveryEnabled() { return enabled(); }
+    default boolean cleanupEnabled() { return enabled(); }
     Verified upload(String key, byte[] jpeg);
     Map<Integer,String> variants(String key, long version, String kind);
     byte[] avatar(String key, long version);
