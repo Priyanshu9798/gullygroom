@@ -17,7 +17,14 @@ public class MediaLibrary {
     record Target(Kind kind, Long shop, long target) {
         boolean many() { return kind==Kind.GALLERY || kind==Kind.PORTFOLIO || kind==Kind.REVIEW; }
     }
-    record Item(UUID id, Kind kind, long target, int width, int height, Map<Integer,String> sources) {}
+    public record Delivery(long version,int width,int height,Map<Integer,String> webp,String jpeg) {
+        public Map<Integer,String> sources() {
+            var legacy=new TreeMap<>(webp);
+            if(!legacy.isEmpty()) legacy.put(legacy.firstKey(),jpeg);
+            return legacy;
+        }
+    }
+    record Item(UUID id, Kind kind, long target, int width, int height, Map<Integer,String> sources,Delivery delivery) {}
     record Library(boolean enabled,boolean deliveryEnabled,long maxBytes,int maxEdge,long maxPixels,int capacity,List<Item> items) {}
     record Ticket(UUID id,Instant expires) {}
     private final SalonAccess a;
@@ -125,9 +132,11 @@ public class MediaLibrary {
     }
     private Item item(Map<String,Object> row) {
         var kind=Kind.valueOf((String)row.get("kind"));
-        return new Item((UUID)row.get("id"),kind,(long)row.get("target"),(int)row.get("width"),(int)row.get("height"),
-            kind!=Kind.REVIEW && kind!=Kind.AVATAR && provider.name().equals(row.get("provider")) ? provider.variants((String)row.get("object_key"),
-                (long)row.get("asset_version"),kind.name()) : Map.of());
+        int w=(int)row.get("width"), h=(int)row.get("height");
+        Delivery display=kind!=Kind.REVIEW && kind!=Kind.AVATAR && provider.name().equals(row.get("provider"))
+            ? provider.delivery((String)row.get("object_key"),(long)row.get("asset_version"),kind.name(),w,h) : null;
+        return new Item((UUID)row.get("id"),kind,(long)row.get("target"),w,h,
+            display==null ? Map.of() : display.sources(),display);
     }
     private int capacity(Target t) {return t.kind==Kind.REVIEW?3:t.many()?Math.min(40,galleryLimit):1;}
 
@@ -293,12 +302,12 @@ public class MediaLibrary {
         return provider.avatar((String)row.get("object_key"),(long)row.get("asset_version"));
     }
 
-    public Map<Long,Map<Integer,String>> covers(List<Long> shops) {
-        Map<Long,Map<Integer,String>> result=new HashMap<>();
+    public Map<Long,Delivery> covers(List<Long> shops) {
+        Map<Long,Delivery> result=new HashMap<>();
         if(!provider.deliveryEnabled() || shops.isEmpty()) return result;
         String placeholders=String.join(",",Collections.nCopies(shops.size(),"?"));
         for(var row:a.db.queryForList("select * from media_assets where state='READY' and kind='COVER' and shop in ("+placeholders+")",shops.toArray()))
-            result.put((long)row.get("shop"),item(row).sources());
+            result.put((long)row.get("shop"),item(row).delivery());
         return result;
     }
 
@@ -314,7 +323,7 @@ public class MediaLibrary {
             order by position,created,id
             """,slug,provider.name()).stream().map(this::item)
             .map(i -> i.kind==Kind.COVER || i.kind==Kind.GALLERY
-                ? new Item(i.id,i.kind,0,i.width,i.height,i.sources) : i).toList();
+                ? new Item(i.id,i.kind,0,i.width,i.height,i.sources,i.delivery) : i).toList();
     }
 
     @Scheduled(initialDelayString="${MEDIA_SWEEP_MS:300000}",fixedDelayString="${MEDIA_SWEEP_MS:300000}")

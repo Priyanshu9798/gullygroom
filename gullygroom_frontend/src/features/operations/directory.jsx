@@ -25,6 +25,7 @@ function Gallery({ items, label }) {
           <OptimizedImage
             key={item.id}
             sources={item.sources}
+            delivery={item.delivery}
             sizes="(max-width:767px) 45vw, (max-width:1280px) 31vw, 408px"
             className="w-full rounded-xl aspect-[4/3] object-cover"
             alt={label + " " + (i + 1)}
@@ -41,7 +42,7 @@ function Gallery({ items, label }) {
 }
 export function Directory({ slug, media = [] }) {
   const photo = (kind, target) =>
-    media.find((m) => m.kind === kind && m.target === target)?.sources;
+    media.find((m) => m.kind === kind && m.target === target);
   const root = "/shops/" + encodeURIComponent(slug);
   const services = useResource(root + "/services");
   const team = useResource(root + "/staff");
@@ -61,16 +62,17 @@ export function Directory({ slug, media = [] }) {
                   {photo("SERVICE", s.id) ? (
                     <OptimizedImage
                       alt={s.name}
-                      sources={photo("SERVICE", s.id)}
+                      sources={photo("SERVICE", s.id).sources}
+                      delivery={photo("SERVICE", s.id).delivery}
                       className="size-20 rounded-lg object-cover"
                       sizes="80px"
                     />
                   ) : (
                     s.has_image && (
-                      <img
+                      <OptimizedImage
                         width={80}
                         height={80}
-                        loading="lazy"
+                        sizes="80px"
                         className="size-20 rounded-lg object-cover"
                         alt={s.name}
                         src={apiBaseUrl + root + "/services/" + s.id + "/image"}
@@ -112,7 +114,8 @@ export function Directory({ slug, media = [] }) {
                 <div key={p.id}>
                   {photo("BARBER", p.id) && (
                     <OptimizedImage
-                      sources={photo("BARBER", p.id)}
+                      sources={photo("BARBER", p.id).sources}
+                      delivery={photo("BARBER", p.id).delivery}
                       width={96}
                       height={96}
                       sizes="96px"

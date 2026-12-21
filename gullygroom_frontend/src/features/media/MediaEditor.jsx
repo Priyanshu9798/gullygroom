@@ -40,6 +40,7 @@ export function Existing({ item, title, review }) {
   return (
     <OptimizedImage
       sources={item.sources}
+      delivery={item.delivery}
       sizes="104px"
       alt={title}
       className="size-24 rounded-xl object-cover"

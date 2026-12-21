@@ -14,6 +14,7 @@ interface MediaProvider {
     default boolean cleanupEnabled() { return enabled(); }
     Verified upload(String key, byte[] jpeg);
     Map<Integer,String> variants(String key, long version, String kind);
+    MediaLibrary.Delivery delivery(String key,long version,String kind,int width,int height);
     byte[] avatar(String key, long version);
     void delete(String key);
 }

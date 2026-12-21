@@ -172,6 +172,22 @@ class CloudinaryMedia implements MediaProvider {
         return result;
     }
 
+    public MediaLibrary.Delivery delivery(String object,long version,String kind,int width,int height) {
+        var legacy=variants(object,version,kind);
+        if(legacy.isEmpty() || width<1 || height<1) return null;
+        boolean square=kind.equals("BARBER");
+        int limit=square ? Math.min(width,height) : width;
+        var webp=new TreeMap<Integer,String>();
+        for(int profile:legacy.keySet()) {
+            int actual=Math.min(profile,limit);
+            webp.put(actual,url(object,version,square ? actual : profile,square,false));
+            if(actual==limit) break;
+        }
+        int first=webp.firstKey();
+        String jpeg=url(object,version,square ? first : Collections.min(legacy.keySet()),square,true);
+        return new MediaLibrary.Delivery(version,width,height,webp,jpeg);
+    }
+
     public byte[] avatar(String object,long version) {
         if (!deliveryEnabled()) throw unavailable();
         return fetch(request(url(object,version,256,true,true)),"image/jpeg",512000);

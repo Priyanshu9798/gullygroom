@@ -100,3 +100,19 @@ it("tries an independently signed JPEG once and resets on asset replacement", ()
   expect(onError).toHaveBeenCalledTimes(2);
   expect(screen.queryByAltText("Salon")).toBeNull();
 });
+
+it("uses opaque signed fallbacks once and ignores stale failures", () => {
+  const delivery = { version: 1, webp: { 60: "/opaque-a" }, jpeg: "/opaque-b" };
+  const { rerender } = render(<OptimizedImage delivery={delivery} alt="Tiny" />);
+  const first = screen.getByAltText("Tiny");
+  expect(first.getAttribute("srcset")).toBe("/opaque-a 60w");
+  fireEvent.error(first);
+  const retry = screen.getByAltText("Tiny");
+  expect(retry.getAttribute("src")).toBe("/opaque-b");
+  rerender(<OptimizedImage delivery={{ ...delivery, webp: { 60: "/fresh" } }} alt="Tiny" />);
+  fireEvent.error(retry);
+  expect(screen.getByAltText("Tiny").getAttribute("src")).toBe("/fresh");
+  rerender(<OptimizedImage delivery={{ jpeg: "/only" }} alt="Tiny" />);
+  fireEvent.error(screen.getByAltText("Tiny"));
+  expect(screen.queryByAltText("Tiny")).toBeNull();
+});

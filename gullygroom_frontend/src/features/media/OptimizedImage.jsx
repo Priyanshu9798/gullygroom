@@ -2,11 +2,13 @@ import { useState } from "react";
 
 export default function OptimizedImage(props) {
   // A refreshed signature or replacement asset starts a new, bounded attempt.
-  return <ImageAttempt key={JSON.stringify([props.src, props.sources])} {...props} />;
+  return <ImageAttempt key={JSON.stringify([props.src, props.sources, props.delivery])} {...props} />;
 }
 
 function ImageAttempt({
   sources = {},
+  delivery,
+  maxWidth = Infinity,
   src,
   alt,
   width = 640,
@@ -17,13 +19,14 @@ function ImageAttempt({
   onError,
 }) {
   const [attempt, setAttempt] = useState("responsive");
-  const entries = Object.entries(sources || {}).filter(
+  const entries = Object.entries(delivery?.webp ?? sources ?? {}).filter(
     ([w, value]) =>
-      Number.isInteger(Number(w)) && Number(w) > 0 && typeof value === "string" && value.length,
+      Number.isInteger(Number(w)) && Number(w) > 0 && Number(w) <= maxWidth && typeof value === "string" && value.length,
   );
-  const jpeg = entries.find(([, value]) => value.includes(",f_jpg,"))?.[1];
+  // Older API responses only provided a mixed sources map.
+  const jpeg = delivery ? delivery.jpeg : entries.find(([, value]) => value.includes(",f_jpg,"))?.[1];
   const responsive = attempt === "responsive";
-  const url = responsive ? src || entries[0]?.[1] : jpeg;
+  const url = responsive ? (delivery ? entries[0]?.[1] || jpeg : src || entries[0]?.[1]) : jpeg;
   if (!url || attempt === "failed")
     return (
       <span

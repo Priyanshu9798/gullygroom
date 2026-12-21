@@ -1925,7 +1925,8 @@ class OperationsTest {
         when(storage.name()).thenReturn("mock");
         when(storage.upload(any(),any())).thenAnswer(call -> new MediaProvider.Verified(
             call.getArgument(0),"jpg",800,600,34000,1));
-        when(storage.variants(any(),anyLong(),any())).thenReturn(Map.of(640,"https://fixture.invalid/640"));
+        when(storage.delivery(any(),anyLong(),any(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.anyInt()))
+            .thenReturn(new MediaLibrary.Delivery(1,640,480,java.util.Map.of(640,"https://fixture.invalid/640"),"https://fixture.invalid/640"));
     }
 
     private MediaLibrary.Ticket ticket(MediaLibrary.Target target) {
@@ -1933,7 +1934,7 @@ class OperationsTest {
     }
 
     private static MediaLibrary.Item publicPhoto(MediaLibrary.Item item) {
-        return new MediaLibrary.Item(item.id(),item.kind(),0,item.width(),item.height(),item.sources());
+        return new MediaLibrary.Item(item.id(),item.kind(),0,item.width(),item.height(),item.sources(),item.delivery());
     }
 
     @Test

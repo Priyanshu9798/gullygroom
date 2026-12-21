@@ -104,7 +104,7 @@ public class ShopPublicService {
                     row.getCity(),
                     row.getLatitude(),
                     row.getLongitude(),
-                    amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()), scores.getOrDefault(s.getId(),Map.of("votes",0)));
+                    amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()), covers.get(s.getId())==null ? null : covers.get(s.getId()).sources(), scores.getOrDefault(s.getId(),Map.of("votes",0)));
         });
         return PageResponse.from(mapped);
     }
@@ -130,6 +130,7 @@ public class ShopPublicService {
                                 .toList()))
                 .toList();
 
+        var cover=media.covers(List.of(shop.getId())).get(shop.getId());
         return new ShopDtos.PublicShopDetailResponse(
                 shop.getPublicId(),
                 shop.getSlug(),
@@ -143,7 +144,7 @@ public class ShopPublicService {
                 amenities,
                 hours,
                 ShopDtos.PolicyResponse.from(shop, null),
-                media.covers(List.of(shop.getId())).getOrDefault(shop.getId(),Map.of()));
+                cover,cover==null ? Map.of() : cover.sources());
     }
 
     @Transactional(readOnly = true)

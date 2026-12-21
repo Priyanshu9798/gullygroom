@@ -42,7 +42,8 @@ class OnboardingBrowserTest extends BrowserFixture {
         when(media.cleanupEnabled()).thenReturn(true);
         when(media.upload(any(),any())).thenAnswer(call->new MediaProvider.Verified(
             call.getArgument(0),"png",1,1,68,1));
-        when(media.variants(any(),anyLong(),any())).thenReturn(java.util.Map.of(320,"https://uploads.invalid/view"));
+        when(media.delivery(any(),anyLong(),any(),org.mockito.ArgumentMatchers.anyInt(),org.mockito.ArgumentMatchers.anyInt()))
+            .thenReturn(new MediaLibrary.Delivery(1,320,480,java.util.Map.of(320,"https://uploads.invalid/view"),"https://uploads.invalid/view"));
         when(media.avatar(any(),anyLong())).thenReturn(java.util.Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
         launch(PASSWORD, mailbox);

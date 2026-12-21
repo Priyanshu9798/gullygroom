@@ -103,6 +103,11 @@ class CloudinaryMediaTest {
         assertThat(grant.fields().get("signature")).isEqualTo("f8534437ccb52c475addf8c453ba045c45260a6aa014e475a3f67a01bf7f3b68");
         assertThat(grant.toString()).doesNotContain(grant.fields().get("signature"));
         assertThat(media.variants("gg_example",123,"AVATAR")).isEmpty();
+        var tiny=media.delivery("small",1,"COVER",60,90);
+        assertThat(tiny.webp()).containsOnlyKeys(60);
+        assertThat(tiny.jpeg()).contains("f_jpg");
+        assertThat(media.delivery("portrait",2,"COVER",720,1280).webp()).containsOnlyKeys(320,640,720);
+        assertThat(media.delivery("small",1,"BARBER",90,60).webp().get(60)).contains("w_60");
         var cover=media.variants("gg_example",123,"COVER");
         assertThat(cover).containsOnlyKeys(320,640,1280,1920);
         assertThat(cover.get(640)).contains("/authenticated/s--","f_webp","w_640/v123/gg_example");

@@ -1140,7 +1140,7 @@ export function ShopDetail({ id: propId }) {
       .findAll({ queryKey: ["shops"], stale: false })
       .flatMap((q) => q.state.data?.pages ?? [])
       .flatMap((page) => page.items ?? [])
-      .find((item) => item.slug === id && item.cover?.[640]);
+      .find((item) => item.slug === id && Object.keys(item.cover ?? {}).length);
     return (
       <section className="container-page section" aria-busy="true">
         <Link to="/shops">Explore salons</Link>
@@ -1191,7 +1191,8 @@ export function ShopDetail({ id: propId }) {
               className="h-full w-full object-cover"
               shop={{
                 ...shop,
-                cover: shop.cover ?? media.data?.find((m) => m.kind === "COVER")?.sources,
+                cover: Object.keys(shop.cover ?? {}).length ? shop.cover : media.data?.find((m) => m.kind === "COVER")?.sources,
+                coverDelivery: shop.coverDelivery ?? media.data?.find((m) => m.kind === "COVER")?.delivery,
               }}
             />
           </div>

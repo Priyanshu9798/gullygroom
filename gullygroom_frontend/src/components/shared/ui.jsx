@@ -18,8 +18,8 @@ export function Photo({
 }) {
   const list = shopImages(shop);
   const fallback = list[index] ?? list[0];
-  const custom = index === 0 && shop.cover?.[640] && !shop.gallery?.length;
-  const src = custom ? shop.cover[640] : fallback;
+  const custom = index === 0 && Object.keys(shop.cover ?? {}).length && !shop.gallery?.length;
+  const src = custom ? shop.cover[640] || Object.values(shop.cover)[0] : fallback;
   const sources = custom
     ? shop.cover
     : variants[Object.keys(images).find((k) => images[k] === src)];
@@ -27,7 +27,7 @@ export function Photo({
 
   useEffect(() => {
     setFailed(false);
-  }, [src]);
+  }, [src, shop.coverDelivery]);
 
   if (failed || !src) {
     return (
@@ -47,6 +47,8 @@ export function Photo({
 
   return (
     <OptimizedImage
+      delivery={custom ? shop.coverDelivery : undefined}
+      maxWidth={thumbnail ? 640 : undefined}
       sources={
         thumbnail && sources && Object.keys(sources).some((w) => Number(w) <= 640)
           ? Object.fromEntries(Object.entries(sources).filter(([w]) => Number(w) <= 640))

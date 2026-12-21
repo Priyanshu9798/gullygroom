@@ -448,6 +448,7 @@ function mapShop(shop) {
     id: shop.slug || shop.publicId,
     numericId: null,
     cover: shop.cover,
+    coverDelivery: shop.coverDelivery,
     reputation: shop.reputation,
     publicId: shop.publicId,
     slug: shop.slug,
