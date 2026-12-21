@@ -1,0 +1,7 @@
+# Hosted inspection, 21 December 2026
+
+The Phase 06.2 candidate is undeployed. Existing Development project gullygroom 75931000000070001, AppSail gullygroom-backend, Slate gullygroom-frontend. Last visible successful AppSail deployment 75931000000115007 at 2026-12-21T07:51:10.197Z. Metadata did not attest a source commit, registry digest or image tag. Slate build URL/revision and Cloudflare routing/custom domain unverified.
+
+Read-only configuration showed memory 2048 MB, port 9000, MEDIA_INGESTION_ENABLED=true. Preserve Neon and owner-confirmed Upstash Mumbai. Endpoint-matched SELECT of installed_rank,version,script,checksum,success from public.flyway_schema_history returned 27 successful entries in order matching the V1–27 manifest. No pending migrations. The previous V18 preflight is obsolete.
+
+Existing URL https://gullygroom-backend-50048924081.development.catalystappsail.in. Initial direct /actuator/health/readiness HTTP 503 in 876.412 ms and /actuator/health/liveness HTTP 503 in 148.051 ms. Follow-up at approximately 15:17:14 UTC both HTTP 200 UP. Readiness 813.323 ms correlation 8d08328b-e05e-4b28-b5b4-4d650e98f5f3, liveness 137.692 ms correlation 3d9e7a57-8e69-435a-8165-391215640c19. First failure headers unavailable. Check AppSail instance start/stop, Nginx upstream errors, worker events and dependency spans around both windows. No evidence tying these 503s specifically to memory, cold starts or Cloudflare. No new release smoke or monitoring window.

@@ -1,0 +1,5 @@
+# Recovery procedure
+
+Before rollout, establish maintenance on both direct and proxied routes, drain writes and all worker instances. Preserve incoming event delivery. Verify no old scheduler generation remains. Capture UTC cutoff, V27 history, AppSail archive plus configuration and Slate revision. Take an approved Neon restore point and encrypted PG18 custom dump via protected libpq service. Check checksum and restore with pg_restore --single-transaction --exit-on-error to an independently verified empty isolated PG18 server. Compare grants, row counts, booking and event invariants. Rehearse with outbound access blocked and disposable Redis. No backup or restoration executed here.
+
+On failure gate writes, stop affected workers, capture state and determine schema version. Restore only a verified V27-compatible prior backend/frontend pair. Do not use the old V18-only v9 image or assume a tag proves identity. Prefer a forward correction. If data recovery is unavoidable, restore separately, reconcile post-cutoff writes and obtain separate cutover approval. Never overwrite the source, edit Flyway history, flush shared Redis or replay events blindly.

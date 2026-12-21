@@ -1,0 +1,5 @@
+# Frontend acceptance
+
+HTTP build with VITE_DATA_MODE=http, VITE_API_BASE_URL=/api/v1 and VITE_BASE_PATH=/. Use the [existing feature map](../phase-06-frontend-coverage.md) and [stabilization evidence](../phase-05-stabilization-report.md). App routing, auth, booking rules, workspace, inbox, media, reviews, reputation, favourites, visits and offline tests pass. Vitest ran 142 in 14 files. ESLint exit 0. Vite build 3.71 s, main chunk 464.70 kB (144.19 kB gzip), chart chunk 381.67 kB (101.48 kB gzip).
+
+Chrome was run with GG_BROWSER_CHANNEL=chrome and NODE_PATH pointing to installed playwright-core, then node media-browser.mjs from gullygroom_frontend. Seven scenarios at 390 and 1366 CSS pixels each passed. The isolated Vite harness intercepts local image requests. It uses PNG success bytes to check selection and error lifecycle. Real WebP/JPEG codec and provider negotiation remain separate checks. No claim of a physical mobile device, a full per-role route sweep or a fresh Lighthouse comparison.
