@@ -2298,6 +2298,31 @@ class OperationsTest {
     }
 
     @Test
+    void reviewDispatcherSkipsUncommittedOptOut() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        retention.consent(Retention.Kind.REVIEW,true);
+        attest(visit);
+        String job="select status from retention_jobs where visit=? and kind='REVIEW'";
+        String messages="select count(*) from booking_inbox where visit=? and event='REVIEW'";
+        assertThat(db.queryForObject(job,String.class,visit)).isEqualTo("WAITING");
+        var worker=Executors.newSingleThreadExecutor();
+        try {
+            new TransactionTemplate(transactions).executeWithoutResult(status->{
+                login(buyer);
+                retention.consent(Retention.Kind.REVIEW,false);
+                var dispatch=worker.submit(retention::dispatch);
+                org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->{dispatch.get(10,TimeUnit.SECONDS);});
+                assertThat(db.queryForObject(messages,Integer.class,visit)).isZero();
+            });
+        } finally {worker.shutdownNow();}
+        retention.dispatch();
+        assertThat(db.queryForObject(job,String.class,visit)).isEqualTo("SUPPRESSED");
+        assertThat(db.queryForObject(messages,Integer.class,visit)).isZero();
+    }
+
+    @Test
     void reviewConcurrentDispatchAndOwnerReplies() throws Exception {
         UUID visit=completeLinkedReviewVisit();
         login(visitCustomer(visit));
