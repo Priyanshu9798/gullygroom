@@ -38,6 +38,33 @@ try {
     network,
     env.FIXTURE_PG,
   ]);
+  if (env.GG_REHEARSE_RESTORE === "true") {
+    // Keep the backup and new database inside this test's PostgreSQL container.
+    const source = new URL(env.DB_URL.slice(5));
+    assert.equal(source.hostname, "fixture-pg");
+    const original = source.pathname.slice(1);
+    assert.match(original, /^[a-zA-Z0-9_]+$/);
+    const restored = "recovery_" + randomUUID().replaceAll("-", "");
+    const pg = (...args) => docker(["exec", env.FIXTURE_PG, ...args]);
+    const snapshot = (database) => pg("psql", "-XAt", "-v", "ON_ERROR_STOP=1",
+      "-U", env.DB_USERNAME, "-d", database, "-c", `
+      select count(*),max(version::int),bool_and(success),md5(string_agg(checksum::text,',' order by installed_rank))
+      from flyway_schema_history;
+      select count(*),md5(string_agg(to_jsonb(v)::text,',' order by id)) from gg_visits v;
+      select (select count(*) from shops),(select count(*) from users),(select count(*) from shop_staff);`);
+    const before = snapshot(original);
+    assert.match(before, /^27[|]27[|]t[|]/);
+    const point = new Date().toISOString();
+    const started = Date.now();
+    const file = "/tmp/" + restored + ".dump";
+    pg("pg_dump", "-U", env.DB_USERNAME, "-Fc", "-f", file, original);
+    pg("createdb", "-U", env.DB_USERNAME, "-T", "template0", restored);
+    pg("pg_restore", "--exit-on-error", "--single-transaction", "-U", env.DB_USERNAME, "-d", restored, file);
+    assert.equal(snapshot(restored), before);
+    source.pathname = "/" + restored;
+    env.DB_URL = "jdbc:" + source.href;
+    console.log("Recovery verified", point, "elapsed ms", Date.now() - started, "V27 and fixture match");
+  }
   ids.push(
     docker([
       ...run,
@@ -134,6 +161,11 @@ async function smoke() {
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   assert.ok(ready, "prod readiness");
+  for (const probe of ["", "/liveness"]) {
+    const health = await fetch(root + "/actuator/health" + probe);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).status, "UP");
+  }
   async function login(role) {
     const csrf = await fetch(url + "/auth/csrf");
     const cookie = csrf.headers.get("set-cookie").split(";")[0];
