@@ -1,3 +1,24 @@
+# Phase 06.2 final blocker review | BLOCKED | NO-GO
+
+Starting point f4e092938a79f80f03f1335cf32dd33f1643b422. Follow-up through 269aa4e changes verification tooling and tests only. No release promotion. Evidence links include affected files, limitations and follow-up steps. Earlier results below remain historical.
+
+| Area | Previous status | Current status | Evidence | Remaining risk |
+|---|---|---|---|---|
+| Cloudinary ingestion security | Hosted flag enabled | Open | [967d447 media checks](phase-06-2/media-acceptance.md) | Live enforcement unverified |
+| Synthetic asset cleanup | Incomplete | Local safeguards passed | 967d447 ledger and version checks | Earlier exact asset IDs missing |
+| Real-provider image delivery | Pending | Blocked | Same media report | Staging credentials and scoped authorization needed |
+| Private document delivery | Missing contract | Blocked | ShopDocument metadata only | Approve storage, access, retention and revocation |
+| Zoho HTTP 503 | Intermittent | Reproduced | [Four 503 then four 200](phase-06-2/hosted-validation.md) | Instance logs and release identity missing |
+| Performance | 25-user spike | Partial | [65b524c controlled runs](phase-06-2/performance-report.md) | One unexplained failure and CPU pressure |
+| Role-wise browser testing | Partial | 30 routes at each width | [269aa4e browser matrix](phase-06-2/frontend-acceptance.md) | Combined login and action coverage open |
+| V27 rollback | Pending | Local v10 smoke passed | [ed8de6e rehearsal](phase-06-2/rollback-runbook.md) | Limited workflow coverage |
+| Database recovery | Pending | PG17 synthetic restore passed | Same runbook, 1970 ms | PG18 and independent backup unverified |
+| Regression testing | Earlier pass | Incomplete | [Current attempts](phase-06-2/test-results.md) | Docker and browser failures, Vitest timeouts |
+| Backend deployment | Held | Held | No new image published | Acceptance gates unresolved |
+| Frontend deployment | Held | Held | Local build only | Coordinated release pending |
+
+## Earlier acceptance snapshot
+
 # GullyGroom Phase 06.2 | PARTIAL | NO-GO
 
 Baseline da520b6538049383bd2bd2f7b08c62ea4c9287ba. Branch fix/phase-06-2-stabilization. Release source 48a712ab1eadac75568ec0b708c0d7d3f269fd6f. Subsequent report-only commit identifiable via git log -1 -- docs/phase-06-2-acceptance-report.md. No push, merge or deployment. No migration, booking, payment or provider configuration changes.

@@ -1,3 +1,7 @@
+## Follow-up release holds
+
+Keep provider cleanup and private-document approval open per media-acceptance.md. Preserve HTTP 503 evidence per hosted-validation.md. Performance outlier did not recur but one request failed without attribution. Browser and regression holds include a post-completion login timeout, incomplete Docker run and frontend timeouts. See test-results.md. BrowserFixture hardcoded PG17 even with rc.pg18. Commit 269aa4e corrects that test configuration. PG18 restoration remains unverified.
+
 # Defect register
 
 - D01 P2 directory test. In OperationsTest.directoryCoverAndPagination the filtered minimum of four routes both calls to RatedDiscovery through ShopPublicService. Reproduce by tracing the condition. Set the ordinary case to zero and retain four for ranked. Require matching results and no duplicates.

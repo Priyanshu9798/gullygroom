@@ -23,3 +23,23 @@ One empty salon_scores plan executed in 0.399 ms. No populated plan comparison. 
 315 requests, 0 errors. Non-monotonic tail latency at 25 workers warrants a controlled longer run before capacity decisions. No production throughput inference. See [hold contention](booking-concurrency-report.md).
 
 Stopping each local dependency in turn yielded readiness 503 and liveness 200. Both recovered on the first poll after restart. Directory GET passed after each. Production dependency failure behavior remains unverified. Image delivery bytes and comparative Lighthouse NOT MEASURED. No speculative resource, cache or pool changes.
+
+## R6 controlled follow-up
+
+65b524c introduces GG_TIMED_LOAD=true and an existing-image option in phase06_smoke.py. With the matching JAR present run python -Bu src/test/phase06_smoke.py from backend. Set GG_EXISTING_IMAGE to the full immutable image ID from deployment-runbook.md. Add GG_RESUME_SMALL=true for the short recovery sequence. Production image, 2 CPUs, 1 GiB, same JVM limits with bounded GC log, fresh disposable PG18.7 and Redis 7.4.12, empty directory. Closed-loop clients cycle the same three public GETs, 4s warmup per level, 20s measured plus drain. Cold readiness 27.39s and 15.37s in the two processes, excluded. CPU percentages use one core as 100%. DB column is a midpoint count of database connections and active sessions, not Hikari checkout state. SQL is weighted SELECT mean in ms over a reset pg_stat_statements interval including incidental statements. Redis is an in-container redis-cli latency sample in ms, not backend latency.
+
+|Clients|Calls|RPS|p50|p95|p99|Errors|CPU %|Threads|GC pauses|DB total/active|SQL ms|Redis ms|
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|
+|1|1638|81.9|9.69|28.06|35.26|0|57.7|32|8|3/0|.0422|.36|
+|5|6409|320.1|12.21|29.41|41.77|0|170.1|32|31|7/1|.0455|.35|
+|10|8819|440.4|18.69|45.79|60.26|0|199.4|32|43|12/2|.0461|.33|
+|25|8493|424.0|59.61|99.11|132.78|0|200.4|31|41|15/0|.0525|.33|
+|50|8518|420.3|106.32|207.04|276.62|0|199.9|31|41|15/3|.0534|.49|
+|50|7923|393.3|113.98|218.15|289.14|0|201.0|31|39|15/0|.0558|.32|
+|25|8093|403.9|62.26|99.57|126.47|0|200.8|32|39|15/1|.0540|.31|
+|10|7932|396.1|21.10|51.49|73.77|1|199.0|32|38|15/3|.0491|.57|
+|10 resumed|9344|466.6|16.19|46.29|69.04|0|197.0|33|44|12/0|.0421|.28|
+|5 resumed|4345|216.9|17.94|48.81|81.93|0|161.7|32|20|12/1|.0557|.57|
+|1 resumed|1569|78.4|10.02|31.20|41.35|0|50.6|31|7|12/0|.0440|.43|
+
+First run stopped after one non-200 or transport error. Original aggregate lacked the status. Added status histograms and warmup checks, resumed the final three levels on a fresh process. Windows are not independent capacity trials. Midpoint cgroup usage ranged from 359084032 to 441896960 bytes. Last sampled GC heap transitions in the two 25-worker intervals were 99M to 61M and 102M to 63M. No sustained heap series, application queue delay, busy thread count or direct Hikari acquisition traces. At 10+ workers CPU approached the two-core quota while throughput flattened and latency increased. No evidence establishes a DB bottleneck or why the prior 75-call 25-worker sample reached 1225.65 ms. New p95s at 25 were 99.11 and 99.57 ms. No tuning justified. Resumed run also confirmed dependency failure and recovery (503 readiness and 200 liveness for Redis then PostgreSQL, both recovered, graceful stop 143).
