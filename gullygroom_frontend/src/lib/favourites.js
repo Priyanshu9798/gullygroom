@@ -24,10 +24,13 @@ export function useFavorites() {
       let before = 0;
       for (;;) {
         const page = await request("/favourites?before=" + before, { signal, cache: "no-store" });
+        // Do not continue a long cursor walk under a different customer session.
+        if (signal.aborted || snapshot()?.sessionId !== account) throw new Error("Session changed");
         rows.push(...page.rows);
         if (!page.more) return rows;
         const last = page.rows.at(-1)?.id;
-        if (!last || (before && last >= before)) throw new Error("Invalid favourites cursor");
+        if (!Number.isSafeInteger(last) || last <= 0 || (before && last >= before))
+          throw new Error("Invalid favourites cursor");
         before = last;
       }
     },

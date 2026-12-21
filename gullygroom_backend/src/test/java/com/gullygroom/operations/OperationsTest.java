@@ -2362,6 +2362,54 @@ class OperationsTest {
             assertThat(discussion.owner(shop,0).toString()).contains("reply=null");
         } finally {pool.shutdownNow();}
     }
+    @Test
+    void reviewFraudRestriction() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        retention.consent(Retention.Kind.REVIEW,true);
+        retention.consent(Retention.Kind.REBOOK,true);
+        attest(visit);
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",5);
+        var salon=reviews.publish(visit,ReviewService.Subject.SALON,score);
+        reviews.publish(visit,ReviewService.Subject.BARBER,score);
+        mockMedia();
+        var target=new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,db.queryForObject(
+            "select media_target from visit_reviews where id=?",Long.class,salon));
+        var photo=finish(ticket(target).id());
+        when(storage.avatar(any(),anyLong())).thenReturn(new byte[]{42});
+        assertThat(media.publishedPhoto(photo.id(),slug)).containsExactly(42);
+        UUID reference=UUID.randomUUID();
+        var decision=new ReviewDiscussion.FraudDecision(reference,true);
+        login(owner);
+        discussion.report(salon,ReviewDiscussion.Reason.FAKE);
+        assertThatThrownBy(()->discussion.restrict(visit,decision))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        long admin=user(slug+"fraud@example.invalid","ADMIN");
+        login(admin);
+        assertThatThrownBy(()->discussion.restrict(visit,new ReviewDiscussion.FraudDecision(reference,false)))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(()->discussion.restrict(visit,new ReviewDiscussion.FraudDecision(null,true)))
+            .isInstanceOf(BusinessRuleException.class);
+        String votes="select count(*) from eligible_ratings where visit=?";
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isEqualTo(2);
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=? and status='WAITING'",Integer.class,visit)).isEqualTo(2);
+        discussion.restrict(visit,decision);
+        assertThatThrownBy(()->discussion.restrict(visit,decision)).isInstanceOf(ConflictException.class);
+        assertThat(db.queryForObject("select actor from review_fraud_restrictions where visit=? and case_reference=?",
+            Long.class,visit,reference)).isEqualTo(admin);
+        assertThat(discussion.queue(0).toString()).contains("restricted=true");
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isZero();
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=? and status='SUPPRESSED'",Integer.class,visit)).isEqualTo(2);
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event in ('REVIEW','REBOOK')",Integer.class,visit)).isZero();
+        login(buyer);
+        assertThat(reviews.status(visit).toString()).contains("open=false","editable=false").doesNotContain("editable=true");
+        assertThatThrownBy(()->reviews.edit(salon,0,score)).isInstanceOf(ConflictException.class);
+        reviews.delete(salon,0);
+    }
+
     private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {
         var cp=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
         var args=java.nio.file.Files.createTempFile(dir,"worker",".args");

@@ -46,7 +46,14 @@ it("requires a reason and sends the displayed revision for moderation", async ()
   request.mockResolvedValue([
     { id: "r", revision: 5, subject: "SALON", visibility: "PUBLISHED", rating: 3, reports: "SPAM" },
   ]);
-  mount(<ReviewList />);
+  const client = new QueryClient();
+  const key = ["operations", "/shops/studio/staff"];
+  client.setQueryData(key, []);
+  render(
+    <QueryClientProvider client={client}>
+      <ReviewList />
+    </QueryClientProvider>,
+  );
   const hide = await screen.findByText("HIDE");
   expect(hide).toBeDisabled();
   fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "SPAM" } });
@@ -60,6 +67,7 @@ it("requires a reason and sends the displayed revision for moderation", async ()
       }),
     ),
   );
+  await waitFor(() => expect(client.getQueryState(key).isInvalidated).toBe(true));
 });
 it("allows the owner to update an existing reply with optimistic locking", async () => {
   request.mockResolvedValue([
@@ -102,5 +110,35 @@ it("requests private moderation previews only after the reviewer opens the evide
   expect(request).toHaveBeenCalledWith(
     "/reviews/queue/review/photos/asset",
     expect.objectContaining({ blob: true, cache: "no-store" }),
+  );
+});
+it("requires a separate fraud confirmation for the selected visit and case", async () => {
+  request.mockResolvedValue([]);
+  mount(<ReviewList />);
+  fireEvent.click(screen.getByText("Restrict eligibility for confirmed fraud"));
+  const visit = "acbe9073-afcf-44ce-8632-d61673910593";
+  const caseReference = "bcbe9073-afcf-44ce-8632-d61673910594";
+  const button = screen.getByText("Restrict this visit");
+  fireEvent.change(screen.getByLabelText("Visit UUID"), { target: { value: visit } });
+  fireEvent.change(screen.getByLabelText("Independent case UUID"), {
+    target: { value: caseReference },
+  });
+  expect(button).toBeDisabled();
+  const consent = screen.getByLabelText(/I verified independent/);
+  fireEvent.click(consent);
+  expect(button).toBeEnabled();
+  fireEvent.change(screen.getByLabelText("Visit UUID"), { target: { value: caseReference } });
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Visit UUID"), { target: { value: visit } });
+  fireEvent.click(consent);
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "/reviews/eligibility/" + visit + "/restrict",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ caseReference, independentlyConfirmed: true }),
+      }),
+    ),
   );
 });

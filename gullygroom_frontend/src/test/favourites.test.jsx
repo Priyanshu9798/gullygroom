@@ -89,3 +89,23 @@ it("does not share unavailable saved items when the identity changes", async () 
   expect(screen.queryByText(/Ari/)).toBeNull();
   expect(await screen.findByText(/No saved/)).toBeVisible();
 });
+it("stops fetching pages after the signed-in customer changes", async () => {
+  actor(1);
+  request.mockResolvedValue({ rows: [] }).mockImplementationOnce(async () => {
+    actor(2);
+    return { rows: [{ id: 42, slug: "demo", staff: null }], more: true };
+  });
+  const client = new QueryClient();
+  render(
+    <QueryClientProvider client={client}>
+      <Saved />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(client.getQueryState(["favourites", 1])?.status).toBe("error"));
+  await waitFor(() => expect(client.getQueryData(["favourites", 2])).toEqual([]));
+  expect(request.mock.calls.map(([url]) => url)).toEqual([
+    "/favourites?before=0",
+    "/favourites?before=0",
+  ]);
+  expect(client.getQueryData(["favourites", 1])).toBeUndefined();
+});

@@ -45,7 +45,8 @@ class ReviewService {
                 select (select status from review_appeals where review=visit_reviews.id) appeal,
                 id,subject,rating,body,visibility,revision,media_target,(select shop from review_receipts r where r.visit=visit_reviews.visit) shop,
                 (extract(epoch from published+interval '48 hours')*1000)::bigint edit_until,
-                visibility='PUBLISHED' and published+interval '48 hours'>clock_timestamp() editable
+                visibility='PUBLISHED' and not (select restricted from review_receipts where visit=visit_reviews.visit)
+                and published+interval '48 hours'>clock_timestamp() editable
                 from visit_reviews where visit=?
                 """,visit));
         }

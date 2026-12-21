@@ -114,16 +114,38 @@ class ReviewDiscussion {
             """,shop,page*20);
     }
 
+    record FraudDecision(UUID caseReference, boolean independentlyConfirmed) {}
+
+    @PostMapping("/eligibility/{visit}/restrict")
+    public Object restrict(@PathVariable UUID visit, @RequestBody FraudDecision decision) {
+        long actor=admin();
+        if (!decision.independentlyConfirmed() || decision.caseReference()==null
+                || decision.caseReference().equals(new UUID(0,0)))
+            throw new BusinessRuleException("Confirm an independent fraud finding and provide its case reference.");
+        // Serialize with publication and reminder dispatch. No refund or report triggers this decision.
+        SalonAccess.changed(a.db.update("""
+            update review_receipts set restricted=true where visit=? and not restricted
+            """,visit));
+        a.db.update("insert into review_fraud_restrictions(visit,actor,case_reference) values(?,?,?)",
+            visit,actor,decision.caseReference());
+        a.db.update("update retention_jobs set status='SUPPRESSED' where visit=? and status='WAITING'",visit);
+        a.db.update("""
+            update booking_inbox set obsolete=true where visit=? and event in ('REVIEW','REBOOK')
+            and read_at is null
+            """,visit);
+        return Map.of("restricted",true);
+    }
+
     @GetMapping("/queue")
     public Object queue(@RequestParam(defaultValue="0") int page) {
         admin();
         if(page<0 || page>10000) throw new BusinessRuleException("Invalid page.");
         return a.db.queryForList("""
-            select v.id,v.revision,v.body,v.visibility,v.subject,v.rating,e.body appeal,e.status,
+            select v.id,v.visit,r.restricted,v.revision,v.body,v.visibility,v.subject,v.rating,e.body appeal,e.status,
             (select string_agg(m.id::text,',' order by m.position,m.id) from media_assets m
                 where m.target=v.media_target and m.kind='REVIEW' and m.state='READY') photos,
             (select string_agg(distinct category,', ') from review_reports where review=v.id and resolved is null) reports
-            from visit_reviews v left join review_appeals e on e.review=v.id
+            from visit_reviews v join review_receipts r on r.visit=v.visit left join review_appeals e on e.review=v.id
             where v.visibility in ('HIDDEN','REMOVED') or e.status in ('SUBMITTED','UNDER_REVIEW')
             or exists(select from review_reports where review=v.id and resolved is null)
             order by v.published,v.id limit 20 offset ?

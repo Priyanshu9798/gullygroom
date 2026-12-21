@@ -11,9 +11,15 @@ function useAction(id) {
       request("/reviews/" + id + path, { method, body: JSON.stringify(body) }),
     onSuccess: () =>
       Promise.all(
-        ["public-reviews", "review-list", "visit-review", "reputation", "shops", "favourites"].map(
-          (k) => client.invalidateQueries({ queryKey: [k] }),
-        ),
+        [
+          "public-reviews",
+          "review-list",
+          "visit-review",
+          "reputation",
+          "shops",
+          "favourites",
+          "operations",
+        ].map((k) => client.invalidateQueries({ queryKey: [k] })),
       ),
   });
 }
@@ -109,7 +115,9 @@ function Decision({ row }) {
       ]
     : row.visibility === "PUBLISHED"
       ? ["HIDE", "REMOVE", "DISMISS"]
-      : ["RESTORE"];
+      : row.restricted
+        ? []
+        : ["RESTORE"];
   return (
     <fieldset disabled={change.isPending}>
       <p>
@@ -147,6 +155,81 @@ function Decision({ row }) {
     </fieldset>
   );
 }
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function FraudRestriction() {
+  const change = useAction("eligibility");
+  const [visit, setVisit] = useState("");
+  const [reference, setReference] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const valid = confirmed && uuid.test(visit) && uuid.test(reference);
+  return (
+    <details>
+      <summary>Restrict eligibility for confirmed fraud</summary>
+      <fieldset disabled={change.isPending} className="grid gap-3 p-3">
+        <p>
+          This permanently excludes both ratings and public photos for the visit and stops pending
+          reminders. A refund or report alone is insufficient.
+        </p>
+        <label>
+          Visit UUID
+          <input
+            className="block w-full border"
+            value={visit}
+            onChange={(e) => {
+              setVisit(e.target.value.trim());
+              setConfirmed(false);
+              change.reset();
+            }}
+          />
+        </label>
+        <label>
+          Independent case UUID
+          <input
+            className="block w-full border"
+            value={reference}
+            onChange={(e) => {
+              setReference(e.target.value.trim());
+              setConfirmed(false);
+              change.reset();
+            }}
+          />
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(e) => setConfirmed(e.target.checked)}
+          />{" "}
+          I verified independent evidence of fraud for this visit.
+        </label>
+        <button
+          type="button"
+          disabled={!valid}
+          onClick={() =>
+            change.mutate(
+              {
+                path: "/" + visit + "/restrict",
+                body: { caseReference: reference, independentlyConfirmed: true },
+              },
+              {
+                onSuccess: () => {
+                  setConfirmed(false);
+                  setVisit("");
+                  setReference("");
+                },
+              },
+            )
+          }
+        >
+          Restrict this visit
+        </button>
+        <Feedback action={change} />
+      </fieldset>
+    </details>
+  );
+}
+
 export function ReviewList({ shop }) {
   const [page, setPage] = useState(0);
   const url = shop ? "/reviews/owner/" + shop : "/reviews/queue";
@@ -159,6 +242,7 @@ export function ReviewList({ shop }) {
   return (
     <section className="my-4">
       <h2>{shop ? "Published reviews" : "Moderation queue"}</h2>
+      {!shop && <FraudRestriction />}
       {q.isPending && <p role="status">Loading reviews...</p>}
       {q.isError && <button onClick={() => q.refetch()}>Retry reviews</button>}
       {q.data?.length === 0 && <p>No reviews on this page.</p>}
@@ -170,6 +254,11 @@ export function ReviewList({ shop }) {
           <strong>
             {row.subject} {row.rating}/5 {row.edited && "(edited)"}
           </strong>
+          {!shop && row.visit && (
+            <p>
+              Visit {row.visit} {row.restricted && "(eligibility restricted)"}
+            </p>
+          )}
           <p>{row.body}</p>
           {!shop && row.photos && (
             <MediaPanel label="Inspect reported photos">

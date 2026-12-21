@@ -28,3 +28,9 @@ Base path /api/v1. Authentication and CSRF use the existing request client and S
 Use existing /media routes with kind REVIEW, numeric media_target and shop from the author response. Authorization grants expire in five minutes. Private thumbnail retrieval uses the existing owner-only preview path. Public JPEG retrieval at /shops/{slug}/review-photos/{id} checks active original salon and current publication on every request. No direct browser signature or provider credentials.
 
 GET /visits adds repeat_services to completed online roots. Historical selections are untrusted hints. The existing options, slot, quote, hold, payment and confirmation endpoints remain authoritative. No existing Phase 05 contract is retired.
+
+## Confirmed fraud restriction (V25)
+
+An active ADMIN can POST to `/api/v1/reviews/eligibility/{visit}/restrict` with a nonzero UUID in `caseReference` and `independentlyConfirmed` set to true. The moderation queue includes the visit UUID and restricted flag. Use the visit from a verified independent case. A report, moderation reason or refund does not establish fraud. The server records the administrator, visit, case reference, timestamp and fixed reason. It relies on the administrator to verify the external case.
+
+The decision covers both review subjects for one receipt. It suppresses waiting reminders and marks unread optional reminders obsolete. Successful responses contain `{"restricted":true}`. A repeated or unavailable decision conflicts. There is no reversal endpoint. Deleting authored content remains available. Apply V25 before using this workflow.
