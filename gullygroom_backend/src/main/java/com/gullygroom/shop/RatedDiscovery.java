@@ -31,7 +31,7 @@ class RatedDiscovery {
         return result;
     }
 
-    Page<Shop> page(String city,String locality,ShopType type,String q,String amenity,
+    Page<ShopRepository.DirectoryRow> page(String city,String locality,ShopType type,String q,String amenity,
                     int minimum,boolean top,Pageable page) {
         var args=new MapSqlParameterSource();
         String where="""
@@ -56,8 +56,9 @@ class RatedDiscovery {
             """:" order by s.name,s.id";
         args.addValue("weight",weight).addValue("size",page.getPageSize()).addValue("offset",page.getOffset());
         var ids=db.queryForList("select s.id "+where+order+" limit :size offset :offset",args,Long.class);
-        var results=new ArrayList<>(shops.findAllById(ids));
-        results.sort(Comparator.comparingInt(shop->ids.indexOf(shop.getId())));
+        if(ids.isEmpty()) return new PageImpl<>(List.of(),page,total);
+        var results=new ArrayList<>(shops.rankedDirectoryRows(ids));
+        results.sort(Comparator.comparingInt(row->ids.indexOf(row.getSalon().getId())));
         return new PageImpl<>(results,page,total);
     }
 }

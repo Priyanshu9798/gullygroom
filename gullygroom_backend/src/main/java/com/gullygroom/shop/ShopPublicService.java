@@ -66,7 +66,7 @@ public class ShopPublicService {
 
         if(minimumRating<0 || minimumRating>5)
             throw new com.gullygroom.common.exception.BusinessRuleException("Minimum rating must be between 0 and 5.");
-        Page<Shop> result = topRated || minimumRating>0
+        Page<ShopRepository.DirectoryRow> result = topRated || minimumRating>0
             ? discovery.page(blankToNull(city),blankToNull(locality),shopType,blankToNull(q),blankToNull(amenityCode),
                 minimumRating,topRated,pageable)
             : shopRepository.searchPublicShops(
@@ -77,13 +77,10 @@ public class ShopPublicService {
                 blankToNull(amenityCode),
                 pageable);
 
-        List<Long> shopIds = result.getContent().stream().map(Shop::getId).toList();
+        List<Long> shopIds = result.getContent().stream().map(row -> row.getSalon().getId()).toList();
         if (shopIds.isEmpty()) {
             return PageResponse.from(result.map(s -> null));
         }
-
-        Map<Long, ShopAddress> addresses = addressRepository.findByShopIdIn(shopIds).stream()
-                .collect(Collectors.toMap(ShopAddress::getShopId, a -> a));
 
         Map<Long, List<ShopDtos.AmenityResponse>> amenitiesByShop = shopAmenityRepository
                 .findActiveAmenitiesForShops(shopIds).stream()
@@ -95,18 +92,18 @@ public class ShopPublicService {
 
         var scores = discovery.scores(shopIds);
         var covers = media.covers(shopIds);
-        Page<ShopDtos.PublicShopSummaryResponse> mapped = result.map(s -> {
-            ShopAddress a = addresses.get(s.getId());
+        Page<ShopDtos.PublicShopSummaryResponse> mapped = result.map(row -> {
+            Shop s = row.getSalon();
             return new ShopDtos.PublicShopSummaryResponse(
                     s.getPublicId(),
                     s.getSlug(),
                     s.getName(),
                     s.getDescription(),
                     s.getShopType(),
-                    a != null ? a.getLocality() : null,
-                    a != null ? a.getCity() : null,
-                    a != null ? a.getLatitude() : null,
-                    a != null ? a.getLongitude() : null,
+                    row.getLocality(),
+                    row.getCity(),
+                    row.getLatitude(),
+                    row.getLongitude(),
                     amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()), scores.getOrDefault(s.getId(),Map.of("votes",0)));
         });
         return PageResponse.from(mapped);

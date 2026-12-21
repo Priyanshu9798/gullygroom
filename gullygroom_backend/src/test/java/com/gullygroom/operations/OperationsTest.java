@@ -2698,6 +2698,11 @@ class OperationsTest {
                     insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code)
                     select id,'Road','Town',?,'Test','482001' from added
                     """,owner,slug+total,total,"Batch"+total);
+                String pinned=slug+total+"-1";
+                assertThat(db.update("""
+                    update shop_addresses set latitude=19.076,longitude=72.8777
+                    where shop_id=(select id from shops where slug=?)
+                    """,pinned)).isOne();
                 assertThat(directoryService.listPublicShops("Batch"+total,null,null,null,null,0,true,0,50).totalElements()).isZero();
                 db.update("""
                     insert into users(email,password_hash,role,account_status,email_verified)
@@ -2742,9 +2747,23 @@ class OperationsTest {
                         assertThat(result.totalElements()).isEqualTo(total);
                         assertThat(result.hasNext()).isEqualTo(page<total/50-1);
                         assertThat(result.items()).hasSize(50);
-                        for(var item:result.items()) assertThat(seen.add(item.slug())).isTrue();
+                        for(var item:result.items()) {
+                            assertThat(seen.add(item.slug())).isTrue();
+                            assertThat(item.locality()).isEqualTo("Town");
+                            assertThat(item.city()).isEqualTo("Batch"+total);
+                            if(item.slug().equals(pinned)) {
+                                assertThat(item.latitude()).isEqualByComparingTo("19.076");
+                                assertThat(item.longitude()).isEqualByComparingTo("72.8777");
+                            } else {
+                                assertThat(item.latitude()).isNull();
+                                assertThat(item.longitude()).isNull();
+                            }
+                        }
                     }
-                    assertThat(seen).hasSize(total);
+                    assertThat(seen).hasSize(total).contains(pinned);
+                    var filtered=directoryService.listPublicShops("batch"+total,"town",null,"Studio 1",null,4,ranked,0,5);
+                    assertThat(filtered.items()).hasSize(5);
+                    assertThat(filtered.items()).allMatch(item->item.name().startsWith("Studio 1"));
                 }
             }
         });
