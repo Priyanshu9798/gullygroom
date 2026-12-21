@@ -1,3 +1,11 @@
+# PG18 recovery evidence and V28 boundary
+
+On PostgreSQL 18.7 the V27 fixture restored in 2632 ms on 2026-12-21 at 18:37:27 UTC and passed the previous v10 smoke. After adding V28, a separate populated synthetic fixture restored in 1862 ms at 18:51:53 UTC and passed with the new local image. Both used a database created from template0 in disposable infrastructure. Checked migration checksum aggregate, successes, visit digest and selected counts. No hosted restore or production recovery time estimate. The current harness expects V28. Use 08f958d evidence for the earlier V27 run.
+
+No proof that v10 accepts V28. Do not drop V28, edit history, or roll back the database under active writes. Before any authorized release quiesce API writes, scanner/upload work, schedulers, payment and notification workers, coordinate webhook replay, protect a full backup and test restoration in isolation. Preserve encryption keys separately. If V28 has committed, prefer a validated forward correction. Switch binaries only after testing that exact older build against a V28 copy with document routes disabled. A V27 snapshot restore requires separate approval and reconciliation of every later write and provider object. Keep new access disabled until audit, permission, key and object consistency are confirmed.
+
+## Earlier V27 procedure
+
 # Recovery procedure
 
 Before rollout, establish maintenance on both direct and proxied routes, drain writes and all worker instances. Preserve incoming event delivery. Verify no old scheduler generation remains. Capture UTC cutoff, V27 history, AppSail archive plus configuration and Slate revision. Take an approved Neon restore point and encrypted PG18 custom dump via protected libpq service. Check checksum and restore with pg_restore --single-transaction --exit-on-error to an independently verified empty isolated PG18 server. Compare grants, row counts, booking and event invariants. Rehearse with outbound access blocked and disposable Redis. No backup or restoration executed here.

@@ -1,3 +1,20 @@
+# IMG-10 and IMG-16 follow-up
+
+The owner provided the deployed gullygroom-proxy source in chat. Its fixed origins are https://gullygroom-frontend-ambthhjm.onslate.in and https://gullygroom-backend-50048924081.development.catalystappsail.in. It routes all actuator paths, has no fetch deadline and strips static cookies before evaluating response cacheability. No hosted mutation.
+
+Direct Slate inspection on 2026-12-22 IST returned 200 for / and /assets/index-BHfFk4sh.js with public, max-age=31536000 for both. Content types text/html and application/javascript respectively. Both HEAD responses contained Set-Cookie and Vary accept-encoding. No cookie values recorded. The Worker already overrides HTML. Do not blindly add public shared caching.
+
+Local review changes are the pure functions in edge-policy.mjs. Automatic execution review blocked writes of the full proxy implementation. No deployable entry point was created. Apply the following integration to the existing Worker only after review.
+
+1. Call route(url.pathname, request.method) before selecting the existing fixed origin. Return 404 with no-store for deny. Keep the two constants, pathname/search assignment and API credential forwarding. Keep Host removal and static credential stripping. Never route direct CDN requests through this Worker.
+2. Keep redirect manual and API fetch no-store. Supply signal from upstreamDeadline() to the one fetch. Return no-store 504 on deadline and no-store 502 on other upstream failure. No request replay. Validate runtime support and streamed-body timeout handling on a nonproduction fixture.
+3. Replace response header construction and the old cache branch with responsePolicy(url, target, response, isApi) while preserving the original Server-Timing append, X-GG-Upstream-Ms and X-GG-Edge writes. It rewrites same-upstream redirects to the site origin and rejects other origins. Inventory external redirect dependencies before activation.
+4. Only an eligible successful hashed asset with measured long public lifetime may get immutable. Cookie-bearing assets get browser-private caching. HTML revalidates. API, errors and private responses use no-store. Test the composed Worker in an isolated runtime before promotion. Four policy tests via node --test docs/phase-06-2/edge-policy.test.mjs passed. No assertion of deployed behavior.
+
+No new AppSail instance logs or immutable hosted identity were supplied. Existing 503 windows below remain unexplained. Obtain deployment digest, instance lifecycle, supervisor and upstream records at the recorded UTC times before attribution. No hosted allocation change or repeated health probes.
+
+## Earlier hosted record
+
 # Hosted inspection, 21 December 2026
 
 The Phase 06.2 candidate is undeployed. Existing Development project gullygroom 75931000000070001, AppSail gullygroom-backend, Slate gullygroom-frontend. Last visible successful AppSail deployment 75931000000115007 at 2026-12-21T07:51:10.197Z. Metadata did not attest a source commit, registry digest or image tag. Slate build URL/revision and Cloudflare routing/custom domain unverified.

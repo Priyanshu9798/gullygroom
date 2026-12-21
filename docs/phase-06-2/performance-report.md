@@ -1,3 +1,20 @@
+# IMG-11 and IMG-13 measured local results
+
+With a 400 ms delayed synthetic directory response, layout-shift attribution identified site-footer and notice-box after the one-line loading state. Catalog now reserves 60vh during loading and prioritizes the first card. Edge on this laptop used local Vite preview of the production bundle, eight synthetic results, real local WebP files with per-item URLs and no provider calls. Cold pages sampled 1.5s after first decoded fixture. Recorded layout shift is the sum without recent input over this short window. These are single lab samples, not field or percentile data.
+
+|Viewport|Before LCP / shift|After LCP / shift|Initial image bodies|Duplicates / errors|
+|---|---|---|---|---|
+|390x800 DPR 2|928 ms / 0.34470|916 ms / 0.000125|186192 B, 4 requests|0 / 0|
+|1366x800 DPR 1|628 ms / 0.25900|600 ms / 0|372384 B, 8 requests|0 / 0|
+
+Before delay injection, mobile shift varied from 0 to 0.3599. After correction mobile first request started at 725 ms, remaining three at 736 ms. Desktop first at 553 ms, remaining seven at 563 ms. Listings depend on directory data. No serial image chain appeared. No claim about hosted latency, CDN transfer, gallery query counts or real users.
+
+Run npm run build then set GG_DIRECTORY_TRACE=true and GG_LIST_DELAY=400 in the frontend shell with playwright-core on NODE_PATH. Run node media-browser.mjs. The separate failure harness uses synthetic responses for success, 401, 403, 404, unsupported bytes, slow response and broken fallback. It checks attempt counts, not provider codecs.
+
+PostgreSQL 18.7 EXPLAIN ANALYZE BUFFERS on 20000 rows in a transaction-local copy of media_assets including indexes. 20-shop cover query used the shop/kind/target/state/position index in 0.107 ms. Due cleanup selection used retry_at in 0.044 ms. Local single samples, no production plans. No new index or cache. Batched cover lookup and existing address join preserved.
+
+## Earlier measurements
+
 # Performance and dependency failures
 
 Local Linux AMD64 prod, 2 CPUs, 1 GiB, PG18.7 and Redis 7.4.12 disposable. Readiness 32.72 seconds from docker run including container setup. Memory sample 340.9 MiB and pre-outage peak 413552640 bytes (394.4 MiB), zero OOM kills at sampling. Shutdown 2.29 seconds, Spring graceful, exit 143, Docker OOM false. Another test JVM was active during part of the run. No causal startup comparison to v10. Individual JVM, Spring, Flyway, Hikari, Hibernate and Redis startup durations NOT MEASURED separately for this image.

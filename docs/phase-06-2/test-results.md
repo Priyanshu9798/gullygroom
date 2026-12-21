@@ -1,3 +1,40 @@
+# Targeted media regression | 2026-12-22 IST
+
+Runtime source 1e7416c6838f7840801ab13f31942ab311e6a7b8. Tests-only additions 68c9c98. Earlier results below are historical. No build depended on external services.
+
+| Evidence | Actual result |
+|---|---|
+| Initial targeted media and decoder | 8/8 then 10/10 after response and read checks |
+| PG18 media, anonymous admission and concurrency | 12/12 including provider tests |
+| PG18 document and vault tests | 8/8 including mock CLEAN, INFECTED, FAILED, UNAVAILABLE, replacement, revocation, cross-owner denial, default-denied ADMIN and cryptographic round trip |
+| Initial Maven verify | 161 discovered, 5 migration count failures, 2 skipped. Tests still expected V27 as latest. |
+| Corrected offline Maven verify with -Drc.pg18=true | 161 discovered, 159 passed, 0 failures/errors, 2 environment-gated browser suites skipped. Assertions now check V27 explicitly and one V28 upgrade. Includes 99 OperationsTest cases and 9 PostgresIntegrationTest cases. |
+| GG_BROWSER=true BookingBrowserTest and OnboardingBrowserTest | 2/2 separately passed in 61.08 and 78.31 seconds. Isolated PG18.7, Redis, mocked services and final image smoke. |
+| Additional targeted tests at 68c9c98 | 3/3. Decoder nonzero exit, actual ten-second timeout and recovery. Active, suspended, archived, inactive service and staff visibility. Production cloud exclusion. |
+| Vitest with one worker | 144/144, 14 files. After encoding, formatting and loading corrections reran affected media and stabilization tests, 14/14. |
+| ESLint and same-origin frontend | Initial lint failed on formatting and build failed on document UI encoding. Converted to UTF-8 and formatted touched files. Final lint exit 0, VITE_DATA_MODE=http VITE_API_BASE_URL=/api/v1 build 1.01s. |
+| Browser media and edge | 7 cases each at 390 and 1366, plus two measured production-build traces. 4/4 Node policy tests. No live provider. |
+
+Do not add targeted reruns to broad-suite totals. No full combined rerun after the tests-only commit. Gated role sweep and live Cloudinary test are separate from the two standard browser suites.
+
+Reproduction from gullygroom_backend with disposable Testcontainers and protected production settings absent
+
+~~~powershell
+$env:MAVEN_OPTS='-Xmx192m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC'
+$env:MEDIA_INGESTION_ENABLED='false'
+.\mvnw.cmd -o -ntp '-DargLine=-Xmx384m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC' '-Drc.pg18=true' verify
+$env:GG_BROWSER='true'
+$env:GG_REHEARSE_RESTORE='true'
+$env:GG_MEDIA_PLANS='true'
+$env:GG_ACCEPT_IMAGE='sha256:5917088c1245a1e87346d4584452a379e086b6d72a3da19d68e1441673bf4c5a'
+$env:NODE_PATH="$env:TEMP/gg-phase04-tools/node_modules"
+.\mvnw.cmd -o -ntp '-DargLine=-Xmx384m -XX:ActiveProcessorCount=2 -XX:+UseSerialGC' '-Drc.pg18=true' '-Dtest=BookingBrowserTest,OnboardingBrowserTest' test
+~~~
+
+Run in a fresh shell. Use the existing Edge and playwright-core installation. Temporary logs in %TEMP%/gg06 include imgverify, imgfinal, imggaps, imgvitest, imgaffected, imglint3, imgbuild3 and imgafter. Do not publish raw logs.
+
+## Previous results
+
 ## 2026-12-21 follow-up | BLOCKED
 
 The earlier totals below apply to the earlier revision. Do not sum overlapping attempts. Local logs under %TEMP%/gg06 are transient.
