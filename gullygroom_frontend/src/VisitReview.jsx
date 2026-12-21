@@ -5,6 +5,23 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/api/client";
 
+function Deadline({ at, label }) {
+  if (!at) return null;
+  return (
+    <p>
+      {label}{" "}
+      <time dateTime={new Date(at).toISOString()}>
+        {new Date(at).toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          dateStyle: "medium",
+          timeStyle: "short",
+        })}{" "}
+        IST
+      </time>
+    </p>
+  );
+}
+
 function Editor({ review, subject, save, busy }) {
   const [score, setScore] = useState(review?.rating ?? "");
   const [text, setText] = useState(review?.body ?? "");
@@ -15,6 +32,7 @@ function Editor({ review, subject, save, busy }) {
   return (
     <fieldset disabled={busy} className="my-3 grid gap-2 rounded-xl border p-3">
       <legend>{title} rating</legend>
+      {review?.editable && <Deadline label="Edit before" at={review.edit_until} />}
       {["REMOVED", "HIDDEN"].includes(review?.visibility) && <ResponseForm row={review} appeal />}
       {review && review.visibility !== "DELETED" && (
         <MediaPanel label="Review photos">
@@ -135,6 +153,9 @@ export function VisitReview({ visit, scope }) {
           {info && !info.available && <p>No verified review opportunity for this appointment.</p>}
           {info?.available && (
             <>
+              {info.customer && info.open && (
+                <Deadline label="Publish before" at={info.submit_until} />
+              )}
               {!info.open && <p>This review opportunity is closed.</p>}
               {info.open && !confirmed && (
                 <button

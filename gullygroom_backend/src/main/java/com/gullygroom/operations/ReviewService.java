@@ -32,6 +32,7 @@ class ReviewService {
         long user = a.actor();
         var candidates = a.db.queryForList("""
             select recipient=? customer,received is not null received,performed is not null performed,
+            (extract(epoch from completed+interval '720 hours')*1000)::bigint submit_until,
             not restricted and completed+interval '720 hours'>clock_timestamp() as open
             from review_receipts where visit=? and ? in (recipient,performer)
             """,user,visit,user);
@@ -43,6 +44,7 @@ class ReviewService {
             info.put("reviews",a.db.queryForList("""
                 select (select status from review_appeals where review=visit_reviews.id) appeal,
                 id,subject,rating,body,visibility,revision,media_target,(select shop from review_receipts r where r.visit=visit_reviews.visit) shop,
+                (extract(epoch from published+interval '48 hours')*1000)::bigint edit_until,
                 visibility='PUBLISHED' and published+interval '48 hours'>clock_timestamp() editable
                 from visit_reviews where visit=?
                 """,visit));

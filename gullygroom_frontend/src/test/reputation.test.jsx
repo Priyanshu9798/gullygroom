@@ -1,0 +1,82 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { it, expect, vi, afterEach } from "vitest";
+import Reputation from "../Reputation";
+import { ReviewList } from "../ReviewDiscussion";
+import { request } from "@/lib/api/client";
+vi.mock("@/lib/api/client", () => ({ request: vi.fn() }));
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+function mount(component) {
+  render(<QueryClientProvider client={new QueryClient()}>{component}</QueryClientProvider>);
+}
+const report = {
+  period: { votes: 0, awaiting: 0 },
+  lifetime: { votes: 2, average: 4 },
+  distribution: [],
+  trend: [],
+  barbers: [],
+  retention: [],
+};
+it("shows owner suppression and avoids requesting an oversized period", async () => {
+  request.mockResolvedValue(report);
+  mount(<Reputation shop={{ id: 3, name: "Studio" }} />);
+  fireEvent.click(screen.getByText("Studio reputation"));
+  expect(await screen.findByText(/Not enough verified/)).toBeVisible();
+  expect(request.mock.calls[0][0]).toBe("/reputation?days=30&shop=3");
+  fireEvent.change(screen.getByLabelText("Period"), { target: { value: "custom" } });
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2020-01-01" } });
+  fireEvent.change(screen.getByLabelText("Through"), { target: { value: "2021-01-01" } });
+  expect(screen.getByText(/Choose a period/)).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+it("never sends a barber identity override and handles unavailable analytics", async () => {
+  request
+    .mockRejectedValueOnce({ status: 403 })
+    .mockResolvedValueOnce({ ...report, recent: [{ rating: 4, body: "Good" }] });
+  mount(<Reputation />);
+  fireEvent.click(screen.getByText("My barber reputation"));
+  fireEvent.click(await screen.findByText("Retry ratings"));
+  expect(await screen.findByText(/Good/)).toBeVisible();
+  expect(request.mock.calls[0][0]).toBe("/reputation?days=30");
+});
+it("requires a reason and sends the displayed revision for moderation", async () => {
+  request.mockResolvedValue([
+    { id: "r", revision: 5, subject: "SALON", visibility: "PUBLISHED", rating: 3, reports: "SPAM" },
+  ]);
+  mount(<ReviewList />);
+  const hide = await screen.findByText("HIDE");
+  expect(hide).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Decision reason"), { target: { value: "SPAM" } });
+  fireEvent.click(hide);
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "/reviews/r/decision",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ action: "HIDE", reason: "SPAM", revision: 5 }),
+      }),
+    ),
+  );
+});
+it("allows the owner to update an existing reply with optimistic locking", async () => {
+  request.mockResolvedValue([
+    { id: "r", revision: 3, subject: "SALON", visibility: "PUBLISHED", reply: "Old", rating: 5 },
+  ]);
+  mount(<ReviewList shop={42} />);
+  const input = await screen.findByLabelText("Salon reply");
+  expect(input).toHaveValue("Old");
+  fireEvent.change(input, { target: { value: "New" } });
+  fireEvent.click(screen.getByText("Save reply"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      "/reviews/r/reply",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ text: "New", revision: 3 }),
+      }),
+    ),
+  );
+});
