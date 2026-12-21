@@ -90,7 +90,7 @@ class ReviewService {
     public UUID publish(UUID visit, Subject subject, JsonNode input) {
         var content = Content.parse(input);
         a.one("select r.visit " + CANDIDATE + """
-            and r.recipient=? and r.received is not null and r.performed is not null for update of r
+            and r.recipient=? and r.received is not null for update of r
             """,visit,a.customer());
         var ids = a.db.queryForList("""
             insert into visit_reviews(visit,subject,rating,body)

@@ -133,7 +133,7 @@ def main():
             require(status in ((200,) if path in paths else (401, 403)), "Unexpected HTTP status")
         count = sql("select count(*) from flyway_schema_history where success")
         print("migrations", count)
-        require(count == "26", "Unexpected migration count")
+        require(count == "27", "Unexpected migration count")
         sql("create extension pg_stat_statements")
         for path in paths:
             sql("select pg_stat_statements_reset()")

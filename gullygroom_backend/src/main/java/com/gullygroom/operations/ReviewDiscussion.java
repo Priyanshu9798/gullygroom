@@ -211,7 +211,7 @@ class ReviewDiscussion {
                 require(!prior.equals("PUBLISHED") && !(boolean)row.get("restricted") && a.exists("""
                     select from visit_reviews v join review_receipts r on r.visit=v.visit
                     join gg_visits g on g.id=r.visit join users u on u.id=r.recipient
-                    where v.id=? and v.rating is not null and r.received is not null and r.performed is not null
+                    where v.id=? and v.rating is not null and r.received is not null
                     and g.state='DONE' and u.account_status='ACTIVE' and u.email_verified
                     and not exists(select from review_appeals where review=v.id and status in ('SUBMITTED','UNDER_REVIEW'))
                     """,id));

@@ -174,13 +174,10 @@ export function VisitReview({ visit, scope }) {
                 </button>
               )}
               {confirmed && <p role="status">Confirmation saved.</p>}
-              {confirmed && info.open && !(info.received && info.performed) && (
-                <p>Waiting for the other confirmation.</p>
-              )}
               {info.customer &&
                 ["SALON", "BARBER"].map((subject) => {
                   const review = info.reviews.find((item) => item.subject === subject);
-                  if (!review && !(info.open && info.received && info.performed)) return null;
+                  if (!review && !(info.open && info.received)) return null;
                   return (
                     <Editor
                       key={subject + review?.revision}

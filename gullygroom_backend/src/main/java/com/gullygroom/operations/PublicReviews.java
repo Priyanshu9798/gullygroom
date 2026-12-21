@@ -35,7 +35,7 @@ class PublicReviews {
         String source = """
             from shops s join review_receipts r on r.shop=s.id
             join visit_reviews v on v.visit=r.visit left join user_profiles p on p.user_id=r.recipient
-            where not r.restricted and r.performed is not null and r.received is not null and v.visibility='PUBLISHED'
+            where not r.restricted and r.received is not null and v.visibility='PUBLISHED'
             """ + (staff==null?" and s.slug=? and s.status='ACTIVE' and v.subject='SALON'":"""
                 and v.subject='BARBER' and r.performer=(
                     select t.user_id from shop_staff t join shops current_shop on current_shop.id=t.shop_id

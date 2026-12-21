@@ -24,7 +24,7 @@ module.exports = async (browser, origin, visit) => {
   const barber=await login("staff",390);
   await navigate(barber,"/staff/bookings/"+visit);
   await click(barber,"Service confirmation and ratings");
-  await action(barber,"I personally performed this service","/confirm/PERFORMED");
+
 
   const buyer=await login("customer",390);
   await navigate(buyer,"/account/bookings/"+visit);
@@ -73,6 +73,8 @@ module.exports = async (browser, origin, visit) => {
     await buyer.getByText(/5 from 1 reviews/).waitFor();
   };
   await publicReview();
+  console.log("Verified published reviews before barber confirmation");
+  await action(barber,"I personally performed this service","/confirm/PERFORMED");
   await profile.getByText("Barber reviews",{exact:true}).click();
   await buyer.getByText("Barber verified experience",{exact:true}).waitFor();
   if(fresh) {

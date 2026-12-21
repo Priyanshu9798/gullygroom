@@ -2063,8 +2063,9 @@ class OperationsTest {
         retention.consent(Retention.Kind.REVIEW,true);
         retention.consent(Retention.Kind.REBOOK,true);
         reviews.confirm(id,ReviewService.Confirmation.RECEIVED);
-        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=?",Integer.class,id)).isZero();
-        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForObject("select kind from retention_jobs where visit=?",String.class,id)).isEqualTo("REVIEW");
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW'",Integer.class,id)).isOne();
         login(customer);
         reviews.confirm(id,ReviewService.Confirmation.PERFORMED);
         login(user(slug+"otherbuyer@example.invalid","CUSTOMER"));

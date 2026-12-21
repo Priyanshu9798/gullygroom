@@ -11,7 +11,7 @@ afterEach(() => {
 function mount(component) {
   render(<QueryClientProvider client={new QueryClient()}>{component}</QueryClientProvider>);
 }
-it("keeps both review forms closed until both parties confirm", async () => {
+it("opens both review forms on receipt without a barber veto", async () => {
   const status = {
     available: true,
     open: true,
@@ -27,8 +27,8 @@ it("keeps both review forms closed until both parties confirm", async () => {
   mount(<VisitReview scope="buyer" visit="appointment" />);
   fireEvent.click(screen.getByText(/Service confirmation/));
   fireEvent.click(await screen.findByText(/personally received/));
-  expect(await screen.findByText(/Waiting for the other/)).toBeInTheDocument();
-  expect(screen.queryByLabelText(/stars/)).toBeNull();
+  expect(await screen.findByLabelText("Salon stars")).toBeVisible();
+  expect(screen.getByLabelText("Barber stars")).toBeVisible();
   expect(request).toHaveBeenCalledWith(
     "/reviews/visits/appointment/confirm/RECEIVED",
     expect.objectContaining({ method: "PUT" }),

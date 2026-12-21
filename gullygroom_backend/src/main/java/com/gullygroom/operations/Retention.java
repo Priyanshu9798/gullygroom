@@ -97,7 +97,7 @@ class Retention {
         if (!a.exists("""
             select 1 from review_receipts r join users u on u.id=r.recipient
             join gg_visits v on v.id=r.visit join shops s on s.id=r.shop
-            where r.visit=? and r.received is not null and r.performed is not null and not r.restricted
+            where r.visit=? and r.received is not null and not r.restricted
             and u.account_status='ACTIVE' and u.role='CUSTOMER' and u.email_verified and v.state='DONE'
             and s.status='ACTIVE' and s.owner_user_id<>r.recipient
             and not exists(select from shop_staff where shop_id=r.shop and user_id=r.recipient)
@@ -105,7 +105,7 @@ class Retention {
             and r.completed+interval '720 hours'>clock_timestamp()
             and not exists(select from visit_reviews where visit=r.visit)
             """ : """
-            and r.completed+interval '720 hours'<=clock_timestamp()
+            and r.performed is not null and r.completed+interval '720 hours'<=clock_timestamp()
             and not exists(select from review_receipts n where n.recipient=r.recipient and n.shop=r.shop
               and n.received is not null and n.performed is not null and not n.restricted
               and (n.completed,n.visit)>(r.completed,r.visit))
