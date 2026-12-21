@@ -141,3 +141,24 @@ docs/phase-06-performance-report.md
 docs/phase-06-security-review.md
 docs/phase-06-release-candidate.md
 ~~~
+
+## PR 6 follow-up — quota expiry and owner lock order
+
+[Independent review](https://github.com/Priyanshu9798/gullygroom/pull/6#issuecomment-7902638432) against b444525f26ff76d7f96922b2fc3af678029b1860. Corrected application and tests at 126d679249e71a78ffa6204c6d4244747919f452. This section supersedes the earlier backend and artifact results for this revision.
+
+### Reproduction and correction
+
+Three new PostgreSQL 17 cases ran on the original implementation. Two assertions failed and the opposite owner ordering passed. The tests measured wait locations without deliberately waiting for a deadlock victim.
+
+- In OperationsTest.reviewFinalizationHoldsBudgetAcrossExpiry, the first customer's transaction paused after writing READY but before commit. A controlled application clock advanced from one second before expiry to one second after. A separate session still saw expired PENDING. On the baseline, the second customer's authorization completed instead of waiting. The test detects this unsafe window without uploading a second blob. MediaLibrary now uses the same transaction advisory lock for review authorization and finalization, after receipt and review access, before the final pending expiry check. The lock spans commit. Decoder and storage work stay outside the transaction. The corrected test observed a wait on pg_advisory_xact_lock, rejection after release and exactly one READY row for a one-slot salon.
+- In OperationsTest.reviewSameOwnerReportAndReply, the first transaction holds the owner's user row. On the baseline a competing reply waited at the reply INSERT, after acquiring review locks. The reverse schedule already serialized safely. ReviewDiscussion now locks the active actor before the receipt and review for reply, reply removal and report. Existing owner checks, revision checks and report throttling remain. In both corrected schedules the waiting SQL locks the actor first, an independent NOWAIT probe can still acquire the receipt, and both operations finish with one reply, one report and one reply history entry. Duplicate reports still conflict.
+- V1–V27, booking logic, quota limits and customer deletion paths were unchanged. No advisory lock was added to provider network calls.
+
+### Final verification
+
+- Maven offline clean verify, PostgreSQL 17.12, Redis and browser fixtures enabled, passed 146 tests in 4m18s. Zero failures, errors or skips. Includes 90 operations cases, nine PostgreSQL integration cases, BookingBrowserTest (50.20s) and OnboardingBrowserTest (58.73s).
+- Additional PostgreSQL 18.7 targeted run passed seven overlapping cases in 57.453s, zero failures, errors or skips. Reproduce from the backend with `./mvnw -o -ntp -Drc.pg18=true '-Dtest=OperationsTest#reviewFinalizationHoldsBudgetAcrossExpiry+reviewSameOwnerReportAndReply+reviewIndependentReservations+reviewRestrictionSerializesAllWrites+reviewConcurrentDispatchAndOwnerReplies+reviewProofAndConsumption' test`.
+- Built with `python -u src/test/phase06_smoke.py` after verifying the backend tree matched 126d679. Production profile, linux/amd64, 2 CPUs, 1 GiB, disposable PostgreSQL 18.7 and Redis. Tag `gullygroom-backend:phase06-e002ce5ebf09`.
+- Local image ID / OCI digest `sha256:ef82c049af3b21ed761d5b27b9dad98ab6b60ecb6a76532913a2c2dd55ed4b6f`. Platform manifest `sha256:eab8a1b4f3e0ced2ed3a0071646bda2ce440affa79f6a94ef2b70d120a1f212f`.
+- Host JAR, image label and packaged JAR SHA-256 matched `e002ce5ebf0945cfff98f72ae4a98acb7735da17f177cfa1c204cbef4e7387d5`. Readiness 200 after 12.21s, 27 migrations, three public responses 200, five anonymous protected reads 401. One sample showed 324.3 MiB and 0.68% CPU. Graceful shutdown logged in 2.32s, supervisor exit 143, no OOM kill.
+- The deterministic schedules passed on both engines. They do not prove universal deadlock freedom. Sustained contention, peak memory, live storage, hosted infrastructure and production traffic were not exercised. No standalone frontend or Lighthouse reruns. No remote operations beyond reading the review.
