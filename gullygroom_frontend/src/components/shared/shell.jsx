@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Modal, Confirm } from "./ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import { refreshHttpWorkspace } from "@/lib/api/client";
-import { useFavorites } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
 import { currentUser } from "@/mocks/engine";
 import { brand, dataMode } from "@/config/brand";
 import { roleHome } from "@/features/auth/destinations";
@@ -34,7 +34,7 @@ export function Shell({ children }) {
   const path = useLocation().pathname;
   const nav = useNavigate();
   const cmd = useCommand();
-  const { favorites } = useFavorites();
+  const { favorites, count = favorites.length } = useFavorites();
 
   const [roles, setRoles] = useState(false);
   const [city, setCity] = useState(false);
@@ -90,7 +90,7 @@ export function Shell({ children }) {
                 title="Saved Favorites"
               >
                 <Heart size={18} />
-                {favorites.length > 0 && <span className="live-count">{favorites.length}</span>}
+                {count > 0 && <span className="live-count">{count}</span>}
               </Link>
             )}
             {canNotify && (
@@ -135,7 +135,7 @@ export function Shell({ children }) {
               >
                 <Heart size={14} />
                 Saved Favorites
-                {favorites.length > 0 && <span className="live-count">{favorites.length}</span>}
+                {count > 0 && <span className="live-count">{count}</span>}
               </Link>
             )}
             <Link to="/register/owner">
@@ -245,7 +245,7 @@ export function Shell({ children }) {
           </div>
         </div>
       )}
-      {children}
+      {/^\/shops\/[^/]+\/?$/.test(path) ? <div className="min-h-screen">{children}</div> : children}
       {!workspace && (
         <footer className="site-footer">
           <div className="container-page">

@@ -12,7 +12,10 @@ export default function OptimizedImage({
   onError,
 }) {
   const [broken, setBroken] = useState();
-  const entries = Object.entries(sources || {});
+  const entries = Object.entries(sources || {}).filter(
+    ([w, value]) =>
+      Number.isInteger(Number(w)) && Number(w) > 0 && typeof value === "string" && value.length,
+  );
   const url = src || entries[0]?.[1];
   if (!url || broken === url)
     return (

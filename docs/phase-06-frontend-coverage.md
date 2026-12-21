@@ -1,0 +1,16 @@
+# Phase 06 frontend coverage
+
+|Route or screen|HTTP behavior|Evidence and limitations|
+|---|---|---|
+|/ and /shops|ShopCard reads the server reputation, shows New for no votes and an unavailable label for missing data. Search passes minimum stars and top-rated selection alongside existing filters.|Filtering exercised at the service layer. No guarantee of stable rankings between page loads after new writes.|
+|/shops/:shopId|Actual HTTP branch includes a paginated public feed with distribution, sort, literal text, photos, reports and replies. Team entries show personal score and a disclosure for historical reviews.|The public route accepts the original slug. Closed historical salon details and images are withheld.|
+|/account/bookings and appointment detail|Expand completed online root for personal receipt, independent editors, appeal, erasure and review photo controls. Server deadlines displayed in IST. No editor for guests or pre-migration visits.|Test fixture uses mocked checkout and a fixed attendance clock, then real HTTP confirmation. Booking access and publication remain separate.|
+|/owner/bookings/:bookingId and /staff/bookings/:bookingId|Captured linked party can affirm performance. Other parties receive no candidate control beyond checking availability.|Assignment alone cannot publish.|
+|/booking/:shopId/services|Reconcile historical IDs against current offers. Missing combinations force fresh selection. Missing barber requires an explicit replacement or mode. Empty date and composition confirmation before new availability.|Existing quote and hold workflow used. No automatic charge or replay.|
+|/account/favorites|Account-scoped salon and barber list with removal for unavailable targets. Shared mutation state disables controls during refresh. Booking links use live options.|Browser saves and reloads. Cursor API reads pages of 30. Older pages require navigation. Visible targets use account-scoped membership checks. HTTP guests are prompted to sign in and cannot save locally.|
+|/account/notifications|Independent in-app review and rebook checkboxes beside transactional email. Read and unread state uses existing links and counts.|Opt-in and revocation tested separately from email.|
+|/owner/reviews and /owner/dashboard|Original salon replies and revision checks. Per-shop lifetime, period, unanswered, volume, distribution, barber totals and suppressed repeat groups.|Daily trends use native controls and meters. No marketing campaign actions.|
+|/staff/dashboard|Personal statistics and recent ratings. No actor selector.|Backend derives identity and rejects staff access to owner reports.|
+|/admin/dashboard|Moderation disclosure for the approved ADMIN role. Reason required for hide, remove, dismissal, appeal decisions or explicit restore.|Queue is paginated. No reporter profile in queue. On-demand private photo previews require an active case. Mock provider tests exercise authorized and denied reads.|
+
+Customer editor labels identify salon and barber independently. Native select, checkbox, fieldset, details, buttons and status/alert elements support keyboard use. Screen reader testing and broad device coverage remain unverified. Existing mock demonstrations are not release evidence.

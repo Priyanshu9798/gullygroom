@@ -253,7 +253,7 @@ public final class ShopDtos {
             BigDecimal latitude,
             BigDecimal longitude,
             List<AmenityResponse> amenities,
-            java.util.Map<Integer,String> cover
+            java.util.Map<Integer,String> cover, java.util.Map<String,Object> reputation
     ) {
     }
 
@@ -269,7 +269,8 @@ public final class ShopDtos {
             AddressResponse address,
             List<AmenityResponse> amenities,
             List<DayBusinessHoursDto> businessHours,
-            PolicyResponse policy
+            PolicyResponse policy,
+            java.util.Map<Integer,String> cover
     ) {
     }
 }

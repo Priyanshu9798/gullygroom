@@ -13,9 +13,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class MediaLibrary {
-    enum Kind { COVER, GALLERY, BARBER, PORTFOLIO, SERVICE, AVATAR }
+    enum Kind { COVER, GALLERY, BARBER, PORTFOLIO, SERVICE, AVATAR, REVIEW }
     record Target(Kind kind, Long shop, long target) {
-        boolean many() { return kind==Kind.GALLERY || kind==Kind.PORTFOLIO; }
+        boolean many() { return kind==Kind.GALLERY || kind==Kind.PORTFOLIO || kind==Kind.REVIEW; }
     }
     record Item(UUID id, Kind kind, long target, int width, int height, Map<Integer,String> sources) {}
     record Library(boolean enabled,long maxBytes,int maxEdge,long maxPixels,int capacity,List<Item> items) {}
@@ -32,6 +32,7 @@ public class MediaLibrary {
     @Value("${MEDIA_MAX_PIXELS:20000000}") long maxPixels;
     @Value("${MEDIA_GALLERY_LIMIT:12}") int galleryLimit;
     @Value("${MEDIA_SHOP_LIMIT:100}") int shopLimit;
+    @Value("${MEDIA_REVIEW_SHOP_LIMIT:100}") int reviewShopLimit;
     @Value("${MEDIA_GRANTS_PER_HOUR:30}") int grants;
     private static final Set<String> FORMATS=Set.of("jpg","jpeg","png","webp");
 
@@ -45,6 +46,8 @@ public class MediaLibrary {
 
     @jakarta.annotation.PostConstruct
     void limits() {
+        shopLimit=Math.clamp(shopLimit,1,10000);
+        reviewShopLimit=Math.clamp(reviewShopLimit,1,10000);
         maxBytes=Math.min(5_000_000,Math.max(1,maxBytes));
         maxEdge=Math.min(6000,Math.max(1,maxEdge));
         maxPixels=Math.min(20_000_000,Math.max(1,maxPixels));
@@ -56,6 +59,10 @@ public class MediaLibrary {
     private void access(Target t,boolean lock) {
         long user=a.actor();
         if(lock) a.one("select id from users where id=? and account_status='ACTIVE' for update",user);
+        if(t.kind==Kind.REVIEW) {
+            reviewOwner(t,lock,true);
+            return;
+        }
         if(t.kind==Kind.AVATAR) {
             if(t.shop!=null || t.target!=a.customer()) throw new AccessDeniedException("Own profile required.");
             return;
@@ -72,6 +79,44 @@ public class MediaLibrary {
         }
     }
 
+    private void reviewOwner(Target t,boolean lock,boolean editing) {
+        if(lock) a.one("""
+            select visit from review_receipts where shop=? and recipient=?
+            and visit=(select visit from visit_reviews where media_target=?) for update
+            """,t.shop,a.customer(),t.target);
+        a.one("""
+            select v.id from visit_reviews v join review_receipts r on r.visit=v.visit
+            where v.media_target=? and r.shop=? and r.recipient=? and v.visibility<>'DELETED'
+            """ + (editing?" and not r.restricted and v.visibility='PUBLISHED' and v.published+interval '48 hours'>clock_timestamp()":"")
+            + (lock?" for update of v":""),t.target,t.shop,a.customer());
+    }
+
+    // Read only a ready attachment to a current moderation target. Never expose a signed URL.
+    byte[] evidence(UUID review,UUID asset) {
+        var row=a.one("""
+            select m.object_key,m.asset_version from media_assets m
+            join visit_reviews v on v.media_target=m.target join review_receipts r on r.visit=v.visit
+            where v.id=? and m.id=? and m.kind='REVIEW' and m.state='READY'
+              and m.actor=r.recipient and m.shop=r.shop and m.provider=?
+              and exists(select from users where id=? and role='ADMIN' and account_status='ACTIVE')
+              and (v.visibility in ('HIDDEN','REMOVED') or
+                   (v.visibility='PUBLISHED' and exists(
+                    select from review_reports where review=v.id and resolved is null)))
+            """,review,asset,provider.name(),a.actor());
+        return provider.avatar((String)row.get("object_key"),(long)row.get("asset_version"));
+    }
+
+    byte[] publishedPhoto(UUID id,String slug) {
+        var row=a.one("""
+            select m.object_key,m.asset_version from media_assets m
+            join visit_reviews v on v.media_target=m.target join review_receipts r on r.visit=v.visit
+            join shops s on s.id=r.shop where m.id=? and m.kind='REVIEW' and m.provider=?
+            and m.state='READY' and m.actor=r.recipient and m.shop=r.shop
+            and s.slug=? and s.status='ACTIVE' and v.visibility='PUBLISHED' and not r.restricted
+            """,id,provider.name(),slug);
+        return provider.avatar((String)row.get("object_key"),(long)row.get("asset_version"));
+    }
+
     private List<Map<String,Object>> rows(Target t) {
         return a.db.queryForList("""
             select * from media_assets where kind=? and target=? and shop is not distinct from cast(? as bigint)
@@ -81,14 +126,20 @@ public class MediaLibrary {
     private Item item(Map<String,Object> row) {
         var kind=Kind.valueOf((String)row.get("kind"));
         return new Item((UUID)row.get("id"),kind,(long)row.get("target"),(int)row.get("width"),(int)row.get("height"),
-            kind!=Kind.AVATAR && provider.name().equals(row.get("provider")) ? provider.variants((String)row.get("object_key"),
+            kind!=Kind.REVIEW && kind!=Kind.AVATAR && provider.name().equals(row.get("provider")) ? provider.variants((String)row.get("object_key"),
                 (long)row.get("asset_version"),kind.name()) : Map.of());
     }
-    private int capacity(Target t) {return t.many()?Math.min(40,galleryLimit):1;}
+    private int capacity(Target t) {return t.kind==Kind.REVIEW?3:t.many()?Math.min(40,galleryLimit):1;}
 
     Library list(Target t) {
-        access(t,false);
+        if(t.kind==Kind.REVIEW) reviewOwner(t,false,false); else access(t,false);
         return new Library(provider.enabled(),maxBytes,maxEdge,maxPixels,capacity(t),rows(t).stream().map(this::item).toList());
+    }
+
+    // Called after access(t,true) in both transactions. Keep the same budget
+    // locked from the expiry decision until the reservation or READY write commits.
+    private void lockReviewBudget(Target t) {
+        if(t.kind==Kind.REVIEW) a.db.queryForList("select pg_advisory_xact_lock(?)",-t.shop);
     }
 
     Ticket authorize(Target t,long size,String format,UUID replace) {
@@ -101,9 +152,25 @@ public class MediaLibrary {
                 throw new RateLimitExceededException(3600,"Photo upload limit reached. Try again later.");
             var current=rows(t);
             if(replace!=null) require(current.stream().anyMatch(row->replace.equals(row.get("id"))));
-            if(replace==null) require(current.size()<capacity(t));
-            if(t.shop!=null && replace==null) require(a.db.queryForObject(
-                "select count(*) from media_assets where shop=? and state in ('PENDING','READY')",Integer.class,t.shop)<shopLimit);
+            boolean review=t.kind==Kind.REVIEW;
+            // Operational writes already hold the shop lock. Serialize distinct customer receipts
+            // within a separate per-salon reservation budget, without locking the booking row.
+            lockReviewBudget(t);
+            var now=Timestamp.from(clock.instant());
+            if(replace!=null) {
+                // One live successor shares its original's slot. Finalization requires that original.
+                require(!a.exists("select from media_assets where replaces=? and state='PENDING' and expires>?",replace,now));
+            } else {
+                int reserved=a.db.queryForObject("""
+                    select count(*) from media_assets where kind=? and target=? and state='PENDING'
+                    and replaces is null and expires>?
+                    """,Integer.class,t.kind.name(),t.target,now);
+                require(current.size()+reserved<capacity(t));
+                if(t.shop!=null) require(a.db.queryForObject("""
+                    select count(*) from media_assets where shop=? and (kind='REVIEW')=?
+                    and (state='READY' or (state='PENDING' and replaces is null and expires>?))
+                    """,Integer.class,t.shop,review,now)<(review?reviewShopLimit:shopLimit));
+            }
             UUID id=UUID.randomUUID();
             String object="gg_"+id;
             Instant expiry=clock.instant().plusSeconds(300);
@@ -140,6 +207,15 @@ public class MediaLibrary {
             if("READY".equals(latest.get("state"))) return item(latest);
             throw new ConflictException("Upload already claimed. Refresh before retrying.");
         }
+        try {
+            return uploadClaimed(id,t,key,input);
+        } catch(RuntimeException failure) {
+            retire(id);
+            throw failure;
+        }
+    }
+
+    private Item uploadClaimed(UUID id,Target t,String key,java.io.InputStream input) {
         if(!provider.enabled()) throw new ServiceUnavailableException("Photo uploads unavailable.");
         byte[] clean=processor.sanitize(input,(int)maxBytes,maxEdge,maxPixels);
         pending(owned(id,false));
@@ -151,8 +227,13 @@ public class MediaLibrary {
             a.db.update("update media_assets set state='DELETING',retry_at=expires+interval '5 minutes' where id=? and state='PENDING'",id);
             throw new BusinessRuleException("Photo failed provider verification or exceeds the size limit.");
         }
+        return finalizeUpload(id,t,v);
+    }
+
+    private Item finalizeUpload(UUID id,Target t,MediaProvider.Verified v) {
         return tx.execute(status -> {
             access(t,true);
+            lockReviewBudget(t);
             var row=owned(id,true);
             if("READY".equals(row.get("state"))) return item(row);
             pending(row);
@@ -183,7 +264,7 @@ public class MediaLibrary {
     void remove(UUID id) {
         tx.executeWithoutResult(status -> {
             var row=owned(id,false);
-            access(target(row),true);
+            if(target(row).kind==Kind.REVIEW) reviewOwner(target(row),true,false); else access(target(row),true);
             retire(id);
         });
     }
@@ -200,8 +281,8 @@ public class MediaLibrary {
 
     byte[] avatar(UUID id) {
         var row=owned(id,false);
-        require(target(row).kind==Kind.AVATAR && "READY".equals(row.get("state")) && provider.name().equals(row.get("provider")));
-        access(target(row),false);
+        require((target(row).kind==Kind.AVATAR || target(row).kind==Kind.REVIEW) && "READY".equals(row.get("state")) && provider.name().equals(row.get("provider")));
+        if(target(row).kind==Kind.REVIEW) reviewOwner(target(row),false,false); else access(target(row),false);
         return provider.avatar((String)row.get("object_key"),(long)row.get("asset_version"));
     }
 

@@ -77,7 +77,7 @@ class DirectoryController {
             .collect(java.util.stream.Collectors.groupingBy(AssignmentService.Offer::staffId));
         var people = access.db.queryForList(
             """
-            select id,display_name,title,experience,level,specialization from shop_staff
+            select id,display_name,title,experience,level,specialization,round(b.mean,2) average,coalesce(b.votes,0) votes from shop_staff t left join barber_scores b on b.performer=t.user_id
             where shop_id=? and status='ACTIVE' and bookable order by display_name
             """,
             shop

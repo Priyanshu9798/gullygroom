@@ -8,7 +8,11 @@ import { Schedule } from "@/features/operations/schedule";
 import { Resources, Assignments } from "@/features/operations/resources";
 import { Directory } from "@/features/operations/directory";
 import { request } from "@/lib/api/client";
-vi.mock("@/lib/api/client", () => ({ request: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({
+  request: vi.fn(),
+  subscribe: () => () => {},
+  snapshot: () => null,
+}));
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();

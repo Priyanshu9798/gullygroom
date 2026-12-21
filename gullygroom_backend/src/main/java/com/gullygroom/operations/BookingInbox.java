@@ -9,8 +9,10 @@ import org.springframework.web.bind.annotation.*;
 class BookingInbox {
 
     private final SalonAccess a;
+    private final Retention retention;
 
-    BookingInbox(SalonAccess a) {
+    BookingInbox(SalonAccess a, Retention retention) {
+        this.retention=retention;
         this.a = a;
     }
 
@@ -51,6 +53,10 @@ class BookingInbox {
             rows.subList(0, Math.min(rows.size(), 20)),
             "more",
             rows.size() > 20,
+            "optional",a.one("""
+                select coalesce(review_opt_in,false) review,coalesce(rebook_opt_in,false) rebook
+                from (select ?::bigint recipient) u left join booking_preferences using(recipient)
+                """,actor),
             "reminders",
             a.db.queryForObject(
                 "select coalesce((select reminder_email from booking_preferences where recipient=?),true)",
@@ -81,10 +87,16 @@ class BookingInbox {
         return count();
     }
 
+    @PostMapping("/optional/{kind}/{enabled}")
+    Object optional(@PathVariable Retention.Kind kind,@PathVariable boolean enabled) {
+        retention.consent(kind,enabled);
+        return Map.of("enabled",enabled);
+    }
+
     @PostMapping("/reminders/{enabled}")
     public Object preferences(@PathVariable boolean enabled) {
         a.db.update(
-            "insert into booking_preferences values(?,?) on conflict(recipient) do update set reminder_email=excluded.reminder_email",
+            "insert into booking_preferences(recipient,reminder_email) values(?,?) on conflict(recipient) do update set reminder_email=excluded.reminder_email",
             a.actor(),
             enabled
         );

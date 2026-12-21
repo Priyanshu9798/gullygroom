@@ -17,6 +17,12 @@ class SalonAccess {
         this.db = db;
     }
 
+    // Always acquire the parent first, in a separate statement. After a wait, the
+    // following authorization query sees the committed restriction and review state.
+    void lockReceipt(UUID review) {
+        one("select visit from review_receipts where visit=(select visit from visit_reviews where id=?) for update",review);
+    }
+
     long actor() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !(auth.getPrincipal() instanceof Jwt token)) throw new AccessDeniedException(

@@ -173,11 +173,10 @@ it("filters drafts and tolerates missing public fields", async () => {
   );
   show(<Discovery />);
   expect(await screen.findByText("Studio")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Save Studio" }));
-  expect(screen.getByRole("button", { name: "Remove Studio from saved" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const guestSave = screen.getByRole("button", { name: "Sign in to save Studio" });
+  fireEvent.click(guestSave);
+  expect(guestSave).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("button", { name: "Remove Studio from saved" })).toBeNull();
   localStorage.removeItem("gullygroom-favorites-v1");
   expect(screen.queryByText("secret")).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(1);

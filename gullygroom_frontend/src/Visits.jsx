@@ -1,3 +1,4 @@
+import { VisitReview } from "./VisitReview";
 import { useQueryClient } from "@tanstack/react-query";
 import WalkIn from "./WalkIn";
 import { useEffect, useState } from "react";
@@ -65,7 +66,15 @@ function Readiness({ shop }) {
 }
 export default function Visits({ book = false, owner = false, staff = false }) {
   const { shopId } = useParams();
-  return <VisitScreen key={shopId} book={book} owner={owner} staff={staff} />;
+  const [search] = useSearchParams();
+  return (
+    <VisitScreen
+      key={book ? shopId + "?" + search : shopId}
+      book={book}
+      owner={owner}
+      staff={staff}
+    />
+  );
 }
 
 function VisitScreen({ book, owner, staff }) {
@@ -89,7 +98,18 @@ function VisitScreen({ book, owner, staff }) {
   const [busy, setBusy] = useState(false);
   const [revision, reload] = useState(0);
   const [params] = useSearchParams();
-  const wanted = Number(params.get("services"));
+  const [requested] = useState(() =>
+    (params.get("services") || "")
+      .split(",")
+      .map(Number)
+      .filter(Number.isSafeInteger)
+      .filter((n) => n > 0),
+  );
+  const wanted = requested[0];
+  const preferred = Number(params.get("staff"));
+  const repeat = params.has("repeat");
+  const [composition, setComposition] = useState(!repeat);
+  const [warning, setWarning] = useState("");
   const [choice, select] = useState(null);
   const [unavailable, setUnavailable] = useState([]);
   const [missing, setMissing] = useState([]);
@@ -99,7 +119,7 @@ function VisitScreen({ book, owner, staff }) {
   const [preview, setPreview] = useState(null);
   const [move, setMove] = useState(null);
   const [date, setDate] = useState("");
-  const [mode, setMode] = useState("AUTO");
+  const [mode, setMode] = useState(preferred || repeat ? "" : "AUTO");
   const [extra, setExtra] = useState([]);
   const [slots, setSlots] = useState(null);
   const [review, setReview] = useState(null);
@@ -123,6 +143,30 @@ function VisitScreen({ book, owner, staff }) {
         if (live && book) {
           if (!Array.isArray(result?.offers) || !Array.isArray(result.missing))
             throw new Error("Booking details were not returned. Please retry.");
+          const compatible = result.offers.filter(
+            (offer) =>
+              (!wanted || offer.service === wanted) &&
+              requested.every((service) =>
+                result.offers.some(
+                  (item) => item.staff === offer.staff && item.service === service,
+                ),
+              ),
+          );
+          if (requested.length && !compatible.length) {
+            select(-1);
+            setExtra([]);
+            setWarning("The previous services are unavailable together. Choose a new selection.");
+          } else {
+            if (wanted) setExtra(requested.slice(1));
+            if (preferred && compatible.some((item) => item.staff === preferred)) {
+              setBarber(preferred);
+              if (!wanted) select(compatible.find((item) => item.staff === preferred).service);
+            } else if (preferred) {
+              setWarning(
+                "Your previous barber is unavailable for this selection. Choose another barber or preference.",
+              );
+            }
+          }
           setUnavailable(result.unavailable ?? []);
           setData(result.offers);
           setMissing(result.missing);
@@ -150,7 +194,21 @@ function VisitScreen({ book, owner, staff }) {
       controller.abort();
       window.removeEventListener("appointments-changed", changed);
     };
-  }, [book, shopId, bookingId, owner, staff, revision, page, query, status, day]);
+  }, [
+    book,
+    shopId,
+    bookingId,
+    owner,
+    staff,
+    revision,
+    page,
+    query,
+    status,
+    day,
+    requested,
+    preferred,
+    wanted,
+  ]);
 
   async function run(fn) {
     if (busy) return;
@@ -191,6 +249,8 @@ function VisitScreen({ book, owner, staff }) {
     setReview(null);
     setGuests([]);
     setBarber(0);
+    if (preferred || repeat) setMode("");
+    if (repeat) setComposition(false);
   }
 
   async function check() {
@@ -304,6 +364,7 @@ function VisitScreen({ book, owner, staff }) {
       {book && data && services.length > 0 && (
         <section className={card}>
           <h2 className="text-xl font-bold">{services[0].salon}</h2>
+          {warning && <p role="status">{warning}</p>}
           {!option && (
             <p role="status">
               {selected === -1
@@ -360,12 +421,22 @@ function VisitScreen({ book, owner, staff }) {
                 if (!val.startsWith("staff-")) setMode(val);
               }}
             >
+              {preferred || repeat ? (
+                <option value="" disabled>
+                  Choose a barber preference
+                </option>
+              ) : null}
               <option value="AUTO">Balance workloads</option>
               <option value="ANY">Any available barber</option>
               <option value="FASTEST">Earliest finish</option>
               {team.map((x) => (
                 <option key={x.staff} value={"staff-" + x.staff}>
                   {x.barber}
+                  {x.votes === 0
+                    ? " - New"
+                    : x.votes
+                      ? " - " + x.average + "/5 (" + x.votes + ")"
+                      : ""}
                 </option>
               ))}
             </select>
@@ -383,9 +454,25 @@ function VisitScreen({ book, owner, staff }) {
               }}
             />
           </label>
+          {repeat && (
+            <label className="block py-3">
+              <input
+                type="checkbox"
+                checked={composition}
+                onChange={(e) => {
+                  setComposition(e.target.checked);
+                  setSlots(null);
+                  setReview(null);
+                }}
+              />
+              I confirm this new selection. Previous guests are not included.
+            </label>
+          )}
           <button
             className={button}
-            disabled={busy || !date || !option || !team.length}
+            disabled={
+              busy || !date || !option || !team.length || (!barber && !mode) || !composition
+            }
             onClick={() => run(check)}
           >
             Find times
@@ -773,7 +860,26 @@ function VisitScreen({ book, owner, staff }) {
                   {v.source} {v.method} · {v.payment_status || (v.paid ? "Captured" : "")}
                 </p>
                 {!owner && !staff && (
-                  <Link to={"/booking/" + v.slug + "/services"}>Book again</Link>
+                  <Link
+                    to={
+                      "/booking/" +
+                      v.slug +
+                      "/services" +
+                      (v.state === "DONE" && !v.group_id && v.repeat_services
+                        ? "?" +
+                          new URLSearchParams({
+                            repeat: "1",
+                            services: v.repeat_services,
+                            staff: v.staff,
+                          })
+                        : "")
+                    }
+                  >
+                    Book again
+                  </Link>
+                )}
+                {v.state === "DONE" && !v.group_id && v.source === "ONLINE" && (
+                  <VisitReview visit={v.id} scope={data.queueScope} />
                 )}
                 {v.refund && <p>Refund · {v.refund.replaceAll("_", " ")}</p>}
                 {!staff &&

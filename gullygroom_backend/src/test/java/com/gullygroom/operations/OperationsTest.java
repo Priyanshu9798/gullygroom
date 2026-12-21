@@ -836,6 +836,7 @@ class OperationsTest {
             .payments("order_" + shop);
         visits.action(h.id(), "sync", null);
         assertThat(state(h.id())).isEqualTo("EXPIRED");
+        assertThat(db.queryForObject("select count(*) from review_receipts where visit=?",Integer.class,h.id())).isZero();
         assertThat(
             db.queryForObject("select count(*) from visit_refunds where visit=?", Integer.class, h.id())
         ).isOne();
@@ -1564,6 +1565,7 @@ class OperationsTest {
         visits.action(w.id(), "start", null);
         visits.action(w.id(), "finish", null);
         assertThat(state(w.id())).isEqualTo("DONE");
+        assertThat(reviews.status(w.id())).containsEntry("available",false);
         assertThatThrownBy(() -> visits.action(w.id(), "stop", null)).isInstanceOf(RuntimeException.class);
     }
 
@@ -2008,7 +2010,1096 @@ class OperationsTest {
         var gallery=new MediaLibrary.Target(MediaLibrary.Kind.GALLERY,shop,shop);
         for(int i=0;i<media.galleryLimit;i++) finish(ticket(gallery).id());
         assertThatThrownBy(()->ticket(gallery)).isInstanceOf(ConflictException.class);
-        for(int i=media.galleryLimit;i<media.grants;i++)ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop));
+        for(int i=media.galleryLimit;i<media.grants;i++)
+            media.remove(ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop)).id());
         assertThatThrownBy(()->ticket(gallery)).isInstanceOf(RateLimitExceededException.class);
+    }
+
+    @Autowired com.gullygroom.shop.ShopPublicService directoryService;
+    @Autowired Reputation reputation;
+    @Autowired ReviewService reviews;
+    @Autowired ReviewDiscussion discussion;
+    @Autowired Retention retention;
+
+    private UUID completeLinkedReviewVisit() throws Exception {
+        var id = ordered().id();
+        db.update("update shop_staff set user_id=? where id=?",customer,staff);
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var bytes = mapper.writeValueAsBytes(Map.of("event","payment.captured","payload",
+            Map.of("payment",Map.of("entity",payment("captured",500)))));
+        payments.webhook(bytes,sign(bytes));
+        var salon = ReviewService.Subject.SALON;
+        var input = mapper.valueToTree(Map.of("rating",5,"text","Excellent"));
+        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
+        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments);
+        login(owner);
+        for(String action : List.of("checkin","start","finish"))
+            new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));
+        assertThat(state(id)).isEqualTo("DONE");
+        return id;
+    }
+
+    private long visitCustomer(UUID id) {
+        return db.queryForObject("select customer from gg_visits where id=?",Long.class,id);
+    }
+
+    private void attest(UUID id) {
+        login(customer);
+        reviews.confirm(id, ReviewService.Confirmation.PERFORMED);
+        login(visitCustomer(id));
+        reviews.confirm(id, ReviewService.Confirmation.RECEIVED);
+    }
+
+    @Test
+    void reviewProofAndConsumption() throws Exception {
+        UUID id = completeLinkedReviewVisit();
+        long buyer = visitCustomer(id);
+        var input = new tools.jackson.databind.ObjectMapper().valueToTree(Map.of("rating",5,"text","Excellent"));
+        var salon = ReviewService.Subject.SALON;
+        var barber = ReviewService.Subject.BARBER;
+        assertThatThrownBy(()->reviews.confirm(id,ReviewService.Confirmation.PERFORMED))
+            .isInstanceOf(ResourceNotFoundException.class);
+        login(buyer);
+        assertThat(inbox.page(0).toString()).contains("review=false","rebook=false");
+        retention.consent(Retention.Kind.REVIEW,true);
+        retention.consent(Retention.Kind.REBOOK,true);
+        reviews.confirm(id,ReviewService.Confirmation.RECEIVED);
+        assertThat(db.queryForObject("select kind from retention_jobs where visit=?",String.class,id)).isEqualTo("REVIEW");
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW'",Integer.class,id)).isOne();
+        login(customer);
+        reviews.confirm(id,ReviewService.Confirmation.PERFORMED);
+        login(user(slug+"otherbuyer@example.invalid","CUSTOMER"));
+        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
+        login(buyer);
+        retention.dispatch();
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW' and delivery='SKIPPED' and not obsolete",Integer.class,id)).isOne();
+        retention.consent(Retention.Kind.REVIEW,false);
+        assertThat(inbox.page(0).toString()).contains("review=false","rebook=true","reminders=true").doesNotContain("Review your visit");
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','Test','Test','482001')",shop);
+        var first = reviews.publish(id,barber,input);
+        var writers=Executors.newFixedThreadPool(2);
+        UUID second;
+        try {
+            var barrier=new CyclicBarrier(2);
+            Callable<UUID> publish=()->{
+                login(buyer);
+                barrier.await(10,TimeUnit.SECONDS);
+                try { return reviews.publish(id,salon,input); }
+                catch(ConflictException consumed) { return null; }
+                finally { clear(); }
+            };
+            var winners=new ArrayList<UUID>();
+            for(var future:writers.invokeAll(List.of(publish,publish))) {
+                var saved=future.get();
+                if(saved!=null) winners.add(saved);
+            }
+            assertThat(winners).hasSize(1);
+            second=winners.getFirst();
+        } finally {writers.shutdownNow();}
+        assertThat(directoryService.listPublicShops("Test",null,null,null,null,4,false,0,10).toString()).contains(slug,"votes=1");
+        assertThat(directoryService.listPublicShops("Test",null,null,null,null,0,true,0,10).toString()).doesNotContain(slug);
+        mockMedia();
+        var target=new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,db.queryForObject(
+            "select media_target from visit_reviews where id=?",Long.class,second));
+        var photo=finish(ticket(target).id());
+        assertThat(photo.sources()).isEmpty();
+        finish(ticket(target).id());
+        finish(ticket(target).id());
+        assertThatThrownBy(()->ticket(target)).isInstanceOf(ConflictException.class);
+        assertThat(media.directory(slug)).isEmpty();
+        when(storage.avatar(any(),anyLong())).thenReturn(new byte[]{42});
+        assertThat(media.publishedPhoto(photo.id(),slug)).containsExactly(42);
+        login(owner);
+        assertThatThrownBy(()->media.list(target)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(buyer);
+        var publicReviews = new PublicReviews(db);
+        assertThat(publicReviews.list(slug,0).toString()).contains("Excellent","count=1").doesNotContain(id.toString(),"full_name");
+        assertThat(reviews.status(id)).containsEntry("received",true).containsEntry("performed",true);
+        assertThat(publicReviews.list(slug,0,PublicReviews.Order.HIGHEST,staff).toString()).contains("count=1","Excellent").doesNotContain("recipient");
+        assertThat(PublicReviews.display("First Last")).isEqualTo("First L.");
+        assertThat(PublicReviews.display("person@example.invalid")).isEqualTo("Customer");
+        reviews.edit(first,0,input);
+        assertThatThrownBy(()->reviews.edit(first,0,input)).isInstanceOf(ConflictException.class);
+        db.update("update visit_reviews set published=now()-interval '48 hours' where id=?",first);
+        assertThatThrownBy(()->reviews.edit(first,1,input)).isInstanceOf(ConflictException.class);
+        login(user(slug+"otherowner@example.invalid","OWNER"));
+        var message=new ReviewDiscussion.Message("Thanks",0);
+        assertThatThrownBy(()->discussion.reply(second,message)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(owner);
+        assertThat(reputation.report(shop,7,null,null).toString()).contains("awaiting=1","retention=[]","votes=1").doesNotContain("recipient");
+        assertThatThrownBy(()->reputation.report(shop,7,LocalDate.now().minusDays(365),LocalDate.now())).isInstanceOf(BusinessRuleException.class);
+        login(customer);
+        assertThat(reputation.report(null,90,null,null).toString()).contains("votes=1","Excellent").doesNotContain("retention");
+        assertThatThrownBy(()->reputation.report(shop,30,null,null)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(owner);
+        discussion.reply(second,message);
+        assertThat(discussion.owner(shop,0).toString()).contains("Thanks");
+        discussion.report(second,ReviewDiscussion.Reason.SPAM);
+        assertThatThrownBy(()->media.evidence(second,photo.id())).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(()->discussion.report(second,ReviewDiscussion.Reason.SPAM)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(()->discussion.queue(0)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(buyer);
+        reviews.edit(second,1,input);
+        assertThat(publicReviews.list(slug,0).toString()).contains("Thanks","edited=true");
+        long admin=user(slug+"admin@example.invalid","ADMIN");
+        login(admin);
+        assertThat(discussion.queue(0).toString()).contains("SPAM",photo.id().toString());
+        assertThat(media.evidence(second,photo.id())).containsExactly(42);
+        assertThatThrownBy(()->media.evidence(first,photo.id())).isInstanceOf(ResourceNotFoundException.class);
+        var moderators=Executors.newFixedThreadPool(2);
+        try {
+            var barrier=new CyclicBarrier(2);
+            Callable<Boolean> hide=()->{
+                login(admin);
+                barrier.await(10,TimeUnit.SECONDS);
+                try {
+                    discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.HIDE,ReviewDiscussion.Reason.SPAM,2));
+                    return true;
+                } catch(ConflictException stale) { return false; }
+                finally { clear(); }
+            };
+            var results=moderators.invokeAll(List.of(hide,hide));
+            assertThat(List.of(results.get(0).get(),results.get(1).get())).containsExactlyInAnyOrder(true,false);
+            assertThat(db.queryForObject("select count(*) from review_history where review=? and action='HIDE'",Integer.class,second)).isOne();
+        } finally {moderators.shutdownNow();}
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        login(buyer);
+        var appeal=new ReviewDiscussion.Message("Please reconsider",3);
+        discussion.appeal(second,appeal);
+        assertThatThrownBy(()->discussion.appeal(second,appeal)).isInstanceOf(ConflictException.class);
+        login(admin);
+        discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.ACCEPT_APPEAL,ReviewDiscussion.Reason.VERIFIED,4));
+        assertThat(publicReviews.list(slug,0).toString()).contains("count=0");
+        discussion.decide(second,new ReviewDiscussion.Decision(ReviewDiscussion.Action.RESTORE,ReviewDiscussion.Reason.VERIFIED,5));
+        assertThat(publicReviews.list(slug,0).toString()).contains("count=1");
+        assertThatThrownBy(()->media.evidence(second,photo.id())).isInstanceOf(ResourceNotFoundException.class);
+        login(buyer);
+        reviews.delete(second,6);
+        assertThat(db.queryForObject("select count(*) from review_replies where review=?",Integer.class,second)).isZero();
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForObject("select count(*) from media_assets where actor=? and state='DELETING'",Integer.class,buyer)).isEqualTo(3);
+        assertThat(publicReviews.list(slug,0).toString()).contains("count=0").doesNotContain("Excellent");
+        assertThat(db.queryForObject("select rating is null and body is null from visit_reviews where id=?",Boolean.class,second)).isTrue();
+        assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ConflictException.class);
+        db.update("update review_receipts set completed=now()-interval '720 hours' where visit=?",id);
+        db.update("update retention_jobs set due=now() where visit=? and kind='REBOOK'",id);
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REBOOK' and delivery='SKIPPED'",Integer.class,id)).isOne();
+        assertThatThrownBy(()->reviews.confirm(id,ReviewService.Confirmation.RECEIVED)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void reviewStrictRatingAndUnicode() {
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        for(Object rating : List.of(0,6,2.5,"3",true))
+            assertThatThrownBy(()->ReviewService.Content.parse(mapper.valueToTree(Map.of("rating",rating))))
+                .isInstanceOf(BusinessRuleException.class);
+        String symbol = Character.toString(0x1f600);
+        var valid = mapper.valueToTree(Map.of("rating",1,"text",symbol.repeat(500)));
+        assertThat(ReviewService.Content.parse(valid).text()).isEqualTo(symbol.repeat(500));
+        assertThatThrownBy(()->ReviewService.Content.parse(mapper.valueToTree(Map.of("rating",1,"text",symbol.repeat(501)))))
+            .isInstanceOf(BusinessRuleException.class);
+    }
+
+    @Autowired Favourites favourites;
+
+    @Test
+    void favouritesAreScopedAndRemovableWhenClosed() throws Exception {
+        prepare();
+        assertThatThrownBy(()->favourites.save(slug,null)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        long buyer=user(slug+"saved@example.invalid","CUSTOMER");
+        login(buyer);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            Callable<Object> save=()->{login(buyer); return favourites.save(slug,null);};
+            for(var result:pool.invokeAll(List.of(save,save))) result.get(10,TimeUnit.SECONDS);
+        } finally { pool.shutdownNow(); }
+        favourites.save(slug,staff);
+        favourites.save(slug,staff);
+        assertThat(db.queryForObject("select count(*) from customer_favourites where customer=?",Integer.class,buyer)).isEqualTo(2);
+        assertThat(favourites.page(0).toString()).contains("available=true");
+        login(user(slug+"different@example.invalid","CUSTOMER"));
+        favourites.remove(slug,null);
+        assertThat(favourites.page(0).toString()).contains("rows=[]");
+        login(buyer);
+        db.update("update shop_staff set bookable=false where id=?",staff);
+        assertThat(favourites.page(0).toString()).contains("available=false","available=true");
+        db.update("update shops set status='SUSPENDED' where id=?",shop);
+        assertThat(favourites.page(0).toString()).doesNotContain("available=true");
+        favourites.remove(slug,staff);
+        favourites.remove(slug,staff);
+        favourites.remove(slug,null);
+        assertThat(favourites.page(0).toString()).contains("rows=[]");
+    }
+
+    @Test
+    void reviewRefundsDoNotOverrideIndependentEligibility() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        attest(visit);
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=?",Integer.class,visit)).isZero();
+        db.update("""
+            insert into visit_refunds(payment,visit,amount,status,reason)
+            select payment,id,250,'PROCESSED','Local partial refund' from gg_visits where id=?
+            """,visit);
+        var score=new tools.jackson.databind.ObjectMapper().valueToTree(Map.of("rating",4));
+        reviews.publish(visit,ReviewService.Subject.SALON,score);
+        db.update("update visit_refunds set amount=500 where visit=?",visit);
+        var feed=new PublicReviews(db);
+        assertThat(feed.list(slug,0).toString()).contains("count=1","average=4");
+        db.update("update review_receipts set restricted=true where visit=?",visit);
+        assertThat(feed.list(slug,0).toString()).contains("count=0","average=null");
+        assertThatThrownBy(()->reviews.publish(visit,ReviewService.Subject.BARBER,score))
+            .isInstanceOf(ResourceNotFoundException.class);
+        db.update("update review_receipts set restricted=false where visit=?",visit);
+        reviews.publish(visit,ReviewService.Subject.BARBER,score);
+        assertThat(feed.list(slug,0,PublicReviews.Order.LOWEST,staff).toString()).contains("count=1");
+    }
+
+    @Test
+    void reviewNoShowCannotConfirm() throws Exception {
+        UUID visit=ordered().id();
+        var buyer=visitCustomer(visit);
+        db.update("update shop_staff set user_id=? where id=?",customer,staff);
+        doReturn(List.of(payment("captured",500))).when(gateway).payments("order_"+shop);
+        visits.action(visit,"sync",null);
+        login(owner);
+        var actions=new VisitActions(new SalonAccess(db),allocator,
+            Clock.fixed(bookingTime().plusSeconds(1800),ZoneOffset.UTC),payments);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(visit,"noshow",null,10));
+        assertThat(state(visit)).isEqualTo("NO_SHOW");
+        login(buyer);
+        assertThat(reviews.status(visit)).containsEntry("available",false);
+        assertThatThrownBy(()->reviews.confirm(visit,ReviewService.Confirmation.RECEIVED))
+            .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void reviewDispatchRollbackAndOptOut() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        retention.consent(Retention.Kind.REVIEW,true);
+        retention.consent(Retention.Kind.REBOOK,true);
+        var transaction=new TransactionTemplate(transactions);
+        transaction.executeWithoutResult(status->{
+            attest(visit);
+            assertThat(db.queryForObject("select count(*) from retention_jobs where visit=?",Integer.class,visit)).isEqualTo(2);
+            status.setRollbackOnly();
+        });
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=?",Integer.class,visit)).isZero();
+        transaction.executeWithoutResult(status->{
+            attest(visit);
+            retention.consent(Retention.Kind.REVIEW,false);
+            retention.consent(Retention.Kind.REBOOK,false);
+        });
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=? and status='SUPPRESSED'",Integer.class,visit)).isEqualTo(2);
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event in ('REBOOK','REVIEW')",Integer.class,visit)).isZero();
+    }
+
+    @Test
+    void reviewDispatcherSkipsUncommittedOptOut() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        retention.consent(Retention.Kind.REVIEW,true);
+        attest(visit);
+        String job="select status from retention_jobs where visit=? and kind='REVIEW'";
+        String messages="select count(*) from booking_inbox where visit=? and event='REVIEW'";
+        assertThat(db.queryForObject(job,String.class,visit)).isEqualTo("WAITING");
+        var worker=Executors.newSingleThreadExecutor();
+        try {
+            new TransactionTemplate(transactions).executeWithoutResult(status->{
+                login(buyer);
+                retention.consent(Retention.Kind.REVIEW,false);
+                var dispatch=worker.submit(retention::dispatch);
+                org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->{dispatch.get(10,TimeUnit.SECONDS);});
+                assertThat(db.queryForObject(messages,Integer.class,visit)).isZero();
+            });
+        } finally {worker.shutdownNow();}
+        retention.dispatch();
+        assertThat(db.queryForObject(job,String.class,visit)).isEqualTo("SUPPRESSED");
+        assertThat(db.queryForObject(messages,Integer.class,visit)).isZero();
+    }
+
+    @Test
+    void reviewConcurrentDispatchAndOwnerReplies() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        login(visitCustomer(visit));
+        retention.consent(Retention.Kind.REVIEW,true);
+        attest(visit);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var workers=new CyclicBarrier(2);
+            Callable<Boolean> run=()->{
+                workers.await(10,TimeUnit.SECONDS);
+                retention.dispatch();
+                return true;
+            };
+            for(var future:pool.invokeAll(List.of(run,run))) assertThat(future.get()).isTrue();
+            assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW'",Integer.class,visit)).isOne();
+            var score=new tools.jackson.databind.ObjectMapper().valueToTree(Map.of("rating",3));
+            UUID review=reviews.publish(visit,ReviewService.Subject.SALON,score);
+            var barrier=new CyclicBarrier(2);
+            Callable<Boolean> write=()->{
+                login(owner);
+                try {
+                    barrier.await(10,TimeUnit.SECONDS);
+                    discussion.reply(review,new ReviewDiscussion.Message("Reply",0));
+                    return true;
+                } catch(ConflictException stale) {return false;}
+                finally {clear();}
+            };
+            var writes=pool.invokeAll(List.of(write,write));
+            assertThat(List.of(writes.get(0).get(),writes.get(1).get())).containsExactlyInAnyOrder(true,false);
+            login(customer);
+            assertThatThrownBy(()->discussion.reply(review,new ReviewDiscussion.Message("Denied",1)))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+            login(owner);
+            discussion.reply(review,new ReviewDiscussion.Message("Edited",1));
+            assertThat(discussion.owner(shop,0).toString()).contains("Edited");
+            discussion.removeReply(review,2);
+            assertThat(discussion.owner(shop,0).toString()).contains("reply=null");
+        } finally {pool.shutdownNow();}
+    }
+    @Test
+    void reviewFraudRestriction() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        retention.consent(Retention.Kind.REVIEW,true);
+        retention.consent(Retention.Kind.REBOOK,true);
+        attest(visit);
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",5);
+        var salon=reviews.publish(visit,ReviewService.Subject.SALON,score);
+        reviews.publish(visit,ReviewService.Subject.BARBER,score);
+        mockMedia();
+        var target=new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,db.queryForObject(
+            "select media_target from visit_reviews where id=?",Long.class,salon));
+        var photo=finish(ticket(target).id());
+        when(storage.avatar(any(),anyLong())).thenReturn(new byte[]{42});
+        assertThat(media.publishedPhoto(photo.id(),slug)).containsExactly(42);
+        UUID reference=UUID.randomUUID();
+        var decision=new ReviewDiscussion.FraudDecision(reference,true);
+        login(owner);
+        discussion.report(salon,ReviewDiscussion.Reason.FAKE);
+        assertThatThrownBy(()->discussion.restrict(visit,decision))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        long admin=user(slug+"fraud@example.invalid","ADMIN");
+        login(admin);
+        assertThatThrownBy(()->discussion.restrict(visit,new ReviewDiscussion.FraudDecision(reference,false)))
+            .isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(()->discussion.restrict(visit,new ReviewDiscussion.FraudDecision(null,true)))
+            .isInstanceOf(BusinessRuleException.class);
+        String votes="select count(*) from eligible_ratings where visit=?";
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isEqualTo(2);
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=? and status='WAITING'",Integer.class,visit)).isEqualTo(2);
+        discussion.restrict(visit,decision);
+        assertThatThrownBy(()->discussion.restrict(visit,decision)).isInstanceOf(ConflictException.class);
+        assertThat(db.queryForObject("select actor from review_fraud_restrictions where visit=? and case_reference=?",
+            Long.class,visit,reference)).isEqualTo(admin);
+        assertThat(discussion.queue(0).toString()).contains("restricted=true");
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isZero();
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from retention_jobs where visit=? and status='SUPPRESSED'",Integer.class,visit)).isEqualTo(2);
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event in ('REVIEW','REBOOK')",Integer.class,visit)).isZero();
+        login(buyer);
+        assertThat(reviews.status(visit).toString()).contains("open=false","editable=false").doesNotContain("editable=true");
+        assertThatThrownBy(()->reviews.edit(salon,0,score)).isInstanceOf(ConflictException.class);
+        var active=(Map<?,?>) asAdminRestriction(admin,visit);
+        var correction=new ReviewDiscussion.Reversal((UUID)active.get("decision"),ReviewDiscussion.Correction.WRONG_VISIT);
+        login(owner);
+        assertThatThrownBy(()->discussion.reverse(visit,correction))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        login(admin);
+        assertThatThrownBy(()->discussion.reverse(visit,new ReviewDiscussion.Reversal(correction.decision(),null)))
+            .isInstanceOf(BusinessRuleException.class);
+        discussion.decide(salon,new ReviewDiscussion.Decision(ReviewDiscussion.Action.HIDE,ReviewDiscussion.Reason.SPAM,0));
+        var barrier=new CyclicBarrier(2);
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            Callable<Boolean> reverse=()->{
+                login(admin);
+                try {
+                    barrier.await(10,TimeUnit.SECONDS);
+                    discussion.reverse(visit,correction);
+                    return true;
+                } catch(ConflictException stale) {return false;}
+                finally {clear();}
+            };
+            var result=pool.invokeAll(List.of(reverse,reverse),20,TimeUnit.SECONDS);
+            assertThat(List.of(result.getFirst().get(),result.getLast().get())).containsExactlyInAnyOrder(true,false);
+        }
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isOne();
+        assertThatThrownBy(()->media.publishedPhoto(photo.id(),slug)).isInstanceOf(ResourceNotFoundException.class);
+        discussion.decide(salon,new ReviewDiscussion.Decision(ReviewDiscussion.Action.RESTORE,ReviewDiscussion.Reason.VERIFIED,1));
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isEqualTo(2);
+        assertThat(media.publishedPhoto(photo.id(),slug)).containsExactly(42);
+        assertThat(db.queryForObject("select status from retention_jobs where visit=? and kind='REVIEW'",String.class,visit)).isEqualTo("SUPPRESSED");
+        assertThat(db.queryForObject("select status from retention_jobs where visit=? and kind='REBOOK'",String.class,visit)).isEqualTo("WAITING");
+        discussion.restrict(visit,new ReviewDiscussion.FraudDecision(UUID.randomUUID(),true));
+        assertThatThrownBy(()->discussion.reverse(visit,correction)).isInstanceOf(ConflictException.class);
+        assertThat(db.queryForObject(votes,Integer.class,visit)).isZero();
+        assertThat(db.queryForObject("""
+            select count(*) from review_fraud_restrictions where visit=? and actor=? and case_reference=?
+            and reversed_by=? and reversed_at is not null and reversal_reason='WRONG_VISIT'
+            """,Integer.class,visit,admin,reference,admin)).isOne();
+        login(buyer);
+        reviews.delete(salon,2);
+    }
+
+    private Object asAdminRestriction(long admin,UUID visit) {
+        login(admin);
+        return discussion.activeRestriction(visit);
+    }
+
+    @Test
+    void reviewCorrectionPreservesOptOut() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        retention.consent(Retention.Kind.REVIEW,true);
+        retention.consent(Retention.Kind.REBOOK,true);
+        attest(visit);
+        long admin=user(slug+"correct@example.invalid","ADMIN");
+        login(admin);
+        var result=(Map<?,?>)discussion.restrict(visit,new ReviewDiscussion.FraudDecision(UUID.randomUUID(),true));
+        login(buyer);
+        retention.consent(Retention.Kind.REBOOK,false);
+        retention.consent(Retention.Kind.REBOOK,true);
+        login(admin);
+        discussion.reverse(visit,new ReviewDiscussion.Reversal((UUID)result.get("decision"),ReviewDiscussion.Correction.CASE_OVERTURNED));
+        retention.dispatch();
+        retention.dispatch();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and event='REVIEW'",Integer.class,visit)).isOne();
+        assertThat(db.queryForObject("select status from retention_jobs where visit=? and kind='REBOOK'",String.class,visit)).isEqualTo("SUPPRESSED");
+    }
+
+    @Test
+    void reviewPagedMembershipAndPerformance() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        attest(visit);
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",5);
+        reviews.publish(visit,ReviewService.Subject.SALON,score);
+        reviews.publish(visit,ReviewService.Subject.BARBER,score);
+        long buyer=visitCustomer(visit);
+        favourites.save(slug,null);
+        favourites.save(slug,staff);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            db.update("""
+                with added as (
+                    insert into shop_staff(shop_id,display_name)
+                    select ?, 'Fixture '||n from generate_series(1,1000) n returning id,shop_id
+                )
+                insert into customer_favourites(customer,shop,staff) select ?,shop_id,id from added
+                """,shop,buyer);
+            Map<?,?> page=(Map<?,?>)favourites.page(0);
+            var rows=(List<?>)page.get("rows");
+            assertThat(rows).hasSize(30);
+            assertThat(page.get("total")).isEqualTo(1002L);
+            assertThat(page.get("more")).isEqualTo(true);
+            long cursor=(Long)((Map<?,?>)rows.getLast()).get("id");
+            assertThat(favourites.membership(slug,null)).isEqualTo(Map.of("saved",true));
+            assertThat(favourites.membership(slug,staff)).isEqualTo(Map.of("saved",true));
+            sampleLatency("page",()->favourites.page(cursor));
+            sampleLatency("membership",()->favourites.membership(slug,staff));
+            login(user(slug+"other-fan@example.invalid","CUSTOMER"));
+            assertThat(favourites.membership(slug,staff)).isEqualTo(Map.of("saved",false));
+        });
+        login(owner);
+        sampleLatency("rating",()->db.queryForList("select * from salon_scores where shop=?",shop));
+        sampleLatency("reputation",()->reputation.report(shop,7,null,null));
+    }
+
+    private void sampleLatency(String label,Runnable query) {
+        query.run();
+        long[] times=new long[20];
+        for(int i=0;i<times.length;i++) {
+            long start=System.nanoTime();
+            query.run();
+            times[i]=System.nanoTime()-start;
+        }
+        Arrays.sort(times);
+        System.out.printf(Locale.ROOT,"RC latency %s median=%.3f p95=%.3f ms%n",label,
+            (times[9]+times[10])/2e6,times[18]/1e6);
+    }
+
+    @Test
+    void reviewRestrictionSerializesAllWrites() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        long buyer=visitCustomer(visit);
+        login(buyer);
+        reviews.confirm(visit,ReviewService.Confirmation.RECEIVED);
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",4);
+        UUID review=reviews.publish(visit,ReviewService.Subject.SALON,score);
+        mockMedia();
+        var target=new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,db.queryForObject(
+            "select media_target from visit_reviews where id=?",Long.class,review));
+        UUID photo=finish(ticket(target).id()).id();
+        long admin=user(slug+"race@example.invalid","ADMIN");
+        var tx=new TransactionTemplate(transactions);
+        try(var executor=Executors.newSingleThreadExecutor()) {
+            for(String op:List.of("edit","authorize","order","finish")) {
+                login(buyer);
+                UUID pending=op.equals("finish")?ticket(target).id():null;
+                login(admin);
+                var done=new CountDownLatch(1);
+                var release=new CountDownLatch(1);
+                var incident=executor.submit(()->{
+                    login(admin);
+                    try {
+                        return tx.execute(status->{
+                            var result=(Map<?,?>)discussion.restrict(visit,new ReviewDiscussion.FraudDecision(UUID.randomUUID(),true));
+                            done.countDown();
+                            awaitRelease(release);
+                            return (UUID)result.get("decision");
+                        });
+                    } finally {clear();}
+                });
+                assertThat(done.await(10,TimeUnit.SECONDS)).isTrue();
+                login(buyer);
+                var waiter=Executors.newSingleThreadExecutor();
+                try {
+                    var write=waiter.submit(()->{
+                        login(buyer);
+                        try {
+                            switch(op) {
+                                case "edit" -> reviews.edit(review,0,score);
+                                case "authorize" -> ticket(target);
+                                case "order" -> media.order(target,List.of(photo));
+                                case "finish" -> finish(pending);
+                            }
+                            return false;
+                        } catch(ResourceNotFoundException | ConflictException denied) {return true;}
+                        finally {clear();}
+                    });
+                    long limit=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+                    boolean blocked=false;
+                    while(!write.isDone() && System.nanoTime()<limit) {
+                        blocked=db.queryForObject("""
+                            select exists(select from pg_stat_activity where datname=current_database()
+                              and wait_event_type='Lock' and query like '%review_receipts%' and cardinality(pg_blocking_pids(pid))>0)
+                            """,Boolean.class);
+                        if(blocked) break;
+                        Thread.sleep(10);
+                    }
+                    release.countDown();
+                    assertThat(blocked).as(op).isTrue();
+                    assertThat(write.get(10,TimeUnit.SECONDS)).isTrue();
+                } finally {release.countDown();waiter.shutdownNow();}
+                login(admin);
+                discussion.reverse(visit,new ReviewDiscussion.Reversal(incident.get(10,TimeUnit.SECONDS),ReviewDiscussion.Correction.WRONG_VISIT));
+                if(pending!=null) {
+                    assertThat(db.update("update media_assets set retry_at=now() where id=? and state='DELETING'",pending)).isOne();
+                    media.clean();
+                    verify(storage).delete("gg_"+pending);
+                }
+            }
+        }
+        login(buyer);
+        reviews.edit(review,0,score);
+        media.order(target,List.of(photo));
+    }
+
+    private static void awaitRelease(CountDownLatch latch) {
+        try { if(!latch.await(15,TimeUnit.SECONDS)) throw new AssertionError("Lock release timeout"); }
+        catch(InterruptedException e) {Thread.currentThread().interrupt();throw new AssertionError(e);}
+    }
+
+    private record ReviewPair(long one,long two,List<MediaLibrary.Target> targets) {}
+
+    private ReviewPair twoCustomerReviews() throws Exception {
+        UUID first=completeLinkedReviewVisit();
+        long one=visitCustomer(first), two=user(slug+"second@example.invalid","CUSTOMER");
+        UUID other=UUID.randomUUID();
+        db.update("""
+            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,
+                notes,state,deadline,payment,actor,source)
+            select ?,?,shop,staff,chair,service,starts-interval '7 days',finishes-interval '7 days',
+                released-interval '7 days',price,token,notes,'DONE',deadline,?,actor,'ONLINE'
+                from gg_visits where id=?
+            """,other,two,"test_"+other,first);
+        db.update("insert into review_receipts(visit,shop,recipient,performer,completed) values(?,?,?,?,now())",
+            other,shop,two,customer);
+        mockMedia();
+        var targets=new ArrayList<MediaLibrary.Target>();
+        for(UUID id:List.of(first,other)) {
+            login(visitCustomer(id));
+            reviews.confirm(id,ReviewService.Confirmation.RECEIVED);
+            UUID review=reviews.publish(id,ReviewService.Subject.SALON,new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",4));
+            targets.add(new MediaLibrary.Target(MediaLibrary.Kind.REVIEW,shop,
+                db.queryForObject("select media_target from visit_reviews where id=?",Long.class,review)));
+        }
+        return new ReviewPair(one,two,targets);
+    }
+
+    @Test
+    void reviewIndependentReservations() throws Exception {
+        var pair=twoCustomerReviews();
+        long one=pair.one(), two=pair.two();
+        var targets=pair.targets();
+        int operational=media.shopLimit, reviewLimit=media.reviewShopLimit;
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            media.shopLimit=1;
+            media.reviewShopLimit=1;
+            login(owner);
+            var cover=new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop);
+            var original=finish(ticket(cover).id());
+            var barrier=new CyclicBarrier(2);
+            List<Callable<MediaLibrary.Ticket>> claims=new ArrayList<>();
+            for(int i:List.of(0,1)) claims.add(()->{
+                login(i==0?one:two);
+                try {barrier.await(10,TimeUnit.SECONDS);return ticket(targets.get(i));}
+                catch(ConflictException full) {return null;}
+                finally {clear();}
+            });
+            var results=pool.invokeAll(claims,20,TimeUnit.SECONDS);
+            int winner=results.getFirst().get()!=null?0:1;
+            assertThat(results.get(1-winner).get()).isNull();
+            var grant=results.get(winner).get();
+            assertThat(grant).isNotNull();
+            db.update("update media_assets set expires=now()-interval '1 minute' where id=?",grant.id());
+            login(winner==0?two:one);
+            var target=targets.get(1-winner);
+            var photo=finish(ticket(target).id());
+            var next=media.authorize(target,200,"jpg",photo.id());
+            assertThatThrownBy(()->media.authorize(target,200,"jpg",photo.id())).isInstanceOf(ConflictException.class);
+            finish(next.id());
+            assertThatThrownBy(()->ticket(target)).isInstanceOf(ConflictException.class);
+            login(owner);
+            media.remove(original.id());
+            finish(ticket(cover).id());
+            login(winner==0?one:two);
+            assertThatThrownBy(()->finish(grant.id())).isInstanceOf(ConflictException.class);
+            media.reviewShopLimit=10;
+            for(int i=0;i<3;i++) ticket(targets.get(winner));
+            assertThatThrownBy(()->ticket(targets.get(winner))).isInstanceOf(ConflictException.class);
+        } finally {media.shopLimit=operational;media.reviewShopLimit=reviewLimit;}
+    }
+
+    @Test
+    void directoryCoverAndPagination() {
+        mockMedia();
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','Test','Test','482001')",shop);
+        finish(ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop)).id());
+        assertThat(directoryService.getPublicShopBySlug(slug).cover()).containsKey(640);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            for(int total:List.of(100,500)) {
+                db.update("""
+                    with added as (
+                      insert into shops(public_id,owner_user_id,name,slug,shop_type,status)
+                      select gen_random_uuid(),?,'Studio '||n,?||'-'||n,'GENTS','ACTIVE'
+                      from generate_series(1,?) n returning id
+                    )
+                    insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code)
+                    select id,'Road','Town',?,'Test','482001' from added
+                    """,owner,slug+total,total,"Batch"+total);
+                assertThat(directoryService.listPublicShops("Batch"+total,null,null,null,null,0,true,0,50).totalElements()).isZero();
+                db.update("""
+                    insert into users(email,password_hash,role,account_status,email_verified)
+                    select 'fan-'||shop_id||'-'||n||'@example.invalid','disabled','CUSTOMER','ACTIVE',true
+                    from shop_addresses cross join generate_series(1,5) n where city=?
+                    ""","Batch"+total);
+                db.update("""
+                    with staff_users as (
+                      insert into users(email,password_hash,role,account_status,email_verified)
+                      select 'staff-'||shop_id||'@example.invalid','disabled','STAFF','ACTIVE',true
+                      from shop_addresses where city=? returning id,email
+                    )
+                    insert into shop_staff(shop_id,user_id,display_name)
+                    select a.shop_id,u.id,'Barber' from shop_addresses a join staff_users u
+                    on u.email='staff-'||a.shop_id||'@example.invalid'
+                    ""","Batch"+total);
+                db.update("insert into shop_chairs(shop_id,number,name,status) select shop_id,1,'Chair','ACTIVE' from shop_addresses where city=?","Batch"+total);
+                db.update("""
+                    insert into shop_services(shop_id,name,category,price,duration,buffer,status)
+                    select shop_id,'Haircut','HAIR',100,30,0,'ACTIVE' from shop_addresses where city=?
+                    ""","Batch"+total);
+                db.update("""
+                    with completed as (
+                        insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,
+                            notes,state,deadline,payment,actor,source)
+                        select gen_random_uuid(),fan.id,a.shop_id,t.id,c.id,x.id,now()-(n*2+1)*interval '1 hour',
+                            now()-n*interval '2 hours',now()-n*interval '2 hours',100,500,'','DONE',now(),gen_random_uuid()::text,t.user_id,'ONLINE'
+                        from shop_addresses a join shop_staff t using(shop_id) join shop_chairs c using(shop_id)
+                        join shop_services x using(shop_id) cross join generate_series(1,5) n
+                        join users fan on fan.email='fan-'||a.shop_id||'-'||n||'@example.invalid' where a.city=?
+                        returning id,shop,customer,actor,finishes
+                    ), receipts as (
+                        insert into review_receipts(visit,shop,recipient,performer,completed,received)
+                        select id,shop,customer,actor,finishes,now() from completed returning visit
+                    )
+                    insert into visit_reviews(visit,subject,rating) select visit,'SALON',5 from receipts
+                    ""","Batch"+total);
+                for(boolean ranked:List.of(false,true)) {
+                    var seen=new HashSet<String>();
+                    for(int page=0;page<total/50;page++) {
+                        var result=directoryService.listPublicShops("Batch"+total,null,null,null,null,0,ranked,page,50);
+                        assertThat(result.totalElements()).isEqualTo(total);
+                        assertThat(result.hasNext()).isEqualTo(page<total/50-1);
+                        assertThat(result.items()).hasSize(50);
+                        for(var item:result.items()) assertThat(seen.add(item.slug())).isTrue();
+                    }
+                    assertThat(seen).hasSize(total);
+                }
+            }
+        });
+    }
+
+    @Test
+    void reviewLegacyRestrictionUpgrade() throws Exception {
+        try(var con=postgres.createConnection("");var st=con.createStatement()) {
+            st.execute("create database legacy_review");
+        }
+        var source=new org.springframework.jdbc.datasource.DriverManagerDataSource(
+            "jdbc:postgresql://"+postgres.getHost()+":"+postgres.getMappedPort(5432)+"/legacy_review",
+            postgres.getUsername(),postgres.getPassword());
+        var config=org.flywaydb.core.Flyway.configure().dataSource(source);
+        assertThat(config.target("25").load().migrate().migrationsExecuted).isEqualTo(25);
+        var legacy=new org.springframework.jdbc.core.JdbcTemplate(source);
+        legacy.execute("""
+            insert into users(email,password_hash,role,account_status,email_verified)
+              select lower(x)||'@example.invalid','disabled',x,'ACTIVE',true
+              from unnest(array['OWNER','CUSTOMER','ADMIN']) x;
+            insert into shops(public_id,owner_user_id,name,slug,shop_type,status)
+              select gen_random_uuid(),id,'Legacy','legacy','GENTS','ACTIVE' from users where role='OWNER';
+            insert into shop_staff(shop_id,user_id,display_name) select id,owner_user_id,'Owner' from shops;
+            insert into shop_chairs(shop_id,number,name,status) select id,1,'Chair','ACTIVE' from shops;
+            insert into shop_services(shop_id,name,category,price,duration,buffer,status)
+              select id,'Haircut','HAIR',100,30,0,'ACTIVE' from shops;
+            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,
+                notes,state,deadline,payment,actor,source)
+              select gen_random_uuid(),u.id,s.id,t.id,c.id,x.id,now()-interval '2 hours',now()-interval '1 hour',
+                now(),100,500,'','DONE',now(),'mock_payment',s.owner_user_id,'ONLINE'
+                from users u,shops s,shop_staff t,shop_chairs c,shop_services x where u.role='CUSTOMER';
+            insert into booking_preferences(recipient,review_opt_in,rebook_opt_in)
+              select customer,true,true from gg_visits on conflict(recipient) do update set review_opt_in=true,rebook_opt_in=true;
+            insert into review_receipts(visit,shop,recipient,performer,completed,received,performed)
+              select id,shop,customer,actor,now(),now(),now() from gg_visits;
+            insert into visit_reviews(visit,subject,rating,body)
+              select id,'SALON',5,'Preserved' from gg_visits;
+            insert into media_assets(id,provider,object_key,actor,shop,kind,target,state,format,width,height,bytes,asset_version,expires)
+              select gen_random_uuid(),'mock','fixture',r.recipient,r.shop,'REVIEW',v.media_target,'READY','jpg',640,480,1000,1,now()
+              from visit_reviews v join review_receipts r on r.visit=v.visit;
+            insert into retention_jobs(visit,kind,due,status) select id,'REBOOK',now(),'SUPPRESSED' from gg_visits;
+            update review_receipts set restricted=true;
+            insert into review_fraud_restrictions(visit,actor,case_reference)
+              select v.id,u.id,gen_random_uuid() from gg_visits v,users u where u.role='ADMIN';
+            """);
+        String audit="select visit,actor,case_reference,decided_at,reason from review_fraud_restrictions";
+        var original=legacy.queryForMap(audit);
+        UUID id=(UUID)original.get("visit");
+        assertThat(config.target("26").load().migrate().migrationsExecuted).isOne();
+        assertThat(legacy.queryForMap(audit)).isEqualTo(original);
+        assertThat(legacy.queryForObject("select count(*) from eligible_ratings",Integer.class)).isZero();
+        login((long)original.get("actor"));
+        var service=new ReviewDiscussion(new SalonAccess(legacy));
+        var tx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(source));
+        tx.executeWithoutResult(status->{
+            var incident=(Map<?,?>)service.activeRestriction(id);
+            service.reverse(id,new ReviewDiscussion.Reversal((UUID)incident.get("decision"),ReviewDiscussion.Correction.CASE_OVERTURNED));
+        });
+        var latest=config.target("latest").load();
+        assertThat(latest.migrate().migrationsExecuted).isOne();
+        latest.validate();
+        assertThat(legacy.queryForMap(audit)).isEqualTo(original);
+        assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);
+        assertThat(legacy.queryForObject("select state from media_assets",String.class)).isEqualTo("READY");
+        assertThat(legacy.queryForObject("select status from retention_jobs where suppressed_by is null",String.class)).isEqualTo("SUPPRESSED");
+    }
+
+    // Observe an actual PostgreSQL wait on this transaction, rather than assuming
+    // that starting a thread or sleeping means its SQL reached the intended lock.
+    private String blockedSql(int blocker,Future<?> waiting) {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+        while(!waiting.isDone() && System.nanoTime()<deadline) {
+            db.queryForList("select pg_stat_clear_snapshot()");
+            var sql=db.queryForList("""
+                select query from pg_stat_activity where datname=current_database()
+                and wait_event_type='Lock' and ?=any(pg_blocking_pids(pid))
+                """,String.class,blocker);
+            if(!sql.isEmpty()) return sql.getFirst();
+            java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+        }
+        throw new AssertionError("Expected a blocked transaction, completed="+waiting.isDone());
+    }
+
+    @Test
+    void reviewFinalizationHoldsBudgetAcrossExpiry() throws Exception {
+        var pair=twoCustomerReviews();
+        var paused=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        // Pause the real final transaction after its READY write. Neither the
+        // decoder nor the mocked provider runs inside this transaction.
+        var template=new TransactionTemplate(transactions) {
+            @Override public <T> T execute(org.springframework.transaction.support.TransactionCallback<T> work) {
+                return super.execute(status->{
+                    T result=work.doInTransaction(status);
+                    if(result instanceof MediaLibrary.Item) {
+                        paused.complete(db.queryForObject("select pg_backend_pid()",Integer.class));
+                        awaitRelease(release);
+                    }
+                    return result;
+                });
+            }
+        };
+        var clock=mock(Clock.class);
+        var now=new java.util.concurrent.atomic.AtomicReference<>(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        when(clock.instant()).thenAnswer(call->now.get());
+        var library=new MediaLibrary(new SalonAccess(db),storage,template,clock,processor);
+        library.reviewShopLimit=1;
+        library.grants=media.grants;
+        library.maxBytes=media.maxBytes;
+        library.maxEdge=media.maxEdge;
+        library.maxPixels=media.maxPixels;
+        login(pair.one());
+        var grant=library.authorize(pair.targets().getFirst(),34000,"jpg",null);
+        now.set(grant.expires().minusSeconds(1));
+        try(var workers=Executors.newFixedThreadPool(2)) {
+            var finishing=workers.submit(()->{
+                login(pair.one());
+                try {return library.finish(grant.id(),java.io.InputStream.nullInputStream());}
+                finally {clear();}
+            });
+            Future<Boolean> second;
+            try {
+                int blocker=paused.get(10,TimeUnit.SECONDS);
+                now.set(grant.expires().plusSeconds(1));
+                assertThat(db.queryForObject("select state from media_assets where id=? and expires<?",
+                    String.class,grant.id(),Timestamp.from(now.get()))).isEqualTo("PENDING");
+                second=workers.submit(()->{
+                    login(pair.two());
+                    try {library.authorize(pair.targets().getLast(),34000,"jpg",null);return true;}
+                    catch(ConflictException full) {return false;}
+                    finally {clear();}
+                });
+                assertThat(blockedSql(blocker,second)).contains("pg_advisory_xact_lock");
+            } finally {release.countDown();}
+            assertThat(finishing.get(10,TimeUnit.SECONDS).id()).isEqualTo(grant.id());
+            assertThat(second.get(10,TimeUnit.SECONDS)).isFalse();
+            assertThat(db.queryForList("select state from media_assets where shop=? and kind='REVIEW'",
+                String.class,shop)).containsExactly("READY");
+        }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={true,false})
+    void reviewSameOwnerReportAndReply(boolean reportFirst) throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        login(visitCustomer(visit));
+        reviews.confirm(visit,ReviewService.Confirmation.RECEIVED);
+        UUID review=reviews.publish(visit,ReviewService.Subject.SALON,
+            new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",4));
+        var ready=new CompletableFuture<Integer>();
+        var release=new CountDownLatch(1);
+        Runnable reply=()->discussion.reply(review,new ReviewDiscussion.Message("Thank you",0));
+        Runnable report=()->discussion.report(review,ReviewDiscussion.Reason.SPAM);
+        try(var workers=Executors.newFixedThreadPool(2)) {
+            var first=workers.submit(()->{
+                login(owner);
+                try {
+                    new TransactionTemplate(transactions).executeWithoutResult(status->{
+                        db.queryForObject("select id from users where id=? for update",Long.class,owner);
+                        ready.complete(db.queryForObject("select pg_backend_pid()",Integer.class));
+                        awaitRelease(release);
+                        (reportFirst?report:reply).run();
+                    });
+                } finally {clear();}
+            });
+            Future<?> second;
+            try {
+                int blocker=ready.get(10,TimeUnit.SECONDS);
+                second=workers.submit(()->{
+                    login(owner);
+                    try {(reportFirst?reply:report).run();}
+                    finally {clear();}
+                });
+                assertThat(blockedSql(blocker,second)).contains("from users","for update");
+                new TransactionTemplate(transactions).executeWithoutResult(status->
+                    db.queryForObject("select visit from review_receipts where visit=? for update nowait",UUID.class,visit));
+            } finally {release.countDown();}
+            first.get(10,TimeUnit.SECONDS);
+            second.get(10,TimeUnit.SECONDS);
+        }
+        assertThat(db.queryForObject("select count(*) from review_reports where review=? and reporter=?",Integer.class,review,owner)).isOne();
+        assertThat(db.queryForObject("select body from review_replies where review=? and actor=?",String.class,review,owner)).isEqualTo("Thank you");
+        assertThat(db.queryForObject("select count(*) from review_history where review=? and action='REPLY' and actor=? and revision=1",
+            Integer.class,review,owner)).isOne();
+        login(owner);
+        assertThatThrownBy(()->report.run()).isInstanceOf(ConflictException.class);
+    }
+
+    private Process forkWorker(String mode, UUID visit, java.nio.file.Path dir) throws Exception {
+        var cp=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
+        var args=java.nio.file.Files.createTempFile(dir,"worker",".args");
+        java.nio.file.Files.writeString(args,"-cp \""+cp.replace('\\','/')+"\"");
+        var pb=new ProcessBuilder(ProcessHandle.current().info().command().orElseThrow(),
+            "@"+args,RetentionWorkerFixture.class.getName(),mode,visit.toString());
+        pb.environment().put("FIXTURE_URL",postgres.getJdbcUrl());
+        pb.environment().put("FIXTURE_USER",postgres.getUsername());
+        pb.environment().put("FIXTURE_PASSWORD",postgres.getPassword());
+        return pb.redirectErrorStream(true).start();
+    }
+
+    private void runWorkers(UUID visit,java.nio.file.Path dir,boolean crash) throws Exception {
+        List<Process> workers=new ArrayList<>();
+        try {
+            for(int i=0;i<(crash?1:2);i++) workers.add(forkWorker(crash?"crash":"dispatch",visit,dir));
+            for(var process:workers) {
+                var ready=CompletableFuture.supplyAsync(()->process.inputReader().lines().anyMatch("WORKER_READY"::equals));
+                assertThat(ready.get(25,TimeUnit.SECONDS)).isTrue();
+            }
+            for(var process:workers) {
+                process.getOutputStream().write(1);
+                process.getOutputStream().flush();
+            }
+            for(var process:workers) {
+                assertThat(process.waitFor(30,TimeUnit.SECONDS)).isTrue();
+                assertThat(process.exitValue()).isEqualTo(crash?73:0);
+            }
+        } finally {
+            for(var process:workers) if(process.isAlive()) process.destroyForcibly().waitFor(5,TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void reviewForkedCrashRecovery(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        login(visitCustomer(visit));
+        retention.consent(Retention.Kind.REVIEW,true);
+        attest(visit);
+        String job="select status from retention_jobs where visit=? and kind='REVIEW'";
+        String inboxCount="select count(*) from booking_inbox where visit=? and event='REVIEW'";
+        runWorkers(visit,dir,true);
+        assertThat(db.queryForObject(job,String.class,visit)).isEqualTo("WAITING");
+        assertThat(db.queryForObject(inboxCount,Integer.class,visit)).isZero();
+        runWorkers(visit,dir,false);
+        retention.dispatch();
+        assertThat(db.queryForObject(job,String.class,visit)).isEqualTo("DONE");
+        assertThat(db.queryForObject(inboxCount,Integer.class,visit)).isOne();
+    }
+
+    @Test
+    void reviewExactDeadlines() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        attest(visit);
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",4);
+        // Only this rolled-back transaction resolves clock_timestamp() to a frozen instant.
+        new TransactionTemplate(transactions).executeWithoutResult(tx->{
+            tx.setRollbackOnly();
+            db.execute("create schema review_test_clock");
+            db.execute("""
+                create function review_test_clock.clock_timestamp() returns timestamptz
+                language sql as 'select transaction_timestamp()'
+                """);
+            db.execute("set local search_path=review_test_clock,pg_catalog,public");
+            var service=new ReviewService(new SalonAccess(db));
+            for(int micros:new int[]{-1,0,1}) {
+                db.update("update review_receipts set completed=now()-interval '720 hours'+?*interval '1 microsecond' where visit=?",micros,visit);
+                assertThat(service.status(visit).get("open")).isEqualTo(micros>0);
+                if(micros<=0) {
+                    assertThatThrownBy(()->service.publish(visit,ReviewService.Subject.SALON,score))
+                        .isInstanceOf(ResourceNotFoundException.class);
+                }
+            }
+            UUID id=service.publish(visit,ReviewService.Subject.SALON,score);
+            for(int micros:new int[]{-1,0,1}) {
+                db.update("update visit_reviews set published=now()-interval '48 hours'+?*interval '1 microsecond' where id=?",micros,id);
+                if(micros<=0) assertThatThrownBy(()->service.edit(id,0,score)).isInstanceOf(ConflictException.class);
+                else service.edit(id,0,score);
+            }
+            assertThat(db.queryForObject("select revision from visit_reviews where id=?",Long.class,id)).isOne();
+        });
+    }
+
+    @Test
+    void reviewEditRaces() throws Exception {
+        UUID visit=completeLinkedReviewVisit();
+        attest(visit);
+        long buyer=visitCustomer(visit), admin=user(slug+"mod@example.invalid","ADMIN");
+        var score=new tools.jackson.databind.ObjectMapper().createObjectNode().put("rating",5);
+        var id=reviews.publish(visit,ReviewService.Subject.SALON,score);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            for(long revision:List.of(0L,1L)) {
+                var barrier=new CyclicBarrier(2);
+                List<Callable<Boolean>> tasks=new ArrayList<>();
+                for(int rating:List.of(2,3)) tasks.add(()->{
+                    boolean hide=revision==1 && rating==3;
+                    login(hide?admin:buyer);
+                    try {
+                        barrier.await(10,TimeUnit.SECONDS);
+                        if(hide) discussion.decide(id,new ReviewDiscussion.Decision(
+                            ReviewDiscussion.Action.HIDE,ReviewDiscussion.Reason.SPAM,revision));
+                        else reviews.edit(id,revision,score.deepCopy().put("rating",rating));
+                        return true;
+                    } catch(ConflictException stale) {return false;}
+                    finally {clear();}
+                });
+                var results=pool.invokeAll(tasks,20,TimeUnit.SECONDS);
+                boolean first=results.getFirst().get();
+                assertThat(results.getLast().get()).isEqualTo(!first);
+                boolean hidden=revision==1 && !first;
+                var row=db.queryForMap("select revision,visibility,rating::int as score from visit_reviews where id=?",id);
+                assertThat(row).containsEntry("revision",revision+1).containsEntry("visibility",hidden?"HIDDEN":"PUBLISHED");
+                if(!hidden) assertThat(row).containsEntry("score",first?2:3);
+                assertThat(db.queryForObject("select count(*) from review_history where review=? and action='HIDE'",
+                    Integer.class,id)).isEqualTo(hidden?1:0);
+            }
+        } finally {pool.shutdownNow();}
+    }
+
+    @Test
+    void reviewGroupReassignment() throws Exception {
+        prepare();
+        visits.policy(shop,true);
+        setBookingFlags(true,true);
+        db.update("update shop_staff set user_id=? where id=?",customer,staff);
+        long buyer=user(slug+"group@example.invalid","CUSTOMER");
+        long replacement=user(slug+"actual@example.invalid","STAFF");
+        login(buyer);
+        var primary=request(true);
+        var guests=List.of(new Visits.Guest("Friend",List.of(sid)));
+        var preview=(Map<?,?>)visits.group(new Visits.Group(primary,guests,false,null));
+        visits.group(new Visits.Group(primary,guests,false,(String)preview.get("signature")));
+        UUID root=primary.id();
+        UUID guest=db.queryForObject("select id from gg_visits where group_id=?",UUID.class,root);
+        gateway.key="rzp_test_fixture";
+        gateway.secret="fixture";
+        gateway.hook="fixture";
+        doReturn(Map.of("id","order_"+shop,"amount",500,"currency","INR")).when(gateway).create(root,500);
+        visits.action(root,"order",null);
+        var mapper=new tools.jackson.databind.ObjectMapper();
+        var bytes=mapper.writeValueAsBytes(Map.of("event","payment.captured","payload",
+            Map.of("payment",Map.of("entity",payment("captured",500)))));
+        payments.webhook(bytes,sign(bytes));
+        long next=db.queryForObject("insert into shop_staff(shop_id,user_id,display_name) values(?,?,'Actual') returning id",
+            Long.class,shop,replacement);
+        db.update("update gg_visits set staff=? where id=?",next,root);
+        login(owner);
+        for(UUID id:List.of(root,guest)) {
+            Instant start=db.queryForObject("select starts from gg_visits where id=?",Timestamp.class,id).toInstant();
+            var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(start,ZoneOffset.UTC),payments);
+            for(String action:List.of("checkin","start","finish"))
+                new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));
+            assertThat(state(id)).isEqualTo("DONE");
+        }
+        assertThat(db.queryForObject("select performer from review_receipts where visit=?",Long.class,root)).isEqualTo(replacement);
+        assertThat(db.queryForObject("select count(*) from review_receipts where visit=?",Integer.class,guest)).isZero();
+        login(customer);
+        assertThatThrownBy(()->reviews.confirm(root,ReviewService.Confirmation.PERFORMED)).isInstanceOf(ResourceNotFoundException.class);
+        login(replacement);
+        reviews.confirm(root,ReviewService.Confirmation.PERFORMED);
+        login(buyer);
+        var score=mapper.createObjectNode().put("rating",5);
+        reviews.confirm(root,ReviewService.Confirmation.RECEIVED);
+        for(var subject:ReviewService.Subject.values()) {
+            assertThatThrownBy(()->reviews.publish(guest,subject,score)).isInstanceOf(ResourceNotFoundException.class);
+            assertThat(reviews.publish(root,subject,score)).isNotNull();
+        }
     }
 }

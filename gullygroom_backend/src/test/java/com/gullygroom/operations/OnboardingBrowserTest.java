@@ -74,5 +74,11 @@ class OnboardingBrowserTest extends BrowserFixture {
         org.assertj.core.api.Assertions.assertThat(db.queryForList(
             "select distinct cast(start_time as text)||'-'||cast(end_time as text) from shop_business_intervals",
             String.class)).containsExactly("09:00:00-18:00:00");
+        var completed=completeFor("customer@example.invalid");
+        launch(PASSWORD,mailbox,completed);
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject(
+            "select count(*) from visit_reviews where visit=? and visibility='PUBLISHED'",Integer.class,completed)).isEqualTo(2);
+        org.assertj.core.api.Assertions.assertThat(db.queryForObject(
+            "select count(*) from retention_jobs where visit=?",Integer.class,completed)).isZero();
     }
 }

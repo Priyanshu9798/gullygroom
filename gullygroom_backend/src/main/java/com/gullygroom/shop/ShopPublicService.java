@@ -28,7 +28,9 @@ public class ShopPublicService {
     private final ShopPolicyRepository policyRepository;
     private final AmenityRepository amenityRepository;
 
+    private final RatedDiscovery discovery;
     public ShopPublicService(
+            RatedDiscovery discovery,
             com.gullygroom.operations.MediaLibrary media,
             ShopRepository shopRepository,
             ShopAddressRepository addressRepository,
@@ -37,6 +39,7 @@ public class ShopPublicService {
             ShopPolicyRepository policyRepository,
             AmenityRepository amenityRepository
     ) {
+        this.discovery = discovery;
         this.media = media;
         this.shopRepository = shopRepository;
         this.addressRepository = addressRepository;
@@ -46,14 +49,14 @@ public class ShopPublicService {
         this.amenityRepository = amenityRepository;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public PageResponse<ShopDtos.PublicShopSummaryResponse> listPublicShops(
             String city,
             String locality,
             ShopType shopType,
             String q,
             String amenityCode,
-            int page,
+            int minimumRating, boolean topRated, int page,
             int size
     ) {
         int safePage = Math.max(0, page);
@@ -61,7 +64,12 @@ public class ShopPublicService {
         PageRequest pageable = PageRequest.of(
                 safePage, safeSize, Sort.by(Sort.Direction.ASC, "name").and(Sort.by("id")));
 
-        Page<Shop> result = shopRepository.searchPublicShops(
+        if(minimumRating<0 || minimumRating>5)
+            throw new com.gullygroom.common.exception.BusinessRuleException("Minimum rating must be between 0 and 5.");
+        Page<Shop> result = topRated || minimumRating>0
+            ? discovery.page(blankToNull(city),blankToNull(locality),shopType,blankToNull(q),blankToNull(amenityCode),
+                minimumRating,topRated,pageable)
+            : shopRepository.searchPublicShops(
                 blankToNull(city),
                 blankToNull(locality),
                 shopType,
@@ -85,6 +93,7 @@ public class ShopPublicService {
                                 row -> ShopDtos.AmenityResponse.from((Amenity) row[1]),
                                 Collectors.toList())));
 
+        var scores = discovery.scores(shopIds);
         var covers = media.covers(shopIds);
         Page<ShopDtos.PublicShopSummaryResponse> mapped = result.map(s -> {
             ShopAddress a = addresses.get(s.getId());
@@ -98,7 +107,7 @@ public class ShopPublicService {
                     a != null ? a.getCity() : null,
                     a != null ? a.getLatitude() : null,
                     a != null ? a.getLongitude() : null,
-                    amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()));
+                    amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()), scores.getOrDefault(s.getId(),Map.of("votes",0)));
         });
         return PageResponse.from(mapped);
     }
@@ -136,7 +145,8 @@ public class ShopPublicService {
                 ShopDtos.AddressResponse.from(address),
                 amenities,
                 hours,
-                ShopDtos.PolicyResponse.from(shop, null));
+                ShopDtos.PolicyResponse.from(shop, null),
+                media.covers(List.of(shop.getId())).getOrDefault(shop.getId(),Map.of()));
     }
 
     @Transactional(readOnly = true)

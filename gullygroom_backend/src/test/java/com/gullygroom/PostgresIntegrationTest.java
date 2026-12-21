@@ -79,6 +79,16 @@ class PostgresIntegrationTest {
             statement.executeQuery("select retry_at,attempts,last_error from visit_refunds limit 0").close();
             statement.executeQuery("select object_key,inspections from media_assets limit 0").close();
         }
+        var latest=config.target("latest").load();
+        assertThat(config.target("25").load().migrate().migrationsExecuted).isEqualTo(7);
+        latest=config.target("latest").load();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(2);
+        latest.validate();
+        assertThat(latest.migrate().migrationsExecuted).isZero();
+        if(start==17) try(var connection=java.sql.DriverManager.getConnection(url,postgres.getUsername(),postgres.getPassword());
+                var st=connection.createStatement()) {
+            assertThat(st.executeQuery("select from shops where slug='legacy' and cleanup_floor=120").next()).isTrue();
+        }
     }
 
     @Test

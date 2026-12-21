@@ -68,6 +68,23 @@ export default function Notifications() {
             />{" "}
             Email appointment reminders
           </label>
+          {user?.role === "CUSTOMER" && history.data.optional && (
+            <fieldset className="my-4" disabled={update.isPending}>
+              <legend>Optional in-app reminders</legend>
+              {["review", "rebook"].map((kind) => (
+                <label key={kind} className="block py-2">
+                  <input
+                    type="checkbox"
+                    checked={history.data.optional[kind] === true}
+                    onChange={(e) =>
+                      update.mutate("optional/" + kind.toUpperCase() + "/" + e.target.checked)
+                    }
+                  />{" "}
+                  {kind === "review" ? "Review a verified visit" : "Book again after 30 days"}
+                </label>
+              ))}
+            </fieldset>
+          )}
           {!history.data.rows.length && <p>No notifications yet.</p>}
           <ul className="grid gap-3">
             {history.data.rows.map((n) => {

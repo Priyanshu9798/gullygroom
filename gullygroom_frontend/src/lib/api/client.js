@@ -448,6 +448,7 @@ function mapShop(shop) {
     id: shop.slug || shop.publicId,
     numericId: null,
     cover: shop.cover,
+    reputation: shop.reputation,
     publicId: shop.publicId,
     slug: shop.slug,
     ownerId: null,
@@ -988,6 +989,8 @@ export const api = {
       await ready();
       const params = new URLSearchParams();
       if (filters.q) params.set("q", filters.q);
+      if (filters.rating) params.set("minimumRating", filters.rating);
+      if (filters.sort === "rating") params.set("topRated", "true");
       if (filters.area) params.set("locality", filters.area);
       if (filters.city) params.set("city", filters.city);
       if (filters.type) params.set("shopType", filters.type);
@@ -1006,7 +1009,6 @@ export const api = {
   },
   async shop(slug, signal) {
     if (dataMode === "http") {
-      await ready();
       const shop = await request(`/shops/${encodeURIComponent(slug)}`, { skipAuth: true, signal });
       return isPublicShop(shop) ? mapShop(shop) : null;
     }

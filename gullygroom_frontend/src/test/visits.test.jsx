@@ -250,3 +250,40 @@ it.each([
     clock.mockRestore();
   }
 });
+
+it.each([
+  [7, "3,2", true],
+  [8, "3,2", false],
+  [7, "3,9", false],
+])("revalidates repeat barber %i and services %s", async (staff, services, valid) => {
+  request.mockResolvedValue({
+    missing: [],
+    offers: [2, 3].map((service) => ({
+      shop: 5,
+      service,
+      staff: 7,
+      barber: "Ari",
+      treatment: "Cut " + service,
+      price: 80,
+      duration: 15,
+    })),
+  });
+  render(
+    <MemoryRouter
+      initialEntries={["/booking/demo/services?repeat=1&staff=" + staff + "&services=" + services]}
+    >
+      <Visits book />
+    </MemoryRouter>,
+  );
+  const barber = await screen.findByLabelText(/Barber preference/);
+  expect(barber.value).toBe(valid ? "staff-7" : "");
+  const date = screen.getByLabelText(/Date in India/);
+  expect(date.value).toBe("");
+  fireEvent.change(date, { target: { value: "2030-01-01" } });
+  const find = screen.getByText("Find times");
+  expect(find).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/confirm this new/));
+  if (valid) expect(find).toBeEnabled();
+  else expect(find).toBeDisabled();
+  expect(request).toHaveBeenCalledTimes(1);
+});

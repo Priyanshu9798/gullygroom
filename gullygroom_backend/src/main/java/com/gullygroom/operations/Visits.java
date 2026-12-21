@@ -388,7 +388,10 @@ class Visits {
         var rows = a.db.queryForList(
             """
                        select * from (select s.grace_minutes,v.id,split_part(trim(profile.full_name),' ',1) customer_name,(select string_agg(to_char(n.created at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' '||n.event,' → ' order by n.id) from visit_notifications n where n.visit=v.id) timeline,
-            (select status from visit_attempts where visit=v.id order by updated desc limit 1) payment_status,v.source,v.method,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
+            (select status from visit_attempts where visit=v.id order by updated desc limit 1) payment_status,v.source,v.method,v.group_id,v.guest,exists(select 1 from gg_visits g where g.group_id=v.id) grouped,(select status from visit_refunds where visit=v.id order by updated desc limit 1) refund,v.reason,v.proposed,v.estimate,v.additional,s.slug,v.shop,v.staff,
+            case when v.state='DONE' and v.source='ONLINE' and v.group_id is null then
+              (select string_agg(i.service::text,',' order by i.position) from visit_items i where i.visit=v.id)
+            end repeat_services,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
                        v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
                        case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
                        from gg_visits v left join user_profiles profile on profile.user_id=v.customer join shops s on s.id=v.shop join shop_staff t on t.id=v.staff

@@ -19,6 +19,14 @@ class VisitLimits implements WebMvcConfigurer {
     }
 
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new HandlerInterceptor() {
+            @Override
+            public boolean preHandle(HttpServletRequest request,HttpServletResponse response,Object handler) {
+                if (java.util.Set.of("POST","PUT","DELETE").contains(request.getMethod()))
+                    limiter.getObject().checkLimit("booking","reputation-user-"+a.getObject().actor());
+                return true;
+            }
+        }).addPathPatterns("/api/v1/reviews/**","/api/v1/favourites/**","/api/v1/notifications/optional/**");
         registry
             .addInterceptor(
                 new HandlerInterceptor() {

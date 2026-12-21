@@ -1,3 +1,4 @@
+import { ReviewList } from "@/ReviewDiscussion";
 import { Accounts, Sessions } from "./AccessControls";
 // The platform admin's area: overview, salon approvals, salons, users and operations.
 
@@ -280,7 +281,15 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Overview ===== */}
       {view === "dashboard" && (
         <>
-          {dataMode === "http" && <Sessions />}
+          {dataMode === "http" && (
+            <>
+              <Sessions />
+              <details>
+                <summary>Review moderation</summary>
+                <ReviewList />
+              </details>
+            </>
+          )}
           <div className="stats">
             {[
               {
@@ -710,7 +719,9 @@ export function Admin({ view, shopId: propShopId }) {
               </>
             )
           )}
-          {tab === "Reviews" && !hasCapability("reviews") ? (
+          {tab === "Reviews" && dataMode === "http" ? (
+            <ReviewList />
+          ) : tab === "Reviews" && !hasCapability("reviews") ? (
             <p className="notice-box">
               Review moderation is not available from the current backend API.
             </p>

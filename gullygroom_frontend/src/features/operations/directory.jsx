@@ -1,9 +1,20 @@
+import { PublishedReviews } from "@/VisitReview";
+import { useFavorites } from "@/lib/favourites";
 import { useState } from "react";
 import OptimizedImage from "@/features/media/OptimizedImage";
 import { Link } from "react-router-dom";
 import { apiBaseUrl } from "@/config/brand";
 import { Card, Load } from "./common";
 import { rupees, useResource } from "./api";
+function BarberReviews({ slug, staff }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Barber reviews</summary>
+      {open && <PublishedReviews slug={slug} staff={staff} />}
+    </details>
+  );
+}
 function Gallery({ items, label }) {
   const [limit, setLimit] = useState(6);
   if (!items.length) return null;
@@ -14,7 +25,7 @@ function Gallery({ items, label }) {
           <OptimizedImage
             key={item.id}
             sources={item.sources}
-            sizes="(max-width:640px) 45vw, 360px"
+            sizes="(max-width:767px) 45vw, (max-width:1280px) 31vw, 408px"
             className="w-full rounded-xl aspect-[4/3] object-cover"
             alt={label + " " + (i + 1)}
           />
@@ -34,6 +45,9 @@ export function Directory({ slug, media = [] }) {
   const root = "/shops/" + encodeURIComponent(slug);
   const services = useResource(root + "/services");
   const team = useResource(root + "/staff");
+  const { account, isFavorite, toggleFavorite, saving } = useFavorites(
+    (team.data ?? []).map((p) => [slug, p.id]),
+  );
   const chairs = useResource(root + "/chairs");
   return (
     <div id="service-menu" className="grid gap-4 mt-6">
@@ -106,7 +120,25 @@ export function Directory({ slug, media = [] }) {
                       alt={p.display_name}
                     />
                   )}
-                  <strong>{p.display_name}</strong>
+                  <strong>{p.display_name}</strong>{" "}
+                  <span>
+                    {p.votes === 0
+                      ? "New"
+                      : p.votes
+                        ? p.average + "/5 (" + p.votes + ")"
+                        : "Rating unavailable"}
+                  </span>
+                  <BarberReviews slug={slug} staff={p.id} />
+                  {account && (
+                    <button
+                      className="p-3 underline"
+                      disabled={saving}
+                      aria-pressed={isFavorite(slug, p.id)}
+                      onClick={() => toggleFavorite(slug, p.id)}
+                    >
+                      {isFavorite(slug, p.id) ? "Remove saved barber" : "Save barber"}
+                    </button>
+                  )}
                   <Gallery
                     label={p.display_name + " portfolio"}
                     items={media.filter((m) => m.kind === "PORTFOLIO" && m.target === p.id)}

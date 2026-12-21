@@ -21,7 +21,7 @@ import {
   Heart,
 } from "lucide-react";
 import { useStore } from "@/lib/api/hooks";
-import { useFavorites } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
 import { currentUser } from "@/mocks/engine";
 import { Empty } from "@/components/shared/ui";
 
@@ -77,7 +77,7 @@ const adminLinks = [
 export function Workspace({ children }) {
   const s = useStore();
   const path = useLocation().pathname;
-  const { favorites } = useFavorites();
+  const { favorites, count = favorites.length } = useFavorites();
   const u = s ? currentUser(s) : null;
 
   if (!u) {
@@ -103,7 +103,7 @@ export function Workspace({ children }) {
   const badgeFor = (to) => {
     if (!s) return 0;
     if (to === "/account/favorites") {
-      return favorites.length;
+      return count;
     }
     if (to === "/account/notifications") {
       return s.notices.filter((n) => n.userId === u.id && !n.read).length;
