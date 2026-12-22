@@ -1,6 +1,35 @@
 # Final delivery audit | 2026-12-22 | local source 11c19b3
 
-This section supersedes the previous signing description and switch defaults. Earlier notes reflect previous builds. No live provider request was made.
+This section supersedes the previous signing description and switch defaults. Earlier notes reflect previous builds; the controlled live delivery addendum below records the later five-request run.
+
+## Controlled existing-asset delivery acceptance | PASS | 2026-12-22
+
+The scope was one existing public-facing gallery image in cloud `g3d9ep5u`, public ID `gg_cdb02174-3dec-43b2-a0dc-7b8d63ebff91`, version `1797861318`, transformed to width 320. All five authorized CDN GETs were consumed. Results below were supplied by the operator; signed URLs and credentials were not recorded.
+
+The local revision at inspection was `a75270e0d18517b448b721ef3de1912292515c29`. The existing `CloudinaryMedia.signedDelivery` signs the transformation and object name using the configured secret and does not include the version segment. The existing offline fixture generator compares delivery URLs with official Cloudinary Node SDK 2.9.0, using dummy configuration only. The runner reused the production signer. Maven reported BUILD SUCCESS, one test passed, zero failures, errors or skips. This validates tested local signing and live delivery behavior, not deployment identity or broader account policy.
+
+For a separately resumed run, enter secrets locally using `Read-Host -AsSecureString` and convert only in process to environment variables; never put values in command history, a script, a report, or chat. Enter `MEDIA_CLOUD` and `MEDIA_API_KEY` the same way, verify the cloud name equals the approved value, and verify variable presence without printing values. Run the existing offline SDK comparison first. Generate two explicit authenticated URLs at `c_limit,f_jpg,q_auto:good,w_320` and `c_limit,f_webp,q_auto:good,w_320`, using `CloudinaryMedia.signedDelivery` and independently verify each against the existing SDK implementation. Keep generated URLs in memory and redact them from all output.
+
+The bounded local runner is `CloudinaryDeliveryLiveAcceptance`. Its class name is excluded from ordinary Surefire `*Test` discovery, and it requires an explicit opt-in system property. The reported live run completed before this opt-in hardening. The command below documents how that runner would be deliberately invoked for a future separately authorized run; do not run it for this acceptance because the five-request authorization is exhausted:
+
+~~~powershell
+Set-Location .\gullygroom_backend
+.\mvnw.cmd -o -ntp '-Dtest=CloudinaryDeliveryLiveAcceptance' '-Dgg.accept.cloudinary.delivery=true' test
+~~~
+
+This invokes only that JUnit class, uses the production `CloudinaryMedia.signedDelivery` method, checks the approved cloud and fixed asset/version, and has a hard five-request counter. Java HttpClient retries are not enabled and redirects are never followed. It prints sanitized summary rows, checks JPEG/WebP magic bytes, stops after unexpected success responses or redirects, and expects the final invalid-signature response to be 401, 403, or 404. The supplied results correspond to the completed one-time run; the opt-in hardening was added afterward and was not used to make further requests. No credentials or complete URLs were recorded here.
+
+Issue at most one GET per row below, with retries disabled and redirects disabled. Record status, `Content-Type`, response byte count, elapsed time and `x-cld-error`; inspect bytes locally to confirm JPEG or WebP signatures. Stop immediately on a billing change, unexpected access-policy outcome, or unexpected transformation. The invalid-signature probe is the fifth and final request.
+
+| Request | Expected result | Actual result |
+|---|---|---|
+| Signed JPEG; JPEG Accept | 200, `image/jpeg` | 200, JPEG, 12,794 bytes, 1,159 ms |
+| Signed WebP; WebP Accept | 200, `image/webp` | 200, WebP, 10,006 bytes, 428 ms |
+| Signed JPEG; Chrome Accept | 200, `image/jpeg` | 200, JPEG, 12,794 bytes, 23 ms |
+| Signed WebP; Chrome Accept | 200, `image/webp` | 200, WebP, 10,006 bytes, 51 ms |
+| Existing JPEG URL with deliberately invalid signature | Denied | 401; `x-cld-error: Unauthenticated access.` |
+
+This is **existing-asset live delivery acceptance: PASS** for these exact signed transformations and response behaviors. It is not full provider acceptance. Upload restrictions, anonymous original denial, presets, account-wide access settings, metadata behavior, replacement, deletion/cleanup, cache invalidation, private-document acceptance and hosted deployment remain unaccepted. No upload, deletion, provider configuration change, database access, or new provider resource was in scope. The five-request authorization is exhausted.
 
 ## What explains the old URL
 

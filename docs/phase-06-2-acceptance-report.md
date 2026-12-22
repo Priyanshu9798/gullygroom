@@ -122,3 +122,29 @@ No newly demonstrated P0 application defect. Open P1 provider and hosted availab
 Implementation history in order: 6f1736c audit, f18365a directory test, b9b559f explicit formats, ec0cf47 browser recovery, 4ae68e2 isolation and contention, 48a712a failure and load harness. Use git diff --name-status da520b6..HEAD for all paths. Runtime changes confined to CloudinaryMedia.java and OptimizedImage.jsx. Tests changed in CloudinaryMediaTest, CloudinaryStagingAcceptance, OperationsTest, phase06_smoke.py, media.test.jsx and media-browser.mjs.
 
 146 backend plus 6 additional PostgreSQL cases and 142 frontend passed. Browser checks are not added again to this total. No live Cloudinary, hosted rollout or long-duration load acceptance. The prior deployment procedure assuming V18 must not be used.
+
+## Hosted acceptance update — 2026-12-22
+
+This update supersedes earlier hosted deployment and media delivery hold statements
+for the specifically verified operations.
+
+- Backend zoho-v11 deployed and responding.
+- Hosted Neon Flyway V28 verified successfully.
+- Latest frontend deployed to existing Zoho Slate application.
+- Hosted WebP and JPEG delivery returned HTTP 200.
+- New signed Cloudinary preset uses authenticated delivery and no anonymous access rule.
+- Two new gallery uploads verified READY with matching Cloudinary metadata.
+- Controlled image deletion returned HTTP 204.
+- Neon transitioned to DELETED and Cloudinary asset absence was verified.
+- Physical deletion completed asynchronously in approximately 160 seconds.
+
+Remaining acceptance gates:
+- Intermittent Zoho HTTP 503 root cause.
+- Complete cross-role and cross-tenant authorization testing.
+- Private document scanner and storage acceptance.
+- Frontend dependency vulnerability review.
+- Complete Phase 01-06.2 manual QA checklist.
+
+Repository consolidation is not equivalent to production release certification.
+Phase 07 remains on hold.
+
