@@ -177,3 +177,26 @@ it("requires re-entry after logout and never backdates an elapsed draft on onlin
   expect(body.id).toBe(id);
   expect(body.pick.start).toBe("2099-01-01T03:30:00.000Z");
 });
+
+it("invalidates the separately cached salon detail after removing a cover", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const client = new QueryClient();
+  const detail = ["shop", "synthetic"];
+  client.setQueryData(detail, { cover: { 640: "/old" } });
+  request.mockResolvedValue({
+    enabled: true,
+    maxBytes: 1000,
+    capacity: 1,
+    items: [{ id: "previous", kind: "COVER" }],
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <MediaEditor title="Cover" target={1} shop={1} kind="COVER" />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("Delete"));
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith("/media/previous", { method: "DELETE" }),
+  );
+  await waitFor(() => expect(client.getQueryState(detail).isInvalidated).toBe(true));
+});

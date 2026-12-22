@@ -139,9 +139,13 @@ export default function MediaEditor({ title, kind, target, shop, readOnly = fals
       controller.current = null;
       setProgress(null);
       await Promise.all(
-        ["media", "public-media", "shops", "public-reviews"].map((k) =>
-          client.invalidateQueries({ queryKey: [k] }),
-        ),
+        [
+          "media",
+          "public-media",
+          "shops",
+          "public-reviews",
+          ...(kind === "COVER" ? ["shop"] : []),
+        ].map((k) => client.invalidateQueries({ queryKey: [k] })),
       );
     }
   }
