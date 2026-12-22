@@ -6,7 +6,7 @@ import java.util.*;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.*;
-import com.gullygroom.common.exception.BusinessRuleException;
+import com.gullygroom.common.exception.*;
 
 class PhotoIngestionTest {
     static byte[] fixture(String name) throws IOException {
@@ -94,7 +94,11 @@ class PhotoIngestionTest {
                 factory.when(()->PhotoIngestion.decoder(6000,20000000)).thenReturn(child);
                 long start=System.nanoTime();
                 assertThatThrownBy(()->processor.sanitize(new ByteArrayInputStream(png),5000000,6000,20000000))
-                    .isInstanceOf(BusinessRuleException.class);
+                    .isInstanceOfSatisfying(ServiceUnavailableException.class, ex->{
+                        assertThat(ex.getStatus().value()).isEqualTo(503);
+                        assertThat(ex.getErrorCode()).isEqualTo(mode.equals("timeout")
+                            ? ErrorCode.PHOTO_DECODER_TIMEOUT : ErrorCode.PHOTO_DECODER_UNAVAILABLE);
+                    });
                 if(mode.equals("timeout")) assertThat(System.nanoTime()-start).isGreaterThanOrEqualTo(9900000000L);
             }
             long deadline=System.nanoTime()+3000000000L;
@@ -107,6 +111,27 @@ class PhotoIngestionTest {
                     Thread.sleep(25);
                 }
             }
+        }
+    }
+
+    @Test void distinguishesRejectedImages() throws Exception {
+        var processor=new PhotoIngestion();
+        byte[] png=fixture("still.png");
+        record Case(byte[] bytes,int max,int edge,ErrorCode code) {}
+        for(var c:List.of(
+            new Case(new byte[0],5000,6000,ErrorCode.PHOTO_MALFORMED),
+            new Case(Arrays.copyOf(png,26),5000,6000,ErrorCode.PHOTO_MALFORMED),
+            new Case(new byte[64],5000,6000,ErrorCode.PHOTO_CONTAINER),
+            new Case(fixture("animated.png"),5000000,6000,ErrorCode.PHOTO_ANIMATED),
+            new Case(fixture("animated.webp"),5000000,6000,ErrorCode.PHOTO_ANIMATED),
+            new Case(png,png.length-1,6000,ErrorCode.PHOTO_INPUT_LIMIT),
+            new Case(png,png.length,6000,ErrorCode.PHOTO_OUTPUT_LIMIT),
+            new Case(png,5000,15,ErrorCode.PHOTO_DIMENSIONS))) {
+            assertThatThrownBy(()->processor.sanitize(new ByteArrayInputStream(c.bytes),c.max,c.edge,20000000))
+                .isInstanceOfSatisfying(BusinessRuleException.class,ex->{
+                    assertThat(ex.getStatus().value()).isEqualTo(422);
+                    assertThat(ex.getErrorCode()).isEqualTo(c.code);
+                });
         }
     }
 

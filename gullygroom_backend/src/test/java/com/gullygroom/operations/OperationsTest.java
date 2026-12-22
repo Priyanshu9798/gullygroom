@@ -1940,6 +1940,25 @@ class OperationsTest {
         assertThat(db.queryForObject("select count(*) from media_assets where shop=? and state='READY'",Integer.class,shop)).isZero();
     }
 
+    @Test void rejectedFinishHasSafeDiagnosticAndCorrelation() throws Exception {
+        mockMedia();
+        var grant=ticket(new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop));
+        clear();
+        doThrow(new BusinessRuleException(ErrorCode.PHOTO_ANIMATED,"Choose a still photo."))
+            .when(processor).sanitize(any(),anyInt(),anyInt(),anyLong());
+        var csrf=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf();
+        var body=mvc.perform(post("/api/v1/media/{id}/finish",grant.id()).with(csrf).with(documentUser(owner))
+            .header("X-Correlation-Id","synthetic-422").contentType("application/octet-stream")
+            .content(PhotoIngestionTest.fixture("animated.png")))
+            .andExpect(status().is(422)).andExpect(header().string("X-Correlation-Id","synthetic-422"))
+            .andExpect(jsonPath("$.code").value("PHOTO_ANIMATED"))
+            .andExpect(jsonPath("$.correlationId").value("synthetic-422"))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("gg_"+grant.id(),"object_key","signature","api_key","api_secret");
+        verify(storage,never()).upload(any(),any());
+        assertThat(db.queryForObject("select state from media_assets where id=?",String.class,grant.id())).isEqualTo("DELETING");
+    }
+
     @Test void uploadSwitchDuringClaims() {
         mockMedia();
         var target=new MediaLibrary.Target(MediaLibrary.Kind.COVER,shop,shop);

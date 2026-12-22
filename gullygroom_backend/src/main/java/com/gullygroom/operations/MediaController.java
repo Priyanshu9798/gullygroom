@@ -1,6 +1,8 @@
 package com.gullygroom.operations;
 
 import java.util.*;
+import com.gullygroom.common.exception.ErrorCode;
+import com.gullygroom.common.exception.BusinessRuleException;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
@@ -29,8 +31,10 @@ class MediaController {
 
     @PostMapping(value="/media/{id}/finish",consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
     Item finish(@PathVariable UUID id, jakarta.servlet.http.HttpServletRequest request) throws java.io.IOException {
-        if(request.getContentLengthLong()>library.maxBytes || request.getHeader("Content-Encoding")!=null)
-            throw new com.gullygroom.common.exception.BusinessRuleException("Invalid photo request.");
+        if(request.getContentLengthLong()>library.maxBytes)
+            throw new BusinessRuleException(ErrorCode.PHOTO_INPUT_LIMIT,"Photo exceeds the upload limit.");
+        if(request.getHeader("Content-Encoding")!=null)
+            throw new BusinessRuleException(ErrorCode.PHOTO_BODY_INVALID,"Send the original file without content encoding.");
         return library.finish(id,bounded(request.getInputStream(),request.getContentLengthLong(),System.nanoTime()+10_000_000_000L));
     }
 

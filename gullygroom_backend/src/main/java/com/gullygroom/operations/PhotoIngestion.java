@@ -28,11 +28,14 @@ class PhotoIngestion {
     }
 
     byte[] sanitize(InputStream input,int limit,int edge,long pixels) {
-        if(!slot.tryAcquire()) throw new ServiceUnavailableException("Photo processor busy. Retry later.");
+        if(!slot.tryAcquire()) throw new ServiceUnavailableException(ErrorCode.PHOTO_PROCESSOR_BUSY,"Photo processor busy. Retry later.");
         Process child=null;
         try {
-            byte[] raw=input.readNBytes(limit+1);
-            if(raw.length>limit || raw.length==0) throw invalid();
+            byte[] raw;
+            try { raw=input.readNBytes(limit+1); }
+            catch(IOException e) { throw new BusinessRuleException(ErrorCode.PHOTO_BODY_INVALID,"Photo upload was incomplete or expired."); }
+            if(raw.length>limit) throw new BusinessRuleException(ErrorCode.PHOTO_INPUT_LIMIT,"Photo exceeds the upload limit.");
+            if(raw.length==0) throw invalid();
             Process proc=child=decoder(edge,pixels).start();
             var exchange=new FutureTask<byte[]>(()->{
                 try(var out=proc.getOutputStream()) { out.write(raw); }
@@ -40,15 +43,26 @@ class PhotoIngestion {
             });
             Thread.startVirtualThread(exchange);
             byte[] clean=exchange.get(10,TimeUnit.SECONDS);
-            if(clean.length==0 || clean.length>limit || !proc.waitFor(1,TimeUnit.SECONDS) || proc.exitValue()!=0)
-                throw invalid();
+            if(clean.length>limit) throw new BusinessRuleException(ErrorCode.PHOTO_OUTPUT_LIMIT,
+                "The processed JPEG is too large. Choose a smaller photo.");
+            if(!proc.waitFor(1,TimeUnit.SECONDS)) throw timeout();
+            switch(proc.exitValue()) {
+                case 0 -> { if(clean.length==0) throw unavailable(); }
+                case PhotoDecoder.MALFORMED -> throw invalid();
+                case PhotoDecoder.UNSUPPORTED -> throw new BusinessRuleException(ErrorCode.PHOTO_CONTAINER,
+                    "Choose a JPEG, PNG or WebP file.");
+                case PhotoDecoder.ANIMATION -> throw new BusinessRuleException(ErrorCode.PHOTO_ANIMATED,
+                    "Choose a still photo without multiple frames.");
+                case PhotoDecoder.DIMENSIONS -> throw new BusinessRuleException(ErrorCode.PHOTO_DIMENSIONS,
+                    "The photo exceeds the pixel or edge limit.");
+                default -> throw unavailable();
+            }
             return clean;
         } catch(InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new ServiceUnavailableException("Photo processing interrupted.");
-        } catch(IOException e) {
-            throw new ServiceUnavailableException("Photo processing unavailable.");
-        } catch(ExecutionException | TimeoutException e) { throw invalid(); }
+            throw unavailable();
+        } catch(IOException | ExecutionException e) { throw unavailable(); }
+        catch(TimeoutException e) { throw timeout(); }
         finally {
             if(child!=null && child.isAlive()) {
                 // Termination is asynchronous. Keep admission closed until the OS confirms exit.
@@ -59,6 +73,12 @@ class PhotoIngestion {
     }
 
     private static BusinessRuleException invalid() {
-        return new BusinessRuleException("Choose a still JPEG, PNG or WebP within the image limits.");
+        return new BusinessRuleException(ErrorCode.PHOTO_MALFORMED,"The photo is empty, damaged or incomplete.");
+    }
+    private static ServiceUnavailableException unavailable() {
+        return new ServiceUnavailableException(ErrorCode.PHOTO_DECODER_UNAVAILABLE,"Photo processing unavailable. Retry later.");
+    }
+    private static ServiceUnavailableException timeout() {
+        return new ServiceUnavailableException(ErrorCode.PHOTO_DECODER_TIMEOUT,"Photo processing timed out. Retry later.");
     }
 }

@@ -240,7 +240,7 @@ public class MediaLibrary {
             v.width()<1 || v.height()<1 || v.width()>maxEdge || v.height()>maxEdge ||
             (long)v.width()*v.height()>maxPixels || v.bytes()<1 || v.bytes()>maxBytes) {
             a.db.update("update media_assets set state='DELETING',retry_at=expires+interval '5 minutes' where id=? and state='PENDING'",id);
-            throw new BusinessRuleException("Photo failed provider verification or exceeds the size limit.");
+            throw new BusinessRuleException(ErrorCode.PHOTO_PROVIDER_INVALID,"Photo failed provider verification or exceeds the size limit.");
         }
         return finalizeUpload(id,t,v);
     }

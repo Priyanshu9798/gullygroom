@@ -44,7 +44,8 @@ class CloudinaryMedia implements MediaProvider {
 
     private String api() { return "https://api.cloudinary.com/v1_1/" + cloud + "/"; }
     private static ServiceUnavailableException unavailable() {
-        return new ServiceUnavailableException("Photo storage unavailable. Retry later.");
+        return new ServiceUnavailableException(com.gullygroom.common.exception.ErrorCode.PHOTO_PROVIDER_UNAVAILABLE,
+            "Photo storage unavailable. Retry later.");
     }
     private byte[] digest(String input) {
         try {
