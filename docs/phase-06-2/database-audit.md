@@ -1,3 +1,28 @@
+# Final delivery audit | no database access or new migration
+
+The supplied staging identity is Neon phase05-staging at V27. The owner reports two matched READY cover and gallery assets on active owner-controlled salons. This is separate from the DELETING backlog. No existing per-row evidence identified which transition scheduled a given deletion or whether its provider object still exists. No hosted query, new endpoint or provider listing was performed.
+
+MediaLibrary.java 201–275 and 338–363 show distinct causes. A claimed finish that fails decoding or provider verification retires its ticket even when no remote blob exists. Removal and replacement retire formerly READY rows. The sweep also retires expired PENDING tickets, archived salons, archived services and detached or archived staff media. Retry starts no earlier than the grace period for pending work. A provider mismatch, disabled cleanup, an active lease or retry backoff can leave a backlog. The worker leases up to twenty jobs, requests authenticated destruction with invalidate=true, then records DELETED on success or a bounded delay on error. DELETING alone proves neither a provider outage nor a file leak. No cleanup ran against hosted assets.
+
+For a separately authorized read-only review against an already available endpoint, return only aggregate counts. The following is prepared, not executed.
+
+~~~sql
+BEGIN READ ONLY;
+SELECT kind, inspections > 0 AS claimed, asset_version IS NOT NULL AS had_version,
+       attempts > 0 AS attempted, retry_at IS NULL AS unscheduled,
+       retry_at <= CURRENT_TIMESTAMP AS due, count(*) AS records,
+       min(updated) AS oldest_update, max(updated) AS latest_update
+FROM media_assets
+WHERE state = 'DELETING'
+GROUP BY 1,2,3,4,5,6
+ORDER BY 1,2,3,4,5,6;
+ROLLBACK;
+~~~
+
+Keep IDs, provider names and object keys in the restricted investigation channel. Reconcile exact versions and ownership before considering any separate cleanup approval. Do not retry by broad prefix.
+
+## Earlier V28 preparation
+
 # IMG-13 | V28 update
 
 Only V28__private_verification.sql was added. Git comparison against 78f170e shows V1–V27 unchanged. Existing endpoint-matched history recorded in hosted-validation.md remains the last hosted evidence. The supplied project name gullydgroom, PG18 and aws-us-east-1 inventory does not identify the exact active branch. No new Neon connection, endpoint activation, branch creation or hosted migration. Reconfirm the currently deployed endpoint-to-branch mapping and database before any future release. No assertion of historical asset ownership.

@@ -1,3 +1,28 @@
+## Final frontend verification | 848570e
+
+147 of 147 tests passed across 14 files with one Vitest worker. ESLint and Vite same-origin production build passed. Edge media-browser passed seven controlled outcomes at both 390 and 1366 px. With 400 ms fixture delay the 390 px run recorded 924 ms LCP, 0.000125 layout shift and 186192 image bytes. At 1366 px it recorded 620 ms, zero shift and 372384 bytes. Neither trace showed duplicates or unexpected errors. Synthetic lab responses do not establish provider behavior or user percentiles. Gitleaks returned zero findings on the runtime/test patch range b8d1839..848570e and final dist. Logs relred, relgreen, relfinalui, relfinallint, relfinalbuild and relfinalbrowser are local only.
+
+# Final delivery baseline and targeted checks
+
+Starting state b8d1839049f3f69db16a815f9e8164bacded1778. Existing results were read before the explicitly requested new baseline. New tests were added only after the baseline.
+
+|Stage|Evidence|
+|---|---|
+|Before changes|Offline Maven verify with PG18.7 discovered 166, 164 passed, 2 environment-gated browser skips, zero errors/failures. Includes 102 operations, 7 Cloudinary and 6 ingestion tests. Vitest 144/144. Existing Edge media-browser harness 7/7 scenarios at each width.|
+|Before changes, packaged decoder|Previous image 5917088c1245, network none. Synthetic GPS JPEG, PNG and WebP yielded normalized JPEG 633, 633 and 634 bytes. Animated WebP rejected with old exit 2. No reproduction of a valid-file 422.|
+|SDK comparison|Cached official Node SDK 2.9.0, analytics off and dummy configuration. Six URL fixtures regenerated offline with exact comparison. CloudinaryMediaTest 8/8, then 9/9 including delivery defaults and rejection of anonymous access rules.|
+|Upload and rendering|Media frontend unit tests 8/8 with legacy fallback-only refresh and empty-body correlation headers. Targeted backend 17/17 across provider, decoder, provider verification and HTTP diagnostic paths. Includes actual decoder subprocess failures, mocked HTTP rejection and local loopback transport.|
+|Corrected Maven verify|11c19b3. 170 discovered, 168 passed, 0 failures or errors, 2 gated browser skips. Includes 103 operations cases, 9 provider and 7 decoder tests. Browser results are accounted separately.|
+|Initial frontend verification|11c19b3. 146/146 across 14 files. Lint, same-origin build and media-browser passed. Mobile 390 DPR2, CLS 0.000125 and LCP 996 ms. Desktop 1366, CLS 0 and LCP 648 ms. Local production bundle with synthetic API records and 400 ms delay. No live CDN measurements.|
+
+Both separately gated suites passed on PostgreSQL 18.7. BookingBrowserTest took 61.74 s and OnboardingBrowserTest took 83.13 s. The latter included the private document UI (mocked storage and scanning), fresh synthetic registration, payment fixtures, six media types, booking protections and a restored V28 image smoke. Across Maven and the separate browser runs all 170 backend tests executed successfully. The clean V28 fixture restore and digest comparison took 1976 ms. Image smoke elapsed 13780 ms, one sample 339 MiB of 1 GiB and 0.97% CPU. Exit 143, OOM false, supervisor completed, no forced termination. Startup revision and image label both matched 11c19b3b2c9ce761c4be3489f518e20756c377ed. The packaged JAR matched Maven SHA256. Network-isolated decoder CLI in the final image emitted normalized JPEGs of 633, 633 and 634 bytes from JPEG, PNG and WebP fixtures. Animated WebP returned the specific exit 11.
+
+The focused salon detail invalidation test first failed on 11c19b3 with isInvalidated false. It passed after the cover-specific correction in 848570e along with all nine stabilization tests. This last edit only affects frontend code and tests. The combined backend onboarding run used the earlier frontend. No claim of a live-provider or hosted browser pass.
+
+Non-additive results. Local transient logs in %TEMP%/gg06 use relbase, relui0, relbrowser0, relsdk, relcodes, relcap, relverify, relui, rellint, relbuild, relbrowse, reldocker and relaccept. No hosted data or production payment, provider or email requests were required.
+
+## Previous checks
+
 ## Document acceptance addendum | 2026-12-22 IST
 
 Only test sources changed after the local runtime build. Two new OperationsTest cases and the expanded OnboardingBrowserTest passed against disposable PostgreSQL 18.7. Do not count this browser rerun as a new suite.

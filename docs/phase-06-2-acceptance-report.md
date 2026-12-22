@@ -1,3 +1,56 @@
+# Final image delivery correction | NO-GO for hosted deployment
+
+Local starting HEAD b8d1839049f3f69db16a815f9e8164bacded1778, initially clean, 13 commits ahead of the local tracking ref origin/fix/phase-06-2-stabilization at 78f170e0d5e1570de013232ce4a6a0b9a0f9dde2. No remote refresh, external account access or deployment. Prior Phase 06.2 security work remains in place. This section supersedes earlier snapshots below.
+
+**Confirmed locally** The previous Cloudinary signature input incorrectly included the URL version. The square crop parameter order differed from the official SDK. The editor dropped response headers and omitted the salon detail query when invalidating covers. The shared placeholder could block refreshed fallback URLs. The delivery default inherited upload admission. A decoder timeout, child crash and file rejection produced indistinguishable client errors. Each now has a correction and regression coverage.
+
+**Unresolved hosted attribution** The supplied 401 path matches the da520b6 transformation generator. The current code does not generate it. A retained API response or older deployed artifacts remain possible. A specific cause for the hosted 422 was not reproduced. No private provider access, policy changes, deletions, cleanup retries, compute activation or paid actions were performed. No live JPEG/WebP acceptance claimed.
+
+|Commit|Change|
+|---|---|
+|1b02841|SDK-compatible image and raw URL signing, official offline fixture generator and comparison|
+|6d86420|Bounded fallback refresh, safe XHR response headers and diagnostic references|
+|d8f80a2|Decoder outcomes, distinct 422 and 503 diagnostics, correlation and lifecycle verification|
+|92f4e83|Configured delivery independent of upload admission, fail-closed metadata checks|
+|11c19b3|Build identity in the image label, startup and frontend meta tag|
+|848570e|Cover changes invalidate detail data, with a failing-then-passing regression|
+
+Backend runtime 11c19b3b2c9ce761c4be3489f518e20756c377ed, frontend 848570ebea0ac4cab4561fd1649bdd58f6b2b888. No backend file differs between these revisions. All 170 backend tests passed across the main and gated runs. Final Vitest 147/147. Lint, production build and 14 media-browser cases passed. Local image index sha256:313309aa36c4ec1344aaec3502315f7c3a83d485ad838421dedb0ac47091a95b. No published digest. See [test evidence](phase-06-2/test-results.md), [identity and recovery](phase-06-2/deployment-runbook.md), [media contracts](phase-06-2/media-acceptance.md) and [deletion analysis](phase-06-2/database-audit.md).
+
+**Release blockers** Require approved isolated provider credentials, live SDK-generated delivery checks and original access denial, visibility, replacement and cleanup evidence. Confirm hosted build identity, the finish response code with its safe correlation ID and the unresolved AppSail 503 windows. Reconcile pending deletion metadata before any separately authorized cleanup. Retain document storage off until verified scanner and private storage acceptance. Hosted phase05-staging remains reported V27. Local V28 already existed at the start. Do not start this binary against hosted V27 without approved backup, write coordination, migration and recovery verification. No schema change in this batch.
+
+### Exact implementation and test files
+
+~~~text
+gullygroom_backend/Dockerfile.zoho
+gullygroom_backend/src/main/java/com/gullygroom/common/exception/BusinessRuleException.java
+gullygroom_backend/src/main/java/com/gullygroom/common/exception/ErrorCode.java
+gullygroom_backend/src/main/java/com/gullygroom/common/exception/ServiceUnavailableException.java
+gullygroom_backend/src/main/java/com/gullygroom/operations/CloudinaryMedia.java
+gullygroom_backend/src/main/java/com/gullygroom/operations/MediaController.java
+gullygroom_backend/src/main/java/com/gullygroom/operations/MediaLibrary.java
+gullygroom_backend/src/main/java/com/gullygroom/operations/PhotoDecoder.java
+gullygroom_backend/src/main/java/com/gullygroom/operations/PhotoIngestion.java
+gullygroom_backend/src/test/browser/cloudinary-vectors.cjs
+gullygroom_backend/src/test/browser/image-acceptance.cjs
+gullygroom_backend/src/test/java/com/gullygroom/operations/CloudinaryMediaTest.java
+gullygroom_backend/src/test/java/com/gullygroom/operations/OperationsTest.java
+gullygroom_backend/src/test/java/com/gullygroom/operations/PhotoIngestionTest.java
+gullygroom_backend/src/test/resources/media/cloudinary-vectors.json
+gullygroom_backend/start-zoho.sh
+gullygroom_frontend/src/components/shared/ui.jsx
+gullygroom_frontend/src/features/media/MediaEditor.jsx
+gullygroom_frontend/src/features/media/OptimizedImage.jsx
+gullygroom_frontend/src/lib/api/client.js
+gullygroom_frontend/src/test/media.test.jsx
+gullygroom_frontend/src/test/stabilization.test.jsx
+gullygroom_frontend/vite.config.js
+~~~
+
+Evidence edits are confined to this report and phase-06-2/{media-acceptance,database-audit,deployment-runbook,test-results}.md.
+
+## Historical snapshots
+
 # Phase 06.2 targeted corrections | BLOCKED
 
 This review supersedes prior totals and release decisions below. Work began at 78f170e0d5e1570de013232ce4a6a0b9a0f9dde2, clean and tracking origin/fix/phase-06-2-stabilization, 12 commits and 28 changed files since da520b6. No new worktree or remote changes. The immutable local test image is tied to 1e7416c6838f7840801ab13f31942ab311e6a7b8. Tests-only commits 68c9c98, 5fa1135 and 550c0e6 follow it. Identify the evidence revision with git log -1 -- docs/phase-06-2-acceptance-report.md.

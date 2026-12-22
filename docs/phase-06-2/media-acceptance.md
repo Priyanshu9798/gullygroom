@@ -1,10 +1,74 @@
+# Final delivery audit | 2026-12-22 | local source 11c19b3
+
+This section supersedes the previous signing description and switch defaults. Earlier notes reflect previous builds. No live provider request was made.
+
+## What explains the old URL
+
+The supplied hosted 401 has the authenticated transformation c_limit,f_auto,q_auto:good,w_320. That exact form exists in da520b6 CloudinaryMedia.url. Both 78f170e and the starting local b8d1839 use explicit JPEG and WebP. Neither generates f_auto. No other runtime generator or frontend signature rewrite was located. Existing derivatives in several formats cannot identify the requesting application version.
+
+The older backend also signed the versioned path. This is a reproducible defect independent of the requested format. With dummy cloud example, dummy signing fixture test-only, asset gg_example, version 123 and JPEG width 320, previous Java produced AdwnG76K. Official Cloudinary Node SDK 2.9.0 produced YD_lRVWH. Its lib/utils/index.js lines 844–870 build signature input from transformation and source without the version segment. Version 124 changes the delivered path and preserves the signature. The corrected implementation signs the same input with SHA-256, URL-safe base64 truncated to eight characters. Square crops also use the SDK's parameter order. Example transforms
+
+- c_limit,f_jpg,q_auto:good,w_320
+- c_limit,f_webp,q_auto:good,w_640
+- c_fill,f_jpg,g_auto,h_256,q_auto:good,w_256
+- c_fill,f_webp,g_auto,h_256,q_auto:good,w_256
+
+The raw document path uses the object name only as signing input and stays backend-only. No new AVIF or automatic format. The grant signature already matched the SDK. This comparison cannot establish the deployed cause without a sanitized response trace and deploy identity.
+
+Offline reproduction from gullygroom_backend with the official cloudinary@2.9.0 package available on NODE_PATH. The generator uses dummy configuration only and does not submit requests.
+
+~~~powershell
+$actual = node src/test/browser/cloudinary-vectors.cjs
+if ($LASTEXITCODE) { throw "SDK vector generation failed" }
+$expected = Get-Content src/test/resources/media/cloudinary-vectors.json
+if (Compare-Object $expected $actual -SyncWindow 0) { throw "SDK vectors differ" }
+.\mvnw.cmd -o -ntp '-Dtest=CloudinaryMediaTest' test
+~~~
+
+## Generator and consumer inventory
+
+- CloudinaryMedia.signedDelivery constructs authenticated paths. variants and delivery generate only public-facing COVER, GALLERY, SERVICE, BARBER and PORTFOLIO variants. MediaLibrary.item, covers and directory expose approved sources. ShopPublicService and ShopDtos carry the batched cover map and typed metadata.
+- lib/api/client.js maps covers. Public catalog.jsx reads discovery, detail and public-media queries with 60 s list/detail and 120 s public media freshness. An already mounted observer can retain old data longer. Cache age alone does not prove which server supplied the URL. The previous editor invalidated media, public-media, shops and public-reviews but omitted the separate shop detail cache. Test 848570e reproduced a retained detail record after removal. Cover mutations now invalidate shop as well. This explains one possible stale selection within an existing session, without attributing the hosted incident. No client-side f_auto generator was found.
+- Shared Photo, operations/directory.jsx, MediaEditor and OptimizedImage select existing URLs unchanged. Photo now delegates terminal failure to OptimizedImage, so changing just a fallback signature resets the old failure. One JPEG attempt follows WebP failure when different. Keep six-photo expansion, reserved layouts, lazy and priority loading. The legacy service PNG still uses the authorized active service path. Home and media/presets.js use bundled files.
+- MediaEditor private avatar and review previews load authorized blobs. Public VisitReview.jsx uses the visibility-checked review photo route. MediaLibrary.avatar, evidence and publishedPhoto recheck permissions before provider retrieval. VerificationDocuments and DocumentVault stay separate from public photo delivery.
+- The supplied worker returns API responses with no-store. An old backend, old response retained in an open session, or a different deployed frontend remain possibilities. No current deployed image digest, version marker or contemporaneous API response was available. In a separately authorized inspection compare the revision meta tag, image label and startup line. Compare only format, width, version and asset identity within the raw API body and the selected image, without retaining signed URLs or credentials. A fresh API response carrying f_auto implicates its producer or upstream cache. An explicit fresh response alongside an old browser selection warrants tracing retained client data and the loaded bundle.
+
+## Capability policy
+
+MEDIA_DELIVERY_ENABLED now defaults to true only with locally valid cloud, key and secret. Explicit false stops new URL issuance and authorized byte retrieval. MEDIA_INGESTION_ENABLED remains false by default and also requires the signed preset. MEDIA_CLEANUP_ENABLED retains its legacy ingestion fallback when omitted. Set all three explicitly. For a future delivery-only rollout use false for ingestion, true for delivery and false for cleanup. Anyone previously relying on ingestion=false to hide all images must set delivery=false explicitly. No settings were changed remotely.
+
+The owner reports two matched READY public photos on active salons, a cover and gallery. This supersedes the previous unknown ownership note for those two only. It says nothing about anonymous reachability of private originals. Nonempty or malformed access_control now prevents provider result acceptance. A provider can have stored bytes before returning that response. The application cannot revoke anonymous provider grants independently of provider settings. Keep ingestion off until original access, preset restrictions, and unauthorized access have been tested in isolated staging. Never use the production account for that run.
+
+## Finish diagnostics
+
+The original decoder returned exit 2 for every throwable. The parent also classified an empty result, nonzero exit, exchange timeout and oversized JPEG alike. The controller and provider verification emitted generic business-rule errors. New problem responses reuse CorrelationIdFilter and GlobalExceptionHandler. The upload XHR now preserves Content-Type, X-Correlation-ID and Retry-After. The editor displays a bounded diagnostic code and safe correlation reference. No provider error payload, image bytes or signed fields are included.
+
+|Status|Code|Meaning|
+|---|---|---|
+|422|PHOTO_INPUT_LIMIT|Declared or actual input exceeds limit|
+|422|PHOTO_BODY_INVALID|Encoded, incomplete, interrupted or expired upload body|
+|422|PHOTO_MALFORMED|Empty, truncated or undecodable image|
+|422|PHOTO_CONTAINER|Unrecognized container|
+|422|PHOTO_ANIMATED|Animation or multi-picture markers|
+|422|PHOTO_DIMENSIONS|Pixel or edge limit|
+|422|PHOTO_OUTPUT_LIMIT|Normalized JPEG exceeds limit|
+|422|PHOTO_PROVIDER_INVALID|Returned asset fails the library verification contract|
+|503|PHOTO_DECODER_TIMEOUT|Child exchange or termination exceeds the bound|
+|503|PHOTO_DECODER_UNAVAILABLE|JVM launch, pipe, interruption, missing output or unexpected child failure|
+|503|PHOTO_PROCESSOR_BUSY|Single admission slot in use|
+|503|PHOTO_PROVIDER_UNAVAILABLE|Provider transport, response parsing or provider-side contract failure|
+
+The generic business rule on an invalid salon destination is reached during target validation. Normal tickets already carry a validated destination. Admission failures, expired grants, competing finish attempts, denied roles and unavailable storage remain distinct. Edge rejections may precede Spring. A 200 ticket does not validate uploaded bytes. The deployed 422 cannot be classified retroactively without its correlation and stage evidence. Local valid synthetic inputs succeeded.
+
+## Prior policy and evidence
+
 # Targeted media acceptance | BLOCKED for hosted use
 
 This section supersedes the earlier single-switch and missing-document notes below. No provider changes were made.
 
 ## Capability rollout
 
-CloudinaryMedia.java 36–42 separates configured credentials, upload admission (credentials, valid signed preset and MEDIA_INGESTION_ENABLED), MEDIA_DELIVERY_ENABLED and MEDIA_CLEANUP_ENABLED. Both new settings inherit ingestion when omitted. Set all three explicitly on every replica. For read-only delivery use false, true, false respectively. Enable cleanup separately only after reviewing pending deletion rows and authorizing removal. A rollout must drain old replicas because switches are resolved on startup. Local configuration readiness does not probe provider health.
+CloudinaryMedia.java 36–42 separates configured credentials, upload admission (credentials, valid signed preset and MEDIA_INGESTION_ENABLED), MEDIA_DELIVERY_ENABLED and MEDIA_CLEANUP_ENABLED. At that earlier revision both settings inherited ingestion. The updated delivery default above supersedes this. Set all three explicitly on every replica. For read-only delivery use false, true, false respectively. Enable cleanup separately only after reviewing pending deletion rows and authorizing removal. A rollout must drain old replicas because switches are resolved on startup. Local configuration readiness does not probe provider health.
 
 MediaLibrary.java 140–256 checks ownership before finishing. An already READY ticket returns the existing result. Disabling upload rejects new grants and outstanding completion before consumption. Claimed work rechecks before upload and finalization. A failed claim retires the new object, preserving the old READY item. Deletion is still available for privacy. Remote cleanup waits for its own switch. Disabling delivery stops new issuance and private byte retrieval, without revoking prior public CDN links.
 
