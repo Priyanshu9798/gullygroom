@@ -1,3 +1,13 @@
+## Document acceptance addendum | 2026-12-22 IST
+
+Only test sources changed after the local runtime build. Two new OperationsTest cases and the expanded OnboardingBrowserTest passed against disposable PostgreSQL 18.7. Do not count this browser rerun as a new suite.
+
+- 5fa1135, OperationsTest.java 1970 and 2012. First attempt had one pass and one failure. The single-request JWT test helper skipped CSRF, confirmed by inspecting Spring Security Test 7.2 bytecode. The corrected test installs a test authentication principal and leaves CsrfFilter in place. The protected POST without a token returned 403. The same request with a valid test CSRF token succeeded. Verified anonymous 401, default-denied admin, unrelated account denial, permitted download headers and bytes, reject, reviewer grant removal, revocation and denied retrieval. The timeout test observed cancellation after the eight-second deadline, FAILED scan, subsequent CLEAN scan and expiry denial before a storage read. Targeted recheck passed. No authentication policy changed.
+- 550c0e6, onboarding.cjs 12 and 240, OnboardingBrowserTest.java 54–75, reputation.cjs 13. Optional browser acceptance sets GG_DOCUMENT_UI=true. The initial document UI steps passed but subsequent customer login timed out. No failure response status was captured. Reused the synthetic administrator session through its browser request context instead of performing an additional password login. The added response assertion now checks the later review login before navigation. No rate-limit changes or added waits. Final expanded browser test passed 1/1, zero failures, errors or skips in 80.32 s. No Docker acceptance flags were set for this targeted run.
+- The owner submitted a synthetic PNG through the dashboard. An explicitly designated administrator downloaded byte-identical content and approved it. The owner refreshed, replaced and revoked it. Asserted SUBMITTED, SCAN_CLEAN, DOWNLOAD, APPROVED, SUBMITTED, SCAN_CLEAN, REPLACED and REVOKED in order. Storage was an in-memory map confined to the fixture and malware results were mocked. Testcontainers disposed of database state. No live object, real scanning or provider deletion was exercised.
+
+Reproduce from the backend in a fresh shell with playwright-core on NODE_PATH, GG_BROWSER=true and GG_DOCUMENT_UI=true. Run the same Maven memory settings below with -Drc.pg18=true and -Dtest=OnboardingBrowserTest. Logs imghttp, imghttp2, imgdocui and imgdocui2 are local only. Keep failure dumps private.
+
 # Targeted media regression | 2026-12-22 IST
 
 Runtime source 1e7416c6838f7840801ab13f31942ab311e6a7b8. Tests-only additions 68c9c98. Earlier results below are historical. No build depended on external services.

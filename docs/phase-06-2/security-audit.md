@@ -1,3 +1,7 @@
+## Follow-up scans through 550c0e6
+
+Gitleaks found no additional findings in Git patches from 555fe97 through 550c0e6. Redacted output for the first failed local HTTP test log (%TEMP%/gg06/imghttp, untracked) flagged generic-api-key on the MockMvc Set-Cookie XSRF-TOKEN header. This is a disposable CSRF value from the isolated test response. No credential was reproduced or committed. No findings in imghttp2, imgdocui or imgdocui2. Do not publish raw test logs.
+
 # IMG-14 local credential check
 
 Gitleaks 8.30.1 Windows x64 release verified against the release asset SHA256. Used --redact=100 and --log-opts=--all across 152 reachable commits at 68c9c98 including tracked deployment documents, scripts and SQL. One match only.
