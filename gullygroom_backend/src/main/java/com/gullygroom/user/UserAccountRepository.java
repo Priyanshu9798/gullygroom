@@ -16,5 +16,8 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
 
     boolean existsByMobileE164AndMobileVerifiedTrue(String mobileE164);
 
+    org.springframework.data.domain.Slice<UserAccount> findByEmailStartingWithIgnoreCaseOrderByIdAsc(
+            String prefix, org.springframework.data.domain.Pageable page);
+
     boolean existsByRole(UserRole role);
 }

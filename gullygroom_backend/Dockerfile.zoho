@@ -1,0 +1,28 @@
+# Build only the GullyGroom AppSail runtime from a freshly verified Maven artifact.
+ARG APP_BASE=gullygroom-backend:zoho-v5@sha256:df85f912e1a6c767a26b2f1fcaef7efe6f005ed27ff1b74b26534ed75f2d3f87
+FROM maven:3.9-eclipse-temurin-21 AS observer
+WORKDIR /observer
+COPY StartupDiagnostics.java .
+RUN javac --release 21 StartupDiagnostics.java \
+    && echo 'Premain-Class: StartupDiagnostics' > manifest \
+    && jar cfm observer.jar manifest StartupDiagnostics.class
+
+# Keep the known Alpine JRE, nginx and unprivileged user. Replace the inherited JAR.
+FROM ${APP_BASE}
+USER root
+RUN command -v nginx || apk add --no-cache nginx
+ARG APP_SHA256
+COPY --chmod=0444 target/gullygroom-backend-*.jar /app/app.jar
+RUN test -n "$APP_SHA256" && echo "$APP_SHA256  /app/app.jar" | sha256sum -c -
+COPY --from=observer /observer/observer.jar /app/
+COPY nginx-zoho.conf /etc/nginx/nginx-zoho.conf
+COPY start-zoho.sh diagnostics/metrics.awk /app/
+RUN sed -i 's/\r$//' /app/start-zoho.sh /app/metrics.awk /etc/nginx/nginx-zoho.conf \
+    && chmod 0555 /app/start-zoho.sh && sh -n /app/start-zoho.sh && command -v nc
+ARG GG_BUILD_REVISION=unknown
+RUN case "$GG_BUILD_REVISION" in unknown) ;; *[!0-9a-f]*) exit 2 ;; *) test "${#GG_BUILD_REVISION}" = 40 || exit 2 ;; esac && echo "$GG_BUILD_REVISION" > /app/build-revision
+LABEL com.gullygroom.jar.sha256=$APP_SHA256 org.opencontainers.image.revision=$GG_BUILD_REVISION
+USER gullygroom
+ENV SPRING_PROFILES_ACTIVE=prod
+EXPOSE 9000
+ENTRYPOINT ["/bin/sh", "/app/start-zoho.sh"]

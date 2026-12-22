@@ -1,6 +1,9 @@
+import { SavedList } from "@/SavedList";
+import { Sessions } from "./AccessControls";
 // The customer's area: quick re-book, appointments, saved favorites, profile, notifications and support.
 
 import { useState } from "react";
+import MediaEditor from "@/features/media/MediaEditor";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -19,7 +22,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Empty, StatusBadge, Confirm, Photo } from "@/components/shared/ui";
 import { ShopCard } from "@/features/public/catalog";
 import { useStore, useCommand } from "@/lib/api/hooks";
-import { useFavorites, useLiveNow } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
+import { useLiveNow } from "@/lib/utils";
 import {
   currentUser,
   terminal,
@@ -30,7 +34,8 @@ import {
 } from "@/mocks/engine";
 import { formatDate, formatTime, money, nextDate, brand, dataMode } from "@/config/brand";
 import { Workspace } from "./layout";
-import { visibleBookings, BookingRow } from "./appointment";
+import { visibleBookings } from "./visibleBookings";
+import { BookingRow } from "./appointment";
 
 // Computes up to 3 upcoming one-tap open slots for a past visit.
 function findQuickSlots(state, shop, serviceIds, preferredStaffId) {
@@ -627,13 +632,7 @@ export function Account({ view }) {
             <h1>{titles[view]}</h1>
           </div>
         </div>
-        <p className="notice-box">
-          Favorites are stored in this browser only. The backend does not provide a synchronized
-          favorites list yet; use the Saved salons filter while exploring.
-        </p>
-        <Button asChild>
-          <Link to="/shops?saved=true">View saved salons</Link>
-        </Button>
+        <SavedList />
       </Workspace>
     );
   }
@@ -929,6 +928,10 @@ export function Account({ view }) {
       {/* ===== Screen: Profile ===== */}
       {view === "profile" && (
         <>
+          {dataMode === "http" && <Sessions />}
+          {dataMode === "http" && u.role === "CUSTOMER" && (
+            <MediaEditor key={u.id} title="Profile photo" kind="AVATAR" target={u.id} />
+          )}
           <div className="two-col">
             <form
               className="form-grid"

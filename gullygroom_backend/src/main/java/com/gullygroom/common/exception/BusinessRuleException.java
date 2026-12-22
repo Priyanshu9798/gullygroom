@@ -7,6 +7,10 @@ import org.springframework.http.HttpStatus;
  */
 public class BusinessRuleException extends GullyGroomException {
 
+    public BusinessRuleException(ErrorCode code, String message) {
+        super(HttpStatus.UNPROCESSABLE_CONTENT, code, message);
+    }
+
     public BusinessRuleException(String message) {
         super(HttpStatus.UNPROCESSABLE_CONTENT, ErrorCode.BUSINESS_RULE_VIOLATION, message);
     }

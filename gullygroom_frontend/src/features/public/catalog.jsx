@@ -1,8 +1,9 @@
+import { PublishedReviews } from "@/VisitReview";
 // Public salon pages: the search box, salon cards, the salon list with filters, and one salon's detail page.
 
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Search,
   X,
@@ -21,7 +22,10 @@ import {
   Navigation,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Photo, Empty, ErrorState, StatusBadge, Modal, withGallery } from "@/components/shared/ui";
+import { request } from "@/lib/api/client";
+import { withGallery } from "@/features/media/presets";
+import { Photo, Empty, ErrorState, StatusBadge, Modal } from "@/components/shared/ui";
+import { Directory } from "@/features/operations/directory";
 import { ShopReviews } from "./reviews";
 import { useStore } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
@@ -34,7 +38,8 @@ import {
   weekday,
   availability,
 } from "@/mocks/engine";
-import { useFavorites, useLiveNow } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
+import { useLiveNow } from "@/lib/utils";
 import {
   money,
   brand,
@@ -213,7 +218,7 @@ export function SearchBar({ initial = "", hero = false, live = false, onSearch }
 export function ShopCard({ shop, eager = false }) {
   const state = useStore();
   const now = useLiveNow();
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const { isFavorite, toggleFavorite, saving, needsLogin } = useFavorites([[shop.id]]);
   const saved = isFavorite(shop.id);
   const r = state ? rating(state, shop.id) : { count: 0, average: null };
   const services = shop.services.filter((x) => x.active);
@@ -227,7 +232,12 @@ export function ShopCard({ shop, eager = false }) {
     <article className="shop-card">
       <div className="shop-photo">
         <Link to={`/shops/${shop.id}`} aria-label={`View ${shop.name}`} className="block h-full">
-          <Photo shop={shop} eager={eager} />
+          <Photo
+            shop={shop}
+            thumbnail
+            eager={eager}
+            sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 960px) 46vw, 390px"
+          />
         </Link>
         <span className="type-tag">
           {shop.type === "BARBER_SHOP"
@@ -241,8 +251,15 @@ export function ShopCard({ shop, eager = false }) {
         <button
           type="button"
           className={`favorite-btn ${saved ? "saved" : ""}`}
+          disabled={saving}
           aria-pressed={saved}
-          aria-label={saved ? `Remove ${shop.name} from saved` : `Save ${shop.name}`}
+          aria-label={
+            needsLogin
+              ? `Sign in to save ${shop.name}`
+              : saved
+                ? `Remove ${shop.name} from saved`
+                : `Save ${shop.name}`
+          }
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -258,6 +275,15 @@ export function ShopCard({ shop, eager = false }) {
             <StatusBadge value={openInfo.badge} />
             <small className="text-[10px] text-muted-foreground">{openInfo.detail}</small>
           </span>
+          {dataMode === "http" && (
+            <span className="shop-rating">
+              {shop.reputation?.votes === 0
+                ? "New"
+                : shop.reputation?.votes
+                  ? shop.reputation.average + "/5 (" + shop.reputation.votes + ")"
+                  : "Rating unavailable"}
+            </span>
+          )}
           {dataMode === "mock" && (
             <span className="shop-rating">
               <Star />
@@ -288,14 +314,20 @@ export function ShopCard({ shop, eager = false }) {
         </div>
         <div className="shop-footer">
           <span className="shop-price">
-            {min ? "From" : "Price"}
-            <strong className="tabular-nums">{min ? money(min) : "unavailable"}</strong>
+            {dataMode === "http" ? "Service menu" : min ? "From" : "Price"}
+            <strong className="tabular-nums">
+              {dataMode === "http" ? "View details" : min ? money(min) : "unavailable"}
+            </strong>
           </span>
           <div className="flex items-center gap-3">
             <Link to={`/shops/${shop.id}`} className="py-2">
               View <ArrowUpRight size={14} />
             </Link>
-            {dataMode === "mock" && (
+            {dataMode === "http" ? (
+              <Button asChild size="sm">
+                <Link to={buildBookingUrl(shop.slug || shop.id, "services")}>Book</Link>
+              </Button>
+            ) : (
               <Button asChild size="sm" className="min-h-[40px]">
                 <Link to={buildBookingUrl(shop.id, "services")}>
                   {shop.operational === "PAUSED" ? "Hours" : "Book"}
@@ -315,7 +347,6 @@ export function Discovery() {
   const [searchParams] = useSearchParams();
   const [mobile, setMobile] = useState(false);
   const state = useStore();
-  const { favorites, isFavorite } = useFavorites();
 
   const filters = {
     q: searchParams.get("q") || undefined,
@@ -374,6 +405,11 @@ export function Discovery() {
     list.data?.pages
       .flatMap((p) => p.items)
       .filter((v, i, a) => a.findIndex((x) => x.id === v.id) === i) ?? [];
+  const {
+    favorites,
+    count = favorites.length,
+    isFavorite,
+  } = useFavorites(fetchedResults.map((shop) => [shop.id]));
   const results = filters.saved
     ? fetchedResults.filter((shop) => isFavorite(shop.id))
     : fetchedResults;
@@ -421,6 +457,28 @@ export function Discovery() {
             ))}
           </select>
         </div>
+        <div className="my-3 flex gap-3 flex-wrap">
+          <label>
+            Minimum stars{" "}
+            <select
+              value={filters.rating || ""}
+              onChange={(e) => change("rating", e.target.value || undefined)}
+            >
+              <option value="">All salons</option>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={filters.sort === "rating"}
+              onChange={(e) => change("sort", e.target.checked ? "rating" : undefined)}
+            />{" "}
+            Top rated
+          </label>
+        </div>
         <Button
           variant="outline"
           aria-pressed={!!filters.saved}
@@ -429,15 +487,17 @@ export function Discovery() {
           Saved salons
         </Button>
         {list.isPending ? (
-          <p role="status">Loading salons...</p>
+          <p role="status" className="min-h-[60vh]">
+            Loading salons...
+          </p>
         ) : list.error ? (
           <ErrorState error={list.error} retry={() => void list.refetch()} />
         ) : (
           <>
             {results.length ? (
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {results.map((shop) => (
-                  <ShopCard key={shop.id} shop={shop} />
+                {results.map((shop, index) => (
+                  <ShopCard key={shop.id} shop={shop} eager={index === 0} />
                 ))}
               </div>
             ) : (
@@ -450,7 +510,9 @@ export function Discovery() {
             )}
           </>
         )}
-        <p className="notice-box mt-5">Online booking, prices and reviews are unavailable.</p>
+        <p className="notice-box mt-5">
+          Open a salon to view its service menu. Choose a salon to request an appointment.
+        </p>
       </section>
     );
 
@@ -552,7 +614,7 @@ export function Discovery() {
             checked={!!filters.saved}
             onChange={(e) => change("saved", e.target.checked || undefined)}
           />
-          Saved salons ({favorites.length})
+          Saved salons ({count})
         </label>
       </div>
     </>
@@ -956,7 +1018,7 @@ export function Discovery() {
                 <>
                   <div className="shop-grid">
                     {results.map((shop, i) => (
-                      <ShopCard key={shop.id} shop={shop} eager={i < 3} />
+                      <ShopCard key={shop.id} shop={shop} eager={i === 0} />
                     ))}
                   </div>
                   <div className="text-center mt-8">
@@ -1012,7 +1074,7 @@ export function ShopDetail({ id: propId }) {
   const id = propId ?? params.shopId;
   const state = useStore();
   const now = useLiveNow();
-  const { isFavorite, toggleFavorite } = useFavorites();
+  const { isFavorite, toggleFavorite, saving, needsLogin } = useFavorites([[id]]);
 
   const [selected, setSelected] = useState([]);
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -1021,11 +1083,24 @@ export function ShopDetail({ id: propId }) {
   const [photo, setPhoto] = useState(0);
 
   // Fallback query for HTTP mode where global mock store is not populated.
+  const client = useQueryClient();
   const remoteShop = useQuery({
     queryKey: ["shop", id],
     queryFn: ({ signal }) => api.shop(id, signal),
     enabled: dataMode === "http" && !!id,
     staleTime: 60000,
+  });
+  const media = useQuery({
+    queryKey: ["public-media", id],
+    enabled: dataMode === "http" && !!remoteShop.data,
+    queryFn: ({ signal }) =>
+      request("/shops/" + encodeURIComponent(id) + "/media", { skipAuth: true, signal }),
+    staleTime: 120000,
+    select: (rows) => {
+      if (!Array.isArray(rows)) throw Error("Invalid gallery");
+      return rows;
+    },
+    retry: false,
   });
 
   // Scroll-spy tracking so the active section underline updates dynamically as the visitor scrolls.
@@ -1061,10 +1136,30 @@ export function ShopDetail({ id: propId }) {
         : null;
 
   if (dataMode === "http" && remoteShop.isPending) {
+    // Only reuse a fresh public listing while the authoritative detail request is in flight.
+    const cached = client
+      .getQueryCache()
+      .findAll({ queryKey: ["shops"], stale: false })
+      .flatMap((q) => q.state.data?.pages ?? [])
+      .flatMap((page) => page.items ?? [])
+      .find((item) => item.slug === id && Object.keys(item.cover ?? {}).length);
     return (
-      <div className="container-page section">
-        <div className="skeleton-card" />
-      </div>
+      <section className="container-page section" aria-busy="true">
+        <Link to="/shops">Explore salons</Link>
+        <div className="two-col mt-5">
+          <div className="h-64 rounded overflow-hidden bg-muted">
+            {cached && (
+              <Photo
+                eager
+                shop={cached}
+                sizes="(max-width: 900px) calc(100vw - 32px), 606px"
+                className="h-full w-full object-cover"
+              />
+            )}
+          </div>
+          <div className="h-64 rounded bg-muted" />
+        </div>
+      </section>
     );
   }
 
@@ -1092,10 +1187,37 @@ export function ShopDetail({ id: propId }) {
         <Link to="/shops">Explore salons</Link>
         <div className="two-col mt-5">
           <div className="h-64 rounded overflow-hidden">
-            <Photo shop={shop} />
+            <Photo
+              eager
+              sizes="(max-width: 900px) calc(100vw - 32px), 606px"
+              className="h-full w-full object-cover"
+              shop={{
+                ...shop,
+                cover: Object.keys(shop.cover ?? {}).length
+                  ? shop.cover
+                  : media.data?.find((m) => m.kind === "COVER")?.sources,
+                coverDelivery:
+                  shop.coverDelivery ?? media.data?.find((m) => m.kind === "COVER")?.delivery,
+              }}
+            />
           </div>
           <div>
             <h1>{shop.name}</h1>
+            <button
+              className="p-3 underline"
+              disabled={saving}
+              aria-pressed={isFavorite(shop.slug || id)}
+              onClick={() => toggleFavorite(shop.slug || id)}
+            >
+              {needsLogin
+                ? "Sign in to save salon"
+                : isFavorite(shop.slug || id)
+                  ? "Remove saved salon"
+                  : "Save salon"}
+            </button>
+            <a href="#service-menu" className="inline-block py-3 font-bold underline">
+              Choose services
+            </a>
             <p>{shop.description}</p>
             <p>{shop.address || "Address unavailable"}</p>
             {shop.phone && <p>{shop.phone}</p>}
@@ -1116,9 +1238,26 @@ export function ShopDetail({ id: propId }) {
             ) : (
               <p>Hours unavailable</p>
             )}
-            <p className="notice-box mt-5">Online booking, services and reviews are unavailable.</p>
+            <Link
+              className="inline-block rounded-xl bg-orange-600 text-white px-5 py-3"
+              to={buildBookingUrl(shop.slug || id, "services")}
+            >
+              Book appointment
+            </Link>
           </div>
         </div>
+        {media.isError ? (
+          <p role="alert">
+            Photos temporarily unavailable.{" "}
+            <button onClick={() => media.refetch()}>Retry photos</button>
+          </p>
+        ) : media.isPending ? (
+          <p>Loading photos…</p>
+        ) : (
+          !media.data?.some((x) => x.kind === "GALLERY") && <p>No gallery photos yet.</p>
+        )}
+        <PublishedReviews key={id} slug={shop.slug || id} />
+        <Directory slug={shop.slug || id} media={media.data ?? []} />
       </section>
     );
   const galleryShop = withGallery(shop);
@@ -1373,7 +1512,7 @@ export function ShopDetail({ id: propId }) {
                 ))}
             </div>
           </section>
-          <ShopReviews shopId={dataMode === "http" ? null : Number(id)} shopName={shop.name} />
+          <ShopReviews shopId={Number(id)} shopName={shop.name} />
           <section className="detail-section" id="about">
             <h2>About &amp; hours</h2>
             <p>{shop.address}</p>

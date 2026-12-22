@@ -62,6 +62,7 @@ public class SecurityConfig {
         csrfRepo.setCookiePath("/");
 
         RequestMatcher csrfRequiredMatcher = request -> {
+            if ("POST".equals(request.getMethod()) && (request.getContextPath()+"/api/v1/visits/webhook").equals(request.getRequestURI())) return false;
             if (isSafeMethod(request.getMethod())) {
                 return false;
             }
@@ -112,6 +113,7 @@ public class SecurityConfig {
                     ).permitAll();
 
                     auth.requestMatchers(HttpMethod.POST,
+                            "/api/v1/visits/webhook",
                             "/api/v1/auth/register",
                             "/api/v1/auth/verify-email",
                             "/api/v1/auth/resend-email-otp",

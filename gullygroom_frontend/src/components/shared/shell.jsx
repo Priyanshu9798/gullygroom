@@ -1,3 +1,4 @@
+import { useInbox } from "@/lib/api/useInbox";
 // The frame around every page: top bar, demo-mode bar, mobile menu and footer.
 
 import { useState } from "react";
@@ -21,10 +22,10 @@ import { Button } from "@/components/ui/button";
 import { Modal, Confirm } from "./ui";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import { refreshHttpWorkspace } from "@/lib/api/client";
-import { useFavorites } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
 import { currentUser } from "@/mocks/engine";
 import { brand, dataMode } from "@/config/brand";
-import { roleHome } from "@/features/auth/auth";
+import { roleHome } from "@/features/auth/destinations";
 
 // Wraps every page with the header and footer.
 export function Shell({ children }) {
@@ -33,7 +34,7 @@ export function Shell({ children }) {
   const path = useLocation().pathname;
   const nav = useNavigate();
   const cmd = useCommand();
-  const { favorites } = useFavorites();
+  const { favorites, count = favorites.length } = useFavorites();
 
   const [roles, setRoles] = useState(false);
   const [city, setCity] = useState(false);
@@ -42,8 +43,15 @@ export function Shell({ children }) {
   const workspace = /^\/(owner|staff|admin|account)\//.test(path);
 
   // Live unread notification count for the signed-in user.
+  const canNotify =
+    user?.role === "CUSTOMER" || (dataMode === "http" && ["OWNER", "STAFF"].includes(user?.role));
+  const liveCount = useInbox(dataMode === "http" && canNotify ? user.id : null);
   const unreadCount =
-    state && user ? state.notices.filter((n) => n.userId === user.id && !n.read).length : 0;
+    dataMode === "http"
+      ? liveCount
+      : state && user
+        ? state.notices.filter((n) => n.userId === user.id && !n.read).length
+        : 0;
 
   const favoritesPath = user?.role === "CUSTOMER" ? "/account/favorites" : "/shops?saved=true";
 
@@ -82,10 +90,10 @@ export function Shell({ children }) {
                 title="Saved Favorites"
               >
                 <Heart size={18} />
-                {favorites.length > 0 && <span className="live-count">{favorites.length}</span>}
+                {count > 0 && <span className="live-count">{count}</span>}
               </Link>
             )}
-            {user?.role === "CUSTOMER" && (
+            {canNotify && (
               <Link
                 to="/account/notifications"
                 className="mobile-icon-btn"
@@ -127,7 +135,7 @@ export function Shell({ children }) {
               >
                 <Heart size={14} />
                 Saved Favorites
-                {favorites.length > 0 && <span className="live-count">{favorites.length}</span>}
+                {count > 0 && <span className="live-count">{count}</span>}
               </Link>
             )}
             <Link to="/register/owner">
@@ -135,7 +143,7 @@ export function Shell({ children }) {
             </Link>
             {user ? (
               <>
-                {user.role === "CUSTOMER" && (
+                {canNotify && (
                   <Button
                     asChild
                     variant="ghost"
@@ -237,7 +245,7 @@ export function Shell({ children }) {
           </div>
         </div>
       )}
-      {children}
+      {/^\/shops\/[^/]+\/?$/.test(path) ? <div className="min-h-screen">{children}</div> : children}
       {!workspace && (
         <footer className="site-footer">
           <div className="container-page">

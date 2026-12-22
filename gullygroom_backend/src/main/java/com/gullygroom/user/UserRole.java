@@ -10,6 +10,6 @@ public enum UserRole {
     ADMIN;
 
     public boolean isPubliclyRegistrable() {
-        return this == CUSTOMER || this == OWNER;
+        return this == CUSTOMER || this == OWNER || this == STAFF;
     }
 }

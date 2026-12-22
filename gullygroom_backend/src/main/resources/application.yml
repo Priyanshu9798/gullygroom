@@ -120,6 +120,9 @@ app:
   rate-limit:
     enabled: ${RATE_LIMIT_ENABLED:true}
     rules:
+      booking:
+        max-requests: ${RATE_LIMIT_BOOKING_MAX:40}
+        window-seconds: 60
       register:
         max-requests: ${RATE_LIMIT_REGISTER_MAX:5}
         window-seconds: ${RATE_LIMIT_REGISTER_WINDOW:300}
@@ -152,3 +155,11 @@ springdoc:
     path: /swagger-ui.html
     operations-sorter: method
     tags-sorter: alpha
+
+# Keep correlation and diagnostics, omit MVC body and binding traces.
+logging:
+  level:
+    org.springframework.web.servlet.mvc.method.annotation: WARN
+    org.springframework.web.servlet.mvc.support: ERROR
+    org.springframework.http.converter: WARN
+    org.springframework.web.client: INFO

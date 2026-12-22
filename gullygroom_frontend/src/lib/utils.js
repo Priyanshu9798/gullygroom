@@ -41,10 +41,11 @@ function readFavorites() {
 }
 
 // Synced saved/favorite salon IDs persisted in browser localStorage.
-export function useFavorites() {
-  const [favorites, setFavorites] = useState(() => readFavorites());
+export function useLocalFavorites(persist) {
+  const [favorites, setFavorites] = useState(() => (persist ? readFavorites() : []));
 
   useEffect(() => {
+    if (!persist) return;
     const sync = () => setFavorites(readFavorites());
     favListeners.add(sync);
     const onStorage = (e) => {
@@ -55,14 +56,15 @@ export function useFavorites() {
       favListeners.delete(sync);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [persist]);
 
   const toggleFavorite = (shopId) => {
-    const current = readFavorites();
+    const current = persist ? readFavorites() : favorites;
     const next = current.includes(shopId)
       ? current.filter((id) => id !== shopId)
       : [...current, shopId];
     try {
+      if (!persist) return setFavorites(next);
       localStorage.setItem(FAV_KEY, JSON.stringify(next));
     } catch {
       // Ignore storage quota errors in restricted browsers.

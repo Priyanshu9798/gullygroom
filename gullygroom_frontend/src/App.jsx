@@ -10,9 +10,23 @@ import { Home } from "@/features/public/home";
 import { Discovery, ShopDetail } from "@/features/public/catalog";
 import { StatusPage } from "@/features/public/status";
 import { AuthPage, RequireRole } from "@/features/auth/auth";
-import { Wizard, Confirmation } from "@/features/booking/wizard";
-import { Appointment } from "@/features/workspace/appointment";
-import { StaffPage } from "@/features/workspace/staff";
+const Notifications = lazy(() => import("./Notifications"));
+const Visits = lazy(() => import("./Visits"));
+const Wizard = lazy(() => import("@/features/booking/wizard").then((m) => ({ default: m.Wizard })));
+const Confirmation = lazy(() =>
+  import("@/features/booking/wizard").then((m) => ({ default: m.Confirmation })),
+);
+const Appointment = lazy(() =>
+  import("@/features/workspace/appointment").then((m) => ({ default: m.Appointment })),
+);
+import { dataMode } from "@/config/brand";
+
+const StaffPage = lazy(() =>
+  import("@/features/workspace/staff").then((m) => ({ default: m.StaffPage })),
+);
+const MyTeam = lazy(() =>
+  import("@/features/operations/panels").then((m) => ({ default: m.MyTeam })),
+);
 
 const Account = lazy(() =>
   import("@/features/workspace/customer").then((m) => ({ default: m.Account })),
@@ -95,7 +109,13 @@ export function AppRoutes() {
           path="/booking/:shopId/services"
           element={
             <TitledRoute title="Choose services">
-              <Wizard step="services" />
+              {dataMode === "http" ? (
+                <RequireRole role="CUSTOMER">
+                  <Visits book />
+                </RequireRole>
+              ) : (
+                <Wizard step="services" />
+              )}
             </TitledRoute>
           }
         />
@@ -104,7 +124,13 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Pick a date & time">
-                <Wizard step="slot" />
+                {dataMode === "http" ? (
+                  <RequireRole role="CUSTOMER">
+                    <Visits book />
+                  </RequireRole>
+                ) : (
+                  <Wizard step="slot" />
+                )}
               </TitledRoute>
             </RequireRole>
           }
@@ -114,7 +140,13 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Review & confirm">
-                <Wizard step="review" />
+                {dataMode === "http" ? (
+                  <RequireRole role="CUSTOMER">
+                    <Visits book />
+                  </RequireRole>
+                ) : (
+                  <Wizard step="review" />
+                )}
               </TitledRoute>
             </RequireRole>
           }
@@ -124,7 +156,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Appointment confirmed">
-                <Confirmation />
+                {dataMode === "http" ? <Visits /> : <Confirmation />}
               </TitledRoute>
             </RequireRole>
           }
@@ -147,6 +179,9 @@ export function AppRoutes() {
             </TitledRoute>
           }
         />
+        {dataMode === "http" && (
+          <Route path="/register/staff" element={<AuthPage mode="register" staff />} />
+        )}
         <Route
           path="/register/owner"
           element={
@@ -186,7 +221,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="My appointments">
-                <Account view="bookings" />
+                {dataMode === "http" ? <Visits /> : <Account view="bookings" />}
               </TitledRoute>
             </RequireRole>
           }
@@ -196,7 +231,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="CUSTOMER">
               <TitledRoute title="Appointment details">
-                <Appointment />
+                {dataMode === "http" ? <Visits /> : <Appointment />}
               </TitledRoute>
             </RequireRole>
           }
@@ -224,9 +259,9 @@ export function AppRoutes() {
         <Route
           path="/account/notifications"
           element={
-            <RequireRole role="CUSTOMER">
+            <RequireRole role={dataMode === "http" ? "AUTHENTICATED" : "CUSTOMER"}>
               <TitledRoute title="Notifications">
-                <Account view="notifications" />
+                {dataMode === "http" ? <Notifications /> : <Account view="notifications" />}
               </TitledRoute>
             </RequireRole>
           }
@@ -248,7 +283,10 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Owner overview">
-                <Owner view="dashboard" />
+                <>
+                  <Owner view="dashboard" />
+                  {dataMode === "http" && <Visits owner />}
+                </>
               </TitledRoute>
             </RequireRole>
           }
@@ -258,7 +296,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Appointment book">
-                <Owner view="calendar" />
+                {dataMode === "http" ? <Visits owner /> : <Owner view="calendar" />}
               </TitledRoute>
             </RequireRole>
           }
@@ -268,7 +306,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Walk-in appointment">
-                <Owner view="walk-ins" />
+                {dataMode === "http" ? <Visits owner /> : <Owner view="walk-ins" />}
               </TitledRoute>
             </RequireRole>
           }
@@ -358,7 +396,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="OWNER">
               <TitledRoute title="Booking details">
-                <Appointment />
+                {dataMode === "http" ? <Visits owner /> : <Appointment />}
               </TitledRoute>
             </RequireRole>
           }
@@ -385,12 +423,38 @@ export function AppRoutes() {
         />
 
         {/* Staff workspace */}
+        {dataMode === "http" && (
+          <>
+            <Route
+              path="/owner/barber"
+              element={
+                <RequireRole role="OWNER">
+                  <MyTeam barber />
+                </RequireRole>
+              }
+            />
+            {["chairs", "readiness", "schedule"].map((view) => (
+              <Route
+                key={view}
+                path={"/owner/" + view}
+                element={
+                  <RequireRole role="OWNER">
+                    <Owner view={view} />
+                  </RequireRole>
+                }
+              />
+            ))}
+          </>
+        )}
         <Route
           path="/staff/dashboard"
           element={
             <RequireRole role="STAFF">
               <TitledRoute title="My agenda">
-                <StaffPage view="dashboard" />
+                <>
+                  <StaffPage view="dashboard" />
+                  {dataMode === "http" && <Visits staff />}
+                </>
               </TitledRoute>
             </RequireRole>
           }
@@ -400,7 +464,7 @@ export function AppRoutes() {
           element={
             <RequireRole role="STAFF">
               <TitledRoute title="Appointment details">
-                <Appointment />
+                {dataMode === "http" ? <Visits staff /> : <Appointment />}
               </TitledRoute>
             </RequireRole>
           }

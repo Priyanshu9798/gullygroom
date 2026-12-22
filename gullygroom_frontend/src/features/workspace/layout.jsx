@@ -1,5 +1,7 @@
 // The side menu and frame for signed-in areas (customer, owner, staff, admin).
 
+import { dataMode } from "@/config/brand";
+import { Armchair } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -19,7 +21,7 @@ import {
   Heart,
 } from "lucide-react";
 import { useStore } from "@/lib/api/hooks";
-import { useFavorites } from "@/lib/utils";
+import { useFavorites } from "@/lib/favourites";
 import { currentUser } from "@/mocks/engine";
 import { Empty } from "@/components/shared/ui";
 
@@ -29,6 +31,12 @@ const ownerLinks = [
   { to: "/owner/calendar", name: "Calendar", icon: CalendarDays },
   { to: "/owner/walk-ins", name: "Walk-ins", icon: Coffee },
   { to: "/owner/services", name: "Services", icon: Scissors },
+  ...(dataMode === "http"
+    ? [
+        { to: "/owner/chairs", name: "Chairs", icon: Armchair },
+        { to: "/owner/readiness", name: "Readiness", icon: ShieldCheck },
+      ]
+    : []),
   { to: "/owner/staff", name: "Staff", icon: Users },
   { to: "/owner/holidays", name: "Holidays & leave", icon: CalendarOff },
   { to: "/owner/reviews", name: "Reviews", icon: Star },
@@ -46,7 +54,11 @@ const customerLinks = [
 ];
 
 const staffLinks = [
-  { to: "/staff/dashboard", name: "My agenda", icon: CalendarDays },
+  {
+    to: "/staff/dashboard",
+    name: dataMode === "http" ? "My workplace" : "My agenda",
+    icon: CalendarDays,
+  },
   { to: "/staff/leave", name: "Leave requests", icon: CalendarOff },
   { to: "/staff/profile", name: "My profile", icon: User },
 ];
@@ -56,14 +68,16 @@ const adminLinks = [
   { to: "/admin/approvals", name: "Approvals", icon: ShieldCheck },
   { to: "/admin/shops", name: "Salons", icon: Store },
   { to: "/admin/users", name: "Users", icon: Users },
-  { to: "/admin/operations", name: "Operations", icon: ClipboardList },
+  ...(dataMode === "http"
+    ? []
+    : [{ to: "/admin/operations", name: "Operations", icon: ClipboardList }]),
 ];
 
 // Draws the side menu for the signed-in user's role, with live badge counts.
 export function Workspace({ children }) {
   const s = useStore();
   const path = useLocation().pathname;
-  const { favorites } = useFavorites();
+  const { favorites, count = favorites.length } = useFavorites();
   const u = s ? currentUser(s) : null;
 
   if (!u) {
@@ -74,8 +88,10 @@ export function Workspace({ children }) {
     );
   }
 
-  const links =
-    u.role === "OWNER"
+  const barber = path === "/owner/barber" && u.role === "OWNER";
+  const links = barber
+    ? [{ to: "/owner/dashboard", name: "Back to owner", icon: LayoutDashboard }]
+    : u.role === "OWNER"
       ? ownerLinks
       : u.role === "STAFF"
         ? staffLinks
@@ -87,7 +103,7 @@ export function Workspace({ children }) {
   const badgeFor = (to) => {
     if (!s) return 0;
     if (to === "/account/favorites") {
-      return favorites.length;
+      return count;
     }
     if (to === "/account/notifications") {
       return s.notices.filter((n) => n.userId === u.id && !n.read).length;
@@ -109,8 +125,14 @@ export function Workspace({ children }) {
   return (
     <div className="workspace">
       <aside className="workspace-sidebar">
-        <p className="workspace-label">{u.role.toLowerCase()} workspace</p>
+        <p className="workspace-label">{barber ? "barber" : u.role.toLowerCase()} workspace</p>
         <nav className="workspace-links" aria-label="Workspace navigation">
+          {dataMode === "http" && u.role === "OWNER" && !barber && (
+            <Link to="/owner/barber">
+              <Users />
+              Switch to barber
+            </Link>
+          )}
           {links.map((x) => {
             const count = badgeFor(x.to);
             return (

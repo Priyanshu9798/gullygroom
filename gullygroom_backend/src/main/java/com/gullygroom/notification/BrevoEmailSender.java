@@ -6,7 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.UUID;
+import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,7 +59,13 @@ public class BrevoEmailSender implements EmailSender {
         try {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                return new DeliveryResult(true, "brevo-" + UUID.randomUUID(), "brevo");
+                String providerId = null;
+                try {
+                    providerId = new ObjectMapper().readTree(response.body()).path("messageId").asString(null);
+                } catch (RuntimeException missingId) {
+                    log.warn("Brevo accepted email without a readable message identifier");
+                }
+                return new DeliveryResult(true, providerId, "brevo");
             }
             log.warn("Brevo rejected an email request [status={}]", response.statusCode());
             throw new ServiceUnavailableException("Email delivery provider temporarily rejected the message.");

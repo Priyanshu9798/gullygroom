@@ -33,6 +33,10 @@ public class JwtTokenService {
     }
 
     public String issueAccessToken(UserAccount user) {
+        return issueAccessToken(user, null);
+    }
+
+    public String issueAccessToken(UserAccount user, java.util.UUID sessionId) {
         Instant now = clock.instant();
         Instant expiresAt = now.plusSeconds(authProperties.jwt().accessTtlSeconds());
 
@@ -43,6 +47,7 @@ public class JwtTokenService {
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .id(UUID.randomUUID().toString())
+                .claims(values -> { if (sessionId != null) values.put("sid", sessionId.toString()); })
                 .claim(CLAIM_ROLE, user.getRole().name())
                 .claim(CLAIM_PWD_AT, user.getPasswordChangedAt().toEpochMilli())
                 .build();

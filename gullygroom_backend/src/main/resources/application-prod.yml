@@ -54,6 +54,10 @@ management:
   endpoint:
     health:
       show-details: never
+      group:
+        readiness:
+          # Auth and booking rate limits fail closed without Redis.
+          include: readinessState,db,redis
 
 logging:
   structured:

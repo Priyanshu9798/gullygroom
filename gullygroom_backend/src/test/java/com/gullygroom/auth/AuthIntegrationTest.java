@@ -51,6 +51,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Testcontainers
+@org.springframework.test.annotation.DirtiesContext(classMode = org.springframework.test.annotation.DirtiesContext.ClassMode.AFTER_CLASS)
 @ActiveProfiles("test")
 @Import(CapturingNotificationTestConfig.class)
 @TestPropertySource(properties = {
@@ -60,7 +61,32 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
         "app.rate-limit.rules.email-otp-send.max-requests=50",
         "app.auth.otp.resend-cooldown-seconds=1"
 })
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class AuthIntegrationTest {
+    @org.junit.jupiter.api.Test
+    void secretCanary(org.springframework.boot.test.system.CapturedOutput output) throws Exception {
+        String secret = "canary-" + java.util.UUID.randomUUID();
+        mockMvc.perform(post("/api/v1/auth/login").with(csrf())
+                .contentType("application/json")
+                .content("{\"identifier\":\"none@example.org\",\"password\":\"" + secret + "\"}"))
+                .andExpect(status().isUnauthorized());
+        for (Object dto : java.util.List.of(
+                new AuthDtos.TokenResponse(secret, "Bearer", 10),
+                new AuthDtos.ResetPasswordRequest(secret, secret),
+                new AuthDtos.AcceptStaffInvitationRequest(secret, secret, secret),
+                new AuthDtos.VerifyEmailRequest(secret, secret),
+                new RefreshSessionService.IssuedTokens(secret, 10, secret, null))) {
+            org.junit.jupiter.api.Assertions.assertFalse(dto.toString().contains(secret));
+        }
+        org.junit.jupiter.api.Assertions.assertFalse(output.getAll().contains(secret));
+    }
+
+
+    // Stop the client before Testcontainers removes Redis and triggers reconnects.
+    @org.junit.jupiter.api.AfterAll
+    static void stopRedisClient(@Autowired org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory client) {
+        client.stop();
+    }
 
     @Container
     @ServiceConnection
@@ -211,6 +237,13 @@ class AuthIntegrationTest {
         Cookie refreshCookie1 = loginResult.getResponse().getCookie("gg_refresh_token");
         assertThat(refreshCookie1).isNotNull();
 
+        mockMvc.perform(get("/api/v1/users/me/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].current").value(true));
+        mockMvc.perform(get("/api/v1/users/lookup?prefix=example")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isForbidden());
         // 5. Authenticated /users/me succeeds
         mockMvc.perform(get("/api/v1/users/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
@@ -250,7 +283,7 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void rejectsPublicAdminAndStaffRegistrationAndEnforcesCsrf() throws Exception {
+    void rejectsAdminAllowsStaffRegistrationAndEnforcesCsrf() throws Exception {
         // Missing CSRF on POST /register -> 403 Forbidden
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -282,18 +315,22 @@ class AuthIntegrationTest {
 
         // Public STAFF registration -> 403 Forbidden
         mockMvc.perform(post("/api/v1/auth/register")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "fullName": "Fake Staff",
-                                  "email": "fakestaff@gullygroom.in",
-                                  "password": "StrongPassword123!",
-                                  "role": "STAFF",
-                                  "termsAccepted": true
-                                }
-                                """))
-                .andExpect(status().isForbidden());
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                          "fullName": "Test Staff",
+                          "email": "fakestaff@gullygroom.in",
+                          "password": "StrongPassword123!",
+                          "role": "STAFF",
+                          "termsAccepted": true
+                        }
+                        """))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.role").value("STAFF"))
+        .andExpect(jsonPath("$.accountStatus")
+                .value("PENDING_VERIFICATION"))
+        .andExpect(jsonPath("$.emailVerified").value(false));
     }
 
     @Test

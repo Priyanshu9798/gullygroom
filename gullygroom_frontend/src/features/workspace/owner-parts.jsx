@@ -2,37 +2,13 @@
 
 import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Copy, Trash2, Upload } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { shopImages } from "@/components/shared/ui";
-import { defaultWeek, terminal } from "@/mocks/engine";
-import { indiaDate, nextDate } from "@/config/brand";
+import { shopImages } from "@/features/media/presets";
+import { defaultWeek } from "@/mocks/engine";
 
-export { describeDay } from "@/mocks/engine";
-
-// Day names, with Sunday first to match how hours are stored.
-export const dayNames = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
-
-// The order days are shown in: Monday first, Sunday last.
-const order = [1, 2, 3, 4, 5, 6, 0];
-
-// Outer envelope of a week: earliest start and latest end across open days.
-export function envelope(week, fallback) {
-  const open = week.filter((d) => d.open);
-  return open.length
-    ? { start: Math.min(...open.map((d) => d.start)), end: Math.max(...open.map((d) => d.end)) }
-    : fallback;
-}
-
+import { dayNames, order } from "./hours";
 // The seven-row table for opening hours and a daily break.
 export function WeekHoursEditor({ value, base, onChange, label }) {
   const week = value?.length === 7 ? value : defaultWeek(base.start, base.end);
@@ -301,41 +277,3 @@ export function GalleryEditor({ shop, onChange }) {
 }
 
 // A bar chart of bookings over the next seven days.
-export function BookingsChart({ bookings }) {
-  const data = Array.from({ length: 7 }, (_, i) => {
-    const day = nextDate(i);
-    const rows = bookings.filter((b) => indiaDate(new Date(b.startAt)) === day);
-    return {
-      day: day.slice(5),
-      Active: rows.filter((b) => !terminal.includes(b.status)).length,
-      Completed: rows.filter((b) => b.status === "COMPLETED").length,
-    };
-  });
-
-  if (!data.some((d) => d.Active || d.Completed)) {
-    return (
-      <p className="notice-box">
-        No appointments in the next 7 days yet. This chart fills in from your appointment book.
-      </p>
-    );
-  }
-
-  return (
-    <div
-      className="chart-box"
-      role="img"
-      aria-label={`Appointments for the next 7 days: ${data.map((d) => `${d.day} ${d.Active + d.Completed}`).join(", ")}`}
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="var(--border)" />
-          <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} />
-          <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} />
-          <Tooltip cursor={{ fill: "var(--secondary)" }} />
-          <Bar dataKey="Active" stackId="a" fill="var(--primary)" />
-          <Bar dataKey="Completed" stackId="a" fill="var(--foreground)" />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}

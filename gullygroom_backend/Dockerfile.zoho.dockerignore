@@ -1,0 +1,11 @@
+**
+!Dockerfile.zoho
+!StartupDiagnostics.java
+!start-zoho.sh
+!nginx-zoho.conf
+!diagnostics/
+diagnostics/*
+!diagnostics/metrics.awk
+!target/
+target/*
+!target/gullygroom-backend-*.jar

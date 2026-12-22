@@ -116,7 +116,7 @@ public class AuthService {
             auditService.recordDetached(null, "REGISTER_ROLE_REJECTED", AuditOutcome.BLOCKED,
                     email, request, "Role=" + requestedRole);
             throw new AccessDeniedException(
-                    "Public registration is permitted only for CUSTOMER and OWNER roles.");
+                    "Public registration is permitted only for CUSTOMER, STAFF and OWNER roles.");
         }
         if (!termsAccepted) {
             throw new BusinessRuleException("You must accept the terms of service to register.");

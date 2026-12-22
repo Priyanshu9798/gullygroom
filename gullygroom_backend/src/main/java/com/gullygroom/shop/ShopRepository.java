@@ -29,9 +29,22 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
 
     Page<Shop> findByStatusOrderByCreatedAtDesc(ShopStatus status, Pageable pageable);
 
-    @Query("""
-            SELECT s FROM Shop s
-              JOIN ShopAddress a ON a.shopId = s.id
+    interface DirectoryRow {
+        Shop getSalon();
+        String getLocality();
+        String getCity();
+        java.math.BigDecimal getLatitude();
+        java.math.BigDecimal getLongitude();
+    }
+
+    // The address has a single row per shop. Reuse the required filter join for
+    // the public location fields without selecting the full address a second time.
+    String DIRECTORY_SELECT = """
+            SELECT s AS salon, a.locality AS locality, a.city AS city,
+                   a.latitude AS latitude, a.longitude AS longitude
+            """;
+    String DIRECTORY_SOURCE = " FROM Shop s JOIN ShopAddress a ON a.shopId = s.id ";
+    String DIRECTORY_FILTER = """
              WHERE s.status = com.gullygroom.shop.ShopStatus.ACTIVE
                AND (:city IS NULL OR LOWER(a.city) = LOWER(CAST(:city AS string)))
                AND (:locality IS NULL OR LOWER(a.locality) = LOWER(CAST(:locality AS string)))
@@ -44,8 +57,14 @@ public interface ShopRepository extends JpaRepository<Shop, Long> {
                       AND am.active = TRUE
                       AND UPPER(am.code) = UPPER(CAST(:amenityCode AS string))
                ))
-            """)
-    Page<Shop> searchPublicShops(
+            """;
+
+    @Query(DIRECTORY_SELECT + DIRECTORY_SOURCE + "WHERE s.id IN :ids AND s.status = com.gullygroom.shop.ShopStatus.ACTIVE")
+    List<DirectoryRow> rankedDirectoryRows(@Param("ids") List<Long> ids);
+
+    @Query(value = DIRECTORY_SELECT + DIRECTORY_SOURCE + DIRECTORY_FILTER,
+           countQuery = "SELECT COUNT(s)" + DIRECTORY_SOURCE + DIRECTORY_FILTER)
+    Page<DirectoryRow> searchPublicShops(
             @Param("city") String city,
             @Param("locality") String locality,
             @Param("shopType") ShopType shopType,

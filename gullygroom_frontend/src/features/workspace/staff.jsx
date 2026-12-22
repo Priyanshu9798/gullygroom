@@ -1,5 +1,6 @@
 // The staff member's area: today's agenda, leave requests and profile.
 
+import { MyTeam } from "@/features/operations/panels";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Empty, StatusBadge, Confirm } from "@/components/shared/ui";
@@ -7,7 +8,8 @@ import { useStore, useCommand } from "@/lib/api/hooks";
 import { currentUser, overlap, terminal } from "@/mocks/engine";
 import { dataMode, nextDate, formatDate, indiaDate } from "@/config/brand";
 import { Workspace } from "./layout";
-import { BookingRow, visibleBookings } from "./appointment";
+import { visibleBookings } from "./visibleBookings";
+import { BookingRow } from "./appointment";
 
 // All three staff screens; `view` picks which one is showing.
 export function StaffPage({ view }) {
@@ -23,29 +25,7 @@ export function StaffPage({ view }) {
   const u = s ? currentUser(s) : null;
   if (!s || !u) return null;
 
-  if (dataMode === "http") {
-    return (
-      <Workspace>
-        <div className="workspace-header">
-          <div>
-            <div className="eyebrow">Staff workspace</div>
-            <h1>
-              {view === "dashboard"
-                ? "Your agenda"
-                : view === "leave"
-                  ? "Leave requests"
-                  : "Staff profile"}
-            </h1>
-          </div>
-        </div>
-        <p className="notice-box">
-          Staff assignments, appointments, leave requests, and staff profiles are not available from
-          the connected backend API yet.
-        </p>
-      </Workspace>
-    );
-  }
-
+  if (dataMode === "http") return <MyTeam view={view} />;
   const person = s.staff.find((x) => x.id === u.staffId);
   const shop = s.shops.find((x) => x.id === person?.shopId);
   const bookings = visibleBookings(s);

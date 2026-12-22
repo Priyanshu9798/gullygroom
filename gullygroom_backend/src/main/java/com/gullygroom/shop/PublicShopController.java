@@ -29,10 +29,12 @@ public class PublicShopController {
             @RequestParam(required = false) ShopType shopType,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String amenity,
+            @RequestParam(defaultValue = "0") int minimumRating,
+            @RequestParam(defaultValue = "false") boolean topRated,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return publicService.listPublicShops(city, locality, shopType, q, amenity, page, size);
+        return publicService.listPublicShops(city, locality, shopType, q, amenity, minimumRating, topRated, page, size);
     }
 
     @GetMapping("/shops/{slug}")

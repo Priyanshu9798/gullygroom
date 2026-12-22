@@ -1,0 +1,289 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as mount, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { it, expect, vi, afterEach } from "vitest";
+import Visits from "../Visits";
+import { request } from "@/lib/api/client";
+vi.mock("@/lib/api/client", () => ({ request: vi.fn() }));
+function render(children, client = new QueryClient()) {
+  return mount(<QueryClientProvider client={client}>{children}</QueryClientProvider>);
+}
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+it.each(["customer", "owner", "staff"])(
+  "renders %s appointments from the scoped API",
+  async (role) => {
+    const owner = role === "owner",
+      staff = role === "staff";
+    request.mockResolvedValue({
+      shops: [],
+      rows: [
+        {
+          id: "demo-ref",
+          salon: "Studio",
+          barber: "Stylist",
+          starts: "2030-01-01T00:00:00Z",
+          finishes: "2030-01-01T00:30:00Z",
+          state: "REQUESTED",
+          deadline: "2030-01-01T00:00:00Z",
+          treatment: "Trim",
+          price: 100,
+          token: 500,
+        },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <Visits owner={owner} staff={staff} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Trim/)).toBeInTheDocument();
+    expect(request.mock.calls[0][0]).toBe("/visits?owner=" + owner + "&staff=" + staff);
+    expect(!!screen.queryByText("Approve")).toBe(owner);
+    expect(!!screen.queryByText("Book again")).toBe(!owner && !staff);
+  },
+);
+
+it("shows walk-in entry for delegated staff", async () => {
+  request
+    .mockResolvedValueOnce({
+      rows: [],
+      shops: [],
+      queueScope: "worker",
+      reception: [{ id: 2, name: "Studio" }],
+    })
+    .mockResolvedValue([]);
+  render(
+    <MemoryRouter>
+      <Visits staff />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/Register walk-in/)).toBeInTheDocument();
+  await waitFor(() => expect(request).toHaveBeenCalledWith("/visits/walk-menu/2"));
+  expect(screen.queryByText("Booking rules")).not.toBeInTheDocument();
+});
+
+it("limits multiple services to shared staff and requests server slots", async () => {
+  const base = {
+    shop: 5,
+    staff: 7,
+    barber: "Ari",
+    service: 2,
+    treatment: "Trim",
+    price: 80,
+    duration: 15,
+  };
+  request
+    .mockResolvedValueOnce({
+      missing: [],
+      offers: [
+        base,
+        { ...base, service: 3, treatment: "Wash" },
+        { ...base, service: 4, staff: 8, treatment: "Colour" },
+      ],
+    })
+    .mockResolvedValueOnce([]);
+  render(
+    <MemoryRouter initialEntries={["/booking/demo/services?services=3"]}>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("checkbox", { name: /Wash/ })).toBeChecked();
+  fireEvent.click(screen.getByRole("checkbox", { name: /Trim/ }));
+  expect(screen.getByRole("checkbox", { name: /Colour/ })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText(/Barber preference/), { target: { value: "staff-7" } });
+  fireEvent.change(screen.getByLabelText(/Date in India/), { target: { value: "2030-01-01" } });
+  fireEvent.click(screen.getByText("Find times"));
+  await waitFor(() => expect(request.mock.calls[1][0]).toBe("/visits/slots"));
+  expect(JSON.parse(request.mock.calls[1][1].body).pick).toMatchObject({
+    services: [3, 2],
+    staff: 7,
+    mode: "SPECIFIC",
+  });
+  expect(await screen.findByText(/No openings/)).toBeVisible();
+});
+
+it("refreshes the correct salon checklist after changing approval mode", async () => {
+  const client = new QueryClient();
+  const key = ["operations", "/visits/readiness/5/details"];
+  client.setQueryData(key, { instant: false });
+  request.mockImplementation(async (path) =>
+    path.startsWith("/visits?")
+      ? { shops: [{ id: 5, name: "Studio", instant: false }], rows: [] }
+      : [],
+  );
+  render(
+    <MemoryRouter>
+      <Visits owner />
+    </MemoryRouter>,
+    client,
+  );
+  fireEvent.click(await screen.findByLabelText(/Automatically approve new bookings/));
+  await waitFor(() => expect(client.getQueryState(key).isInvalidated).toBe(true));
+  expect(request).toHaveBeenCalledWith(
+    "/visits/policy/5/true",
+    expect.objectContaining({ method: "POST" }),
+  );
+});
+
+it("guards early walk-in attendance, proposals and processed refunds", async () => {
+  const v = {
+    id: "testvisit",
+    source: "WALK",
+    starts: new Date(Date.now() + 86400000).toISOString(),
+    finishes: new Date(Date.now() + 90000000).toISOString(),
+    price: 100,
+    token: 500,
+    state: "CONFIRMED",
+    treatment: "Test trim",
+  };
+  request.mockResolvedValue({
+    shops: [],
+    rows: [v, { ...v, id: "refunded", state: "CANCELLED", paid: true, refund: "PROCESSED" }],
+  });
+  render(
+    <MemoryRouter>
+      <Visits owner />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/PROCESSED/)).toBeTruthy();
+  for (const text of [/Refund review required/, /Suggest another time/, /^Check in$/])
+    expect(screen.queryByText(text)).toBeNull();
+});
+
+it.each([
+  [["Salon temporarily unavailable."], false, "Online booking unavailable for this salon"],
+  [["No active chair available."], false, "Salon not ready for online booking"],
+  [[], true, "Automatic approval"],
+  [[], false, "Manual approval by salon"],
+])("uses server availability and approval %j %s", async (missing, instant, expected) => {
+  request.mockResolvedValue({
+    missing,
+    offers: missing.length
+      ? []
+      : [
+          {
+            instant,
+            shop: 1,
+            staff: 1,
+            service: 3,
+            price: 150,
+            duration: 30,
+            barber: "Barber",
+            treatment: "Haircut",
+          },
+        ],
+  });
+  render(
+    <MemoryRouter>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(expected)).toBeVisible();
+});
+it.each(["QUEUED", "PENDING", "PROCESSED", "FAILED", "REVIEW_REQUIRED", null])(
+  "shows one refund status for %s",
+  async (refund) => {
+    request.mockResolvedValue({
+      rows: [
+        {
+          id: "example-ref",
+          state: "CANCELLED",
+          paid: true,
+          refund,
+          price: 50,
+          token: 500,
+          starts: "2027-01-01T12:00Z",
+          finishes: "2027-01-01T12:30Z",
+        },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <Visits />
+      </MemoryRouter>,
+    );
+    const status = await screen.findAllByText(/Refund/);
+    expect(status).toHaveLength(1);
+    expect(status[0]).toHaveTextContent(refund ? refund.replaceAll("_", " ") : "review required");
+  },
+);
+
+it.each([
+  [-1800001, false, false],
+  [-1800000, true, false],
+  [599999, true, false],
+  [600000, true, true],
+])("respects attendance boundaries at %i milliseconds", async (delta, canCheck, canMark) => {
+  const now = Date.parse("2030-01-01T09:00:00Z");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  try {
+    request.mockResolvedValue({
+      shops: [],
+      rows: [
+        {
+          id: "test-visit",
+          state: "CONFIRMED",
+          starts: new Date(now - delta).toISOString(),
+          finishes: new Date(now + 3600000).toISOString(),
+          grace_minutes: 10,
+          treatment: "Fixture cut",
+          price: 100,
+          token: 500,
+          source: "ONLINE",
+          grouped: true,
+        },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <Visits owner />
+      </MemoryRouter>,
+    );
+    await screen.findByText(/Fixture cut/);
+    expect(!!screen.queryByText("Check in")).toBe(canCheck);
+    expect(!!screen.queryByText("No show")).toBe(canMark);
+    expect(screen.queryByText("Suggest another time")).toBeNull();
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it.each([
+  [7, "3,2", true],
+  [8, "3,2", false],
+  [7, "3,9", false],
+])("revalidates repeat barber %i and services %s", async (staff, services, valid) => {
+  request.mockResolvedValue({
+    missing: [],
+    offers: [2, 3].map((service) => ({
+      shop: 5,
+      service,
+      staff: 7,
+      barber: "Ari",
+      treatment: "Cut " + service,
+      price: 80,
+      duration: 15,
+    })),
+  });
+  render(
+    <MemoryRouter
+      initialEntries={["/booking/demo/services?repeat=1&staff=" + staff + "&services=" + services]}
+    >
+      <Visits book />
+    </MemoryRouter>,
+  );
+  const barber = await screen.findByLabelText(/Barber preference/);
+  expect(barber.value).toBe(valid ? "staff-7" : "");
+  const date = screen.getByLabelText(/Date in India/);
+  expect(date.value).toBe("");
+  fireEvent.change(date, { target: { value: "2030-01-01" } });
+  const find = screen.getByText("Find times");
+  expect(find).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/confirm this new/));
+  if (valid) expect(find).toBeEnabled();
+  else expect(find).toBeDisabled();
+  expect(request).toHaveBeenCalledTimes(1);
+});

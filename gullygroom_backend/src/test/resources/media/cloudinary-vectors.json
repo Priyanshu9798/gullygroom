@@ -1,0 +1,8 @@
+{
+  "jpeg": "https://res.cloudinary.com/example/image/authenticated/s--YD_lRVWH--/c_limit,f_jpg,q_auto:good,w_320/v123/gg_example",
+  "webp": "https://res.cloudinary.com/example/image/authenticated/s--lIg3amSH--/c_limit,f_webp,q_auto:good,w_640/v123/gg_example",
+  "square": "https://res.cloudinary.com/example/image/authenticated/s--PH7XF3h2--/c_fill,f_webp,g_auto,h_256,q_auto:good,w_256/v123/gg_example",
+  "avatar": "https://res.cloudinary.com/example/image/authenticated/s--I3jQiimN--/c_fill,f_jpg,g_auto,h_256,q_auto:good,w_256/v123/gg_example",
+  "version": "https://res.cloudinary.com/example/image/authenticated/s--YD_lRVWH--/c_limit,f_jpg,q_auto:good,w_320/v124/gg_example",
+  "raw": "https://res.cloudinary.com/example/raw/authenticated/s--6PTYxn7y--/v123/gg_doc_example.bin"
+}

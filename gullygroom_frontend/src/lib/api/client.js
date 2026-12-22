@@ -132,6 +132,33 @@ async function waitForRetry(delay, signal) {
 }
 
 async function fetchWithAvailabilityRetry(url, options, attempts = 6) {
+  if (options.uploadProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const abort = () => xhr.abort();
+      options.signal.throwIfAborted();
+      xhr.open(options.method, url);
+      xhr.withCredentials = true;
+      options.headers.forEach((value, key) => xhr.setRequestHeader(key, value));
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) options.uploadProgress(Math.round((100 * e.loaded) / e.total));
+      };
+      xhr.onabort = () => reject(options.signal.reason);
+      xhr.onerror = () => reject(new Error("Upload failed"));
+      xhr.onload = () => {
+        const headers = new Headers();
+        for (const name of ["Content-Type", "X-Correlation-ID", "Retry-After"]) {
+          const value = xhr.getResponseHeader(name);
+          if (value !== null) headers.set(name, value);
+        }
+        const empty = [204, 205, 304].includes(xhr.status);
+        resolve(new Response(empty ? null : xhr.responseText, { status: xhr.status, headers }));
+      };
+      xhr.onloadend = () => options.signal.removeEventListener("abort", abort);
+      options.signal.addEventListener("abort", abort, { once: true });
+      xhr.send(options.body);
+    });
+  }
   const method = (options.method || "GET").toUpperCase();
   const mayRetry = ["GET", "HEAD", "OPTIONS"].includes(method);
   for (let attempt = 0; ; attempt += 1) {
@@ -198,7 +225,7 @@ async function lockedRefresh() {
 }
 
 export async function request(path, options = {}) {
-  const { retry = true, skipAuth, timeoutMs = 35000, ...fetchOptions } = options;
+  const { blob = false, retry = true, skipAuth, timeoutMs = 35000, ...fetchOptions } = options;
   const method = (fetchOptions.method || "GET").toUpperCase();
   const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
   const controller = new AbortController();
@@ -210,7 +237,11 @@ export async function request(path, options = {}) {
       ? AbortSignal.any([fetchOptions.signal, controller.signal])
       : controller.signal;
     const headers = new Headers(fetchOptions.headers || {});
-    if (fetchOptions.body && !headers.has("Content-Type")) {
+    if (
+      fetchOptions.body &&
+      !(fetchOptions.body instanceof FormData) &&
+      !headers.has("Content-Type")
+    ) {
       headers.set("Content-Type", "application/json");
     }
     if (accessToken && !skipAuth) {
@@ -255,6 +286,7 @@ export async function request(path, options = {}) {
     if (response.status === 403 && unsafe) clearCsrf();
     if (!response.ok) throw await parseProblem(response);
     if (response.status === 204) return null;
+    if (blob) return await response.blob();
     return await response.json();
   } catch (error) {
     if (options.signal?.aborted) throw options.signal.reason;
@@ -423,6 +455,9 @@ function mapShop(shop) {
   return {
     id: shop.slug || shop.publicId,
     numericId: null,
+    cover: shop.cover,
+    coverDelivery: shop.coverDelivery,
+    reputation: shop.reputation,
     publicId: shop.publicId,
     slug: shop.slug,
     ownerId: null,
@@ -601,27 +636,6 @@ export async function refreshHttpWorkspace() {
           : [];
         next.users[0].shopIds = next.shops.map((shop) => shop.id);
         next.capabilities.shops = "available";
-        const hours = await Promise.all(
-          next.shops.map(async (shop) => {
-            try {
-              const days = await request(`/owner/shops/${shop.numericId}/business-hours`);
-              return [shop.numericId, Array.isArray(days) ? days : null];
-            } catch (error) {
-              if (error.status === 401) throw error;
-              return [shop.numericId, null];
-            }
-          }),
-        );
-        const hoursByShop = new Map(hours);
-        next.shops = next.shops.map((shop) => {
-          const days = hoursByShop.get(shop.numericId);
-          return !Array.isArray(days)
-            ? shop
-            : { ...shop, businessHours: days, hours: mapBusinessHours(days) };
-        });
-        next.capabilities.businessHours = hours.every(([, days]) => days !== null)
-          ? "available"
-          : "partial";
       } else if (me.role === "ADMIN") {
         const page = await request("/admin/shops?page=0&size=50");
         Object.assign(next, normalizeShopPage(page));
@@ -650,6 +664,14 @@ export async function refreshHttpWorkspace() {
   } finally {
     workspaceRefreshPromise = null;
   }
+}
+
+export async function loadOwnerBusinessHours(shopId, signal) {
+  const days = await request(`/owner/shops/${shopId}/business-hours`, { signal });
+  if (!Array.isArray(days)) {
+    throw new DomainError("INVALID_RESPONSE", "Business hours could not be loaded.");
+  }
+  return mapBusinessHours(days);
 }
 
 export async function loadAdminShopPage(page) {
@@ -818,6 +840,15 @@ async function dispatchHttpCommand(command) {
         throw new DomainError("VALIDATION_ERROR", "Set at least one open day.");
       const isNew = !shop.numericId;
       let shopId = shop.numericId;
+      if (!isNew && command.persistPolicy && shop.policy) {
+        const { legacy: _legacy, ...rules } = shop.policy;
+        await request(`/owner/shops/${shopId}/policies`, {
+          method: "PUT",
+          body: JSON.stringify(rules),
+        });
+        await refreshHttpWorkspace();
+        return { shopId, created: false };
+      }
       if (isNew) {
         await ensureCsrf();
         command.onCreateStarted?.();
@@ -876,12 +907,6 @@ async function dispatchHttpCommand(command) {
         await request(`/owner/shops/${shopId}/business-hours`, {
           method: "PUT",
           body: JSON.stringify(businessHours),
-        });
-      }
-      if (command.persistPolicy && shop.policy) {
-        await request(`/owner/shops/${shopId}/policies`, {
-          method: "PUT",
-          body: JSON.stringify(shop.policy),
         });
       }
       if (command.submit) {
@@ -973,6 +998,8 @@ export const api = {
       await ready();
       const params = new URLSearchParams();
       if (filters.q) params.set("q", filters.q);
+      if (filters.rating) params.set("minimumRating", filters.rating);
+      if (filters.sort === "rating") params.set("topRated", "true");
       if (filters.area) params.set("locality", filters.area);
       if (filters.city) params.set("city", filters.city);
       if (filters.type) params.set("shopType", filters.type);
@@ -991,7 +1018,6 @@ export const api = {
   },
   async shop(slug, signal) {
     if (dataMode === "http") {
-      await ready();
       const shop = await request(`/shops/${encodeURIComponent(slug)}`, { skipAuth: true, signal });
       return isPublicShop(shop) ? mapShop(shop) : null;
     }

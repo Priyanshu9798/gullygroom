@@ -1,5 +1,12 @@
+import VerificationDocuments from "@/features/media/VerificationDocuments";
+import Reputation from "@/Reputation";
+import { ReviewList } from "@/ReviewDiscussion";
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
+import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
+import { Checklist } from "@/features/operations/readiness";
+import { useQuery } from "@tanstack/react-query";
+import { Operations } from "@/features/operations/panels";
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -17,7 +24,7 @@ import {
   Star,
 } from "lucide-react";
 import { Field, Empty, StatusBadge, Confirm, Modal, Photo } from "@/components/shared/ui";
-import { snapshot } from "@/lib/api/client";
+import { loadOwnerBusinessHours, snapshot } from "@/lib/api/client";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import {
   currentUser,
@@ -29,10 +36,14 @@ import {
   describeDay,
   rating,
 } from "@/mocks/engine";
-import { WeekHoursEditor, GalleryEditor, BookingsChart, envelope, dayNames } from "./owner-parts";
+import { WeekHoursEditor, GalleryEditor } from "./owner-parts";
+import { dayNames, envelope } from "./hours";
+import { lazy } from "react";
+const BookingsChart = lazy(() => import("./BookingsChart"));
 import { dataMode, nextDate, indiaDate, formatDate, formatTime, money } from "@/config/brand";
 import { Workspace } from "./layout";
-import { visibleBookings, BookingRow } from "./appointment";
+import { visibleBookings } from "./visibleBookings";
+import { BookingRow } from "./appointment";
 
 // An empty salon used as the starting point when an owner adds a new one.
 const blankShop = (id, ownerId) => ({
@@ -107,12 +118,46 @@ export function Owner({ view, staffId: propStaffId }) {
   const saveInFlight = useRef(false);
 
   const u = s ? currentUser(s) : null;
+  // The dashboard needs only the salon list. Load hours for the selected salon on demand.
+  const shops = u ? s.shops.filter((x) => u.shopIds.includes(x.id)) : [];
+  const selected = shops.find((x) => x.id === shopId) ?? shops[0];
+  const needsHours =
+    dataMode === "http" &&
+    u?.role === "OWNER" &&
+    !!selected?.numericId &&
+    (view === "settings"
+      ? !["SUSPENDED", "ARCHIVED"].includes(selected.status)
+      : view === "approval" &&
+        ["DRAFT", "CHANGES_REQUESTED", "REJECTED"].includes(selected.approval));
+  const businessHours = useQuery({
+    queryKey: ["owner-business-hours", u?.id, selected?.numericId],
+    queryFn: ({ signal }) => loadOwnerBusinessHours(selected.numericId, signal),
+    enabled: needsHours,
+    staleTime: 30_000,
+  });
   if (!s || !u) return null;
 
-  // The salons this owner runs, and the one currently selected.
-  const shops = s.shops.filter((x) => u.shopIds.includes(x.id));
-  const selected = shops.find((x) => x.id === shopId) ?? shops[0];
-  const shop = selected;
+  const shop = needsHours ? { ...selected, hours: businessHours.data ?? null } : selected;
+  const waitingForHours = needsHours && !businessHours.data;
+  const hoursStatus = waitingForHours ? (
+    <div className="notice-box" role="status">
+      {businessHours.isError ? (
+        <>
+          Business hours could not be loaded.{" "}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void businessHours.refetch()}
+          >
+            Retry hours
+          </Button>
+        </>
+      ) : (
+        "Loading business hours…"
+      )}
+    </div>
+  ) : null;
 
   const titles = {
     dashboard: "Your salon, at a glance",
@@ -160,6 +205,16 @@ export function Owner({ view, staffId: propStaffId }) {
       setSaveError("Set opening hours for at least one day before submitting.");
       return;
     }
+    if (
+      !onboarding &&
+      step === 3 &&
+      value.policy?.revision === 0 &&
+      !window.confirm(
+        (value.policy.legacy || "") +
+          " Review and adopt the displayed effective rules for new bookings?",
+      )
+    )
+      return;
     saveInFlight.current = true;
     setSaveError("");
     let createRequestStarted = false;
@@ -175,6 +230,7 @@ export function Owner({ view, staffId: propStaffId }) {
           policy: value.policy
             ? {
                 ...value.policy,
+                reconcile: true,
                 maxAdvanceDays: value.window,
                 minAdvanceMinutes: value.notice,
                 cleanupBufferMinutes: value.buffer,
@@ -200,7 +256,13 @@ export function Owner({ view, staffId: propStaffId }) {
         const persisted = snapshot().shops.find((item) => item.id === result.shopId);
         setDraft(
           onboarding
-            ? (persisted ?? { ...value, id: result.shopId, numericId: result.shopId })
+            ? {
+                ...value,
+                ...persisted,
+                id: result.shopId,
+                numericId: result.shopId,
+                hours: value.hours,
+              }
             : null,
         );
       }
@@ -400,7 +462,7 @@ export function Owner({ view, staffId: propStaffId }) {
       {sec(2, 1) &&
         (dataMode === "http" ? (
           <p className="notice-box" role="status">
-            Salon photo storage is not available in this backend module.
+            Manage cover and gallery photos from your salon dashboard after saving.
           </p>
         ) : (
           <GalleryEditor shop={value} onChange={(gallery) => update({ gallery })} />
@@ -424,27 +486,31 @@ export function Owner({ view, staffId: propStaffId }) {
       {sec(3, 3) && (dataMode === "mock" || !!value.policy) && (
         <>
           <div className="two-col">
-            <Field label="Booking window (days)" hint="Default 7, up to 15.">
+            <Field label="Booking window (days)" hint="Up to 90 days.">
               <input
                 className="form-input"
                 type="number"
                 min={1}
-                max={15}
+                max={dataMode === "http" ? 90 : 15}
                 value={value.window}
                 onChange={(e) => update({ window: Number(e.target.value) })}
               />
             </Field>
-            <Field label="Minimum notice (minutes)" hint="Default 30, at least 15.">
+            <Field label="Minimum notice (minutes)" hint="0 to 1440 minutes.">
               <input
                 className="form-input"
                 type="number"
-                min={15}
+                min={dataMode === "http" ? 0 : 15}
+                max={1440}
                 value={value.notice}
                 onChange={(e) => update({ notice: Number(e.target.value) })}
               />
             </Field>
           </div>
-          <Field label="Cleaning buffer (minutes)" hint="Default 5.">
+          <Field
+            label="Cleaning buffer (minutes)"
+            hint="Minimum for the visit. Longer service buffers take precedence."
+          >
             <input
               className="form-input"
               type="number"
@@ -455,7 +521,11 @@ export function Owner({ view, staffId: propStaffId }) {
           </Field>
           {dataMode === "http" ? (
             <p className="notice-box">
-              Automatic booking confirmation is not supported by the current backend API.
+              {value.policy?.legacy} Effective walk-ins{" "}
+              {value.policy?.walkInsAccepted ? "allowed" : "disabled"}, groups{" "}
+              {value.policy?.groupBookingAccepted ? "allowed" : "disabled"}. Online token and salon
+              balance apply. Free cancellation before start. Manage manual or automatic approval on
+              the dashboard. Online booking also requires a ready salon.
             </p>
           ) : (
             <label className="filter-option">
@@ -473,8 +543,8 @@ export function Owner({ view, staffId: propStaffId }) {
         <>
           <h2 className="data-title">Verification</h2>
           <p className="notice-box">
-            No identity documents are required in this step. Salon photo upload is not available
-            from the current backend API.
+            No identity documents are required in this step. Photos are optional. Check the
+            dashboard for upload availability.
           </p>
           <label className="filter-option">
             <input type="checkbox" required />I confirm the salon details are accurate.
@@ -493,7 +563,7 @@ export function Owner({ view, staffId: propStaffId }) {
             <br />
             {value.type}
             {dataMode === "http"
-              ? " · Photo gallery unavailable"
+              ? " · Manage photos on dashboard"
               : ` · ${value.gallery?.length ?? 1} photo(s)`}
             <br />
             Booking window: {value.window} days
@@ -565,6 +635,16 @@ export function Owner({ view, staffId: propStaffId }) {
             : "Settings saved."}
         </p>
       )}
+      {dataMode === "http" && onboarding && saved && value.numericId && (
+        <div className="notice-box">
+          <p>
+            Approval publishes your salon. Set up the people, services and hours customers can book.
+          </p>
+          <Link className="underline" to={"/owner/readiness?shop=" + value.numericId}>
+            Choose who takes appointments
+          </Link>
+        </div>
+      )}
       {!onboarding && value.approval === "APPROVED" && (
         <p className="text-xs text-muted-foreground">
           Changes to an approved salon apply straight away.
@@ -631,8 +711,24 @@ export function Owner({ view, staffId: propStaffId }) {
 
   if (
     dataMode === "http" &&
-    ["calendar", "walk-ins", "services", "staff", "schedule", "holidays", "reviews"].includes(view)
+    ["services", "staff", "schedule", "holidays", "chairs", "readiness"].includes(view)
   ) {
+    return <Operations key={view} view={view} shops={shops} staffId={staffId} />;
+  }
+  if (dataMode === "http" && view === "reviews")
+    return (
+      <Workspace>
+        <h1>Salon reviews</h1>
+        {!shops.length && <p>No salons yet.</p>}
+        {shops.map((item) => (
+          <section key={item.id}>
+            <h2>{item.name}</h2>
+            <ReviewList shop={item.id} />
+          </section>
+        ))}
+      </Workspace>
+    );
+  if (dataMode === "http" && ["calendar", "walk-ins"].includes(view)) {
     return (
       <Workspace>
         <div className="workspace-header">
@@ -641,10 +737,7 @@ export function Owner({ view, staffId: propStaffId }) {
             <h1>{titles[view]}</h1>
           </div>
         </div>
-        <p className="notice-box">
-          This feature is not available from the connected backend API yet. No live appointments,
-          services, staff, leave requests, or reviews are loaded here.
-        </p>
+        <p className="notice-box">Appointments and walk-ins are unavailable.</p>
       </Workspace>
     );
   }
@@ -704,9 +797,31 @@ export function Owner({ view, staffId: propStaffId }) {
             }
           />
         )}
+        {shops.map((item) => (
+          <div key={item.id}>
+            <Checklist shop={item} />
+            <Reputation shop={item} />
+            <Link to="/owner/reviews">Respond to salon reviews</Link>
+          </div>
+        ))}
+        {shops.map((shop) => (
+          <MediaPanel label={"Manage photos · " + shop.name} key={"media" + shop.id}>
+            <MediaEditor title="Choose salon cover" kind="COVER" shop={shop.id} target={shop.id} />
+            <MediaEditor title="Salon gallery" kind="GALLERY" shop={shop.id} target={shop.id} />
+          </MediaPanel>
+        ))}
+        {dataMode === "http" &&
+          shops.map((shop) => (
+            <details key={"docs" + shop.id}>
+              <summary>Verification · {shop.name}</summary>
+              <VerificationDocuments shop={shop.id} />
+            </details>
+          ))}
         <p className="notice-box mt-5">
-          Appointment calendars, service menus, staff management, and booking analytics are not
-          available from the current backend API.
+          <Link className="font-semibold text-primary" to="/owner/readiness">
+            Check operational readiness
+          </Link>{" "}
+          · Manage staff, services and chairs before enabling appointments.
         </p>
       </Workspace>
     );
@@ -1655,16 +1770,10 @@ export function Owner({ view, staffId: propStaffId }) {
                   </Button>
                 )}
               </div>
-              {dataMode === "http" && s.capabilities?.businessHours === "partial" && (
-                <p className="notice-box" role="status">
-                  Some business hours could not be loaded. Retry your workspace before saving
-                  changes to hours.
-                </p>
-              )}
               {["SUSPENDED", "ARCHIVED"].includes(shop.status) ? (
                 <p className="notice-box">This salon cannot be edited in its current status.</p>
               ) : (
-                shopForm
+                (hoursStatus ?? shopForm)
               )}
               <p className="text-xs text-muted-foreground mt-5">
                 Need help with your salon?{" "}
@@ -1680,7 +1789,9 @@ export function Owner({ view, staffId: propStaffId }) {
             <div className="content-narrow">
               <StatusBadge value={shop.approval} />
               <h2 className="data-title mt-5">{shop.name}</h2>
-              {dataMode === "http" &&
+              {hoursStatus}
+              {!waitingForHours &&
+                dataMode === "http" &&
                 ["DRAFT", "REJECTED"].includes(shop.status) &&
                 (!shop.address || !shop.hours?.some((day) => day.open)) && (
                   <p className="notice-box">

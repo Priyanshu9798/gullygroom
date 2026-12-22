@@ -158,8 +158,11 @@ public class ShopOwnerService {
         if (hasLat != hasLng) {
             throw new BusinessRuleException("Latitude and longitude must both be provided, or both omitted.");
         }
+        lockCalendar(shopId);
         ShopAddress address = addressRepository.findById(shop.getId())
                 .orElseGet(() -> new ShopAddress(shop.getId()));
+        String nextZone = req.timezone() == null || req.timezone().isBlank() ? "Asia/Kolkata" : req.timezone().trim();
+        if (!nextZone.equals(address.getTimezone())) requireNoReservations(shopId);
         address.update(
                 req.addressLine1(), req.addressLine2(), req.landmark(),
                 req.locality(), req.city(), req.district(), req.state(),
@@ -188,6 +191,7 @@ public class ShopOwnerService {
             ShopDtos.PutBusinessHoursRequest req
     ) {
         requireOwnedShop(shopId, ownerUserId);
+        lockCalendar(shopId);
         businessHoursValidator.validate(req.days());
 
         businessHourRepository.deleteByShopId(shopId);
@@ -207,6 +211,7 @@ public class ShopOwnerService {
                 .toList();
 
         businessHourRepository.saveAll(toSave);
+        validateCalendar(shopId);
         return getBusinessHours(ownerUserId, shopId);
     }
 
@@ -217,6 +222,7 @@ public class ShopOwnerService {
             ShopDtos.HolidayRequest req
     ) {
         requireOwnedShop(shopId, ownerUserId);
+        lockCalendar(shopId);
         validateHolidayRequest(req, shopId, null);
 
         ShopHoliday holiday = new ShopHoliday(
@@ -228,7 +234,9 @@ public class ShopOwnerService {
                 req.specialOpenTime(),
                 req.specialCloseTime(),
                 req.reason());
-        return ShopDtos.HolidayResponse.from(holidayRepository.save(holiday));
+        holiday = holidayRepository.save(holiday);
+        validateCalendar(shopId);
+        return ShopDtos.HolidayResponse.from(holiday);
     }
 
     @Transactional(readOnly = true)
@@ -247,22 +255,29 @@ public class ShopOwnerService {
             ShopDtos.HolidayRequest req
     ) {
         requireOwnedShop(shopId, ownerUserId);
+        lockCalendar(shopId);
         ShopHoliday holiday = holidayRepository.findByIdAndShopId(holidayId, shopId)
                 .orElseThrow(() -> new ResourceNotFoundException("Holiday override not found."));
+        checkHolidayRevision(holiday, req.revision());
         validateHolidayRequest(req, shopId, holidayId);
 
         holiday.update(
                 req.startDate(), req.endDate(), req.closed(),
                 req.specialOpenTime(), req.specialCloseTime(), req.reason());
-        return ShopDtos.HolidayResponse.from(holidayRepository.save(holiday));
+        holiday = holidayRepository.save(holiday);
+        validateCalendar(shopId);
+        return ShopDtos.HolidayResponse.from(holiday);
     }
 
     @Transactional
-    public void deleteHoliday(Long ownerUserId, Long shopId, UUID holidayId) {
+    public void deleteHoliday(Long ownerUserId, Long shopId, UUID holidayId, java.time.Instant revision) {
         requireOwnedShop(shopId, ownerUserId);
+        lockCalendar(shopId);
         ShopHoliday holiday = holidayRepository.findByIdAndShopId(holidayId, shopId)
                 .orElseThrow(() -> new ResourceNotFoundException("Holiday override not found."));
+        checkHolidayRevision(holiday, revision);
         holidayRepository.delete(holiday);
+        validateCalendar(shopId);
     }
 
     @Transactional
@@ -294,36 +309,37 @@ public class ShopOwnerService {
 
     @Transactional(readOnly = true)
     public ShopDtos.PolicyResponse getPolicy(Long ownerUserId, Long shopId) {
-        requireOwnedShop(shopId, ownerUserId);
-        ShopPolicy policy = policyRepository.findById(shopId)
-                .orElseThrow(() -> new ResourceNotFoundException("Shop policy not found."));
-        return ShopDtos.PolicyResponse.from(policy);
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        return ShopDtos.PolicyResponse.from(shop, policyRepository.findById(shopId).orElse(null));
     }
 
     @Transactional
-    public ShopDtos.PolicyResponse putPolicy(
-            Long ownerUserId,
-            Long shopId,
-            ShopDtos.PolicyRequest req
-    ) {
-        requireOwnedShop(shopId, ownerUserId);
-        if (!req.onlinePaymentAccepted() && !req.payAtSalonAccepted()) {
-            throw new BusinessRuleException(
-                    "At least one payment method (online or pay-at-salon) must be enabled.");
-        }
-        ShopPolicy policy = policyRepository.findById(shopId)
-                .orElseGet(() -> new ShopPolicy(shopId));
-        policy.update(
-                req.minAdvanceMinutes(),
-                req.maxAdvanceDays(),
-                req.freeCancellationHours(),
-                req.cleanupBufferMinutes(),
-                req.lateGraceMinutes(),
-                req.walkInsAccepted(),
-                req.onlinePaymentAccepted(),
-                req.payAtSalonAccepted(),
-                req.groupBookingAccepted());
-        return ShopDtos.PolicyResponse.from(policyRepository.save(policy));
+    public ShopDtos.PolicyResponse putPolicy(Long ownerUserId, Long shopId, ShopDtos.PolicyRequest req) {
+        Shop shop = requireOwnedShop(shopId, ownerUserId);
+        entityManager.refresh(shop, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        if (!ownerUserId.equals(shop.getOwnerUserId()) ||
+                java.util.Set.of(ShopStatus.ARCHIVED, ShopStatus.SUSPENDED).contains(shop.getStatus()))
+            throw new BusinessRuleException("Salon unavailable.");
+        if (!java.util.Objects.equals(req.revision(), shop.getBookingRevision()))
+            throw new ConflictException("Policy changed. Reload and review the current rules.");
+        if (req.revision() == 0 && !req.reconcile())
+            throw new ConflictException("Review previous and effective rules before adopting this policy.");
+        if (!req.onlinePaymentAccepted() || !req.payAtSalonAccepted() || req.freeCancellationHours() != 0)
+            throw new BusinessRuleException("Online token, salon balance and pre-start cancellation are fixed.");
+        if (!java.util.Set.of(5,10,15,20,30,60).contains(req.slotMinutes())
+                || req.lateGraceMinutes() < 10 || req.lateGraceMinutes() > 15)
+            throw new BusinessRuleException("Invalid slot or grace period.");
+        if (shop.getGraceMinutes() != req.lateGraceMinutes()) requireNoReservations(shopId);
+        entityManager.createNativeQuery("""
+                update shops set notice_minutes=:notice, advance_days=:days, grace_minutes=:grace,
+                  slot_minutes=:step, cleanup_floor=:floor, allow_walk=:walk, allow_group=:groups,
+                  booking_revision=booking_revision+1 where id=:id
+                """).setParameter("notice",req.minAdvanceMinutes()).setParameter("days",req.maxAdvanceDays())
+                .setParameter("grace",req.lateGraceMinutes()).setParameter("step",req.slotMinutes())
+                .setParameter("floor",req.cleanupBufferMinutes()).setParameter("walk",req.walkInsAccepted())
+                .setParameter("groups",req.groupBookingAccepted()).setParameter("id",shopId).executeUpdate();
+        entityManager.refresh(shop);
+        return ShopDtos.PolicyResponse.from(shop, null);
     }
 
     @Transactional
@@ -381,6 +397,8 @@ public class ShopOwnerService {
     @Transactional
     public ShopDtos.OwnerShopResponse archiveShop(Long ownerUserId, Long shopId, String reason) {
         Shop shop = requireOwnedShop(shopId, ownerUserId);
+        lockCalendar(shopId);
+        requireNoReservations(shopId);
         ShopLifecyclePolicy.assertOwnerTransition(shop.getStatus(), ShopStatus.ARCHIVED);
 
         ShopStatus prev = shop.getStatus();
@@ -422,6 +440,50 @@ public class ShopOwnerService {
                 .orElseThrow(() -> new ResourceNotFoundException("Salon not found."));
     }
 
+    private void lockCalendar(Long shopId) {
+        shopRepository.findByIdForUpdate(shopId).orElseThrow(() -> new ResourceNotFoundException("Salon unavailable."));
+    }
+
+    private void requireNoReservations(Long shopId) {
+        if (!entityManager.createNativeQuery("""
+                select 1 from gg_visits where shop=:shop and released>clock_timestamp()
+                and (state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS')
+                     or (state in ('PAY','REQUESTED') and deadline>clock_timestamp()))
+                limit 1
+                """).setParameter("shop", shopId).getResultList().isEmpty())
+            throw new ConflictException("Resolve upcoming appointments before changing grace, timezone or archiving the salon.");
+    }
+
+    // Validate the resulting calendar, including removal of a special opening.
+    private void validateCalendar(Long shopId) {
+        entityManager.flush();
+        var conflicts = entityManager.createNativeQuery("""
+            with reserved as (
+              select v.starts at time zone coalesce(a.timezone,'Asia/Kolkata') as local_start,
+                     v.released at time zone coalesce(a.timezone,'Asia/Kolkata') as local_end, v.shop
+              from gg_visits v left join shop_addresses a on a.shop_id=v.shop
+              where v.shop=:shop and v.released>clock_timestamp()
+              and (v.state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS')
+                   or (v.state in ('PAY','REQUESTED') and v.deadline>clock_timestamp()))
+            )
+            select 1 from reserved r left join shop_holidays h on h.shop_id=r.shop
+              and cast(local_start as date) between h.start_date and h.end_date
+            where case when h.shop_id is not null then
+                h.closed or cast(local_start as time)<h.special_open_time or cast(local_end as time)>h.special_close_time
+              else not exists(select from shop_business_hours b join shop_business_intervals i on i.business_hour_id=b.id
+                where b.shop_id=r.shop and not b.closed and b.day_of_week=extract(isodow from local_start)
+                and i.start_time<=cast(local_start as time) and i.end_time>=cast(local_end as time)) end
+            limit 1
+            """).setParameter("shop", shopId).getResultList();
+        if (!conflicts.isEmpty()) throw new ConflictException(
+                "Reschedule or cancel affected appointments before changing opening hours.");
+    }
+
+    private void checkHolidayRevision(ShopHoliday holiday, java.time.Instant revision) {
+        if (revision == null || !revision.equals(holiday.getUpdatedAt()))
+            throw new BusinessRuleException("Holiday changed. Reload before editing.");
+    }
+
     private void validateHolidayRequest(ShopDtos.HolidayRequest req, Long shopId, UUID excludeId) {
         if (req.startDate().isAfter(req.endDate())) {
             throw new BusinessRuleException("Holiday startDate must be on or before endDate.");
@@ -461,7 +523,7 @@ public class ShopOwnerService {
                 s.getLatestRejectionReason(), s.getVerifiedAt(), s.getVersion(),
                 s.getCreatedAt(), s.getUpdatedAt(),
                 ShopDtos.AddressResponse.from(a),
-                ShopDtos.PolicyResponse.from(p),
+                ShopDtos.PolicyResponse.from(s, p),
                 amenities);
     }
 }

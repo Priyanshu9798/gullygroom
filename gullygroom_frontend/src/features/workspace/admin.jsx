@@ -1,3 +1,6 @@
+import VerificationDocuments from "@/features/media/VerificationDocuments";
+import { ReviewList } from "@/ReviewDiscussion";
+import { Accounts, Sessions } from "./AccessControls";
 // The platform admin's area: overview, salon approvals, salons, users and operations.
 
 import { useEffect, useState } from "react";
@@ -279,6 +282,15 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Overview ===== */}
       {view === "dashboard" && (
         <>
+          {dataMode === "http" && (
+            <>
+              <Sessions />
+              <details>
+                <summary>Review moderation</summary>
+                <ReviewList />
+              </details>
+            </>
+          )}
           <div className="stats">
             {[
               {
@@ -458,6 +470,9 @@ export function Admin({ view, shopId: propShopId }) {
                 </p>
               )}
               {shop.reason && <p className="notice-box mt-5">Latest reason: {shop.reason}</p>}
+              {dataMode === "http" && shop.numericId && (
+                <VerificationDocuments key={shop.numericId} shop={shop.numericId} reviewer />
+              )}
               <h2 className="data-title mt-8">Decision history</h2>
               {dataMode === "http" &&
               statusHistory.shopId === shop.numericId &&
@@ -505,9 +520,7 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Users ===== */}
       {view === "users" &&
         (!hasCapability("users") ? (
-          <p className="notice-box">
-            User directory is not available from the current backend API.
-          </p>
+          <Accounts />
         ) : (
           <>
             <div className="flex flex-wrap gap-3 mb-5">
@@ -710,7 +723,9 @@ export function Admin({ view, shopId: propShopId }) {
               </>
             )
           )}
-          {tab === "Reviews" && !hasCapability("reviews") ? (
+          {tab === "Reviews" && dataMode === "http" ? (
+            <ReviewList />
+          ) : tab === "Reviews" && !hasCapability("reviews") ? (
             <p className="notice-box">
               Review moderation is not available from the current backend API.
             </p>

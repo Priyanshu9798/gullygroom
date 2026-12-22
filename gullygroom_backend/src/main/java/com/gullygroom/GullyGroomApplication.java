@@ -12,6 +12,14 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 public class GullyGroomApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(GullyGroomApplication.class, args);
+        if (!"true".equals(System.getenv("GG_TRACE_SPRING"))) {
+            SpringApplication.run(GullyGroomApplication.class, args);
+            return;
+        }
+        SpringApplication application = new SpringApplication(GullyGroomApplication.class);
+        try (StartupTrace trace = new StartupTrace()) {
+            application.setApplicationStartup(trace);
+            application.run(args);
+        }
     }
 }

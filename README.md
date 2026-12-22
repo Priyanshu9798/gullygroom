@@ -4,7 +4,7 @@ A Jabalpur multi-role salon appointment marketplace built with React, Vite, Tail
 
 ## Repository layout
 
-- `gullygroom_frontend/` — Vite + React frontend application (mock mode via `localStorage`, plus HTTP API adapter boundary for Spring Boot)
+- `gullygroom_frontend/` — Vite + React frontend application using the Spring Boot HTTP API by default
 - `gullygroom_backend/` — Spring Boot 4.2.0 API, PostgreSQL/Flyway persistence, Redis, RS256 JWT security, and salon-management services
 
 ## Backend
@@ -27,6 +27,8 @@ Module documentation:
 - [Module 03 salon management](gullygroom_backend/docs/module-03-salon-management.md)
 - [Module 03.1 frontend-backend integration](gullygroom_backend/docs/module-03.1-frontend-integration.md)
 - [Module 03.2 2Factor SMS integration](gullygroom_backend/docs/module-03.2-sms-integration.md)
+- [Module 03.2 stabilization](gullygroom_backend/docs/module-03.2-stabilization.md)
+- [Phase 04 project handbook](docs/phase-04/README.md) covers team management, services, chairs and scheduling. Follow the [local setup guide](docs/phase-04/10-deployment-guide.md) to run these workflows.
 
 ## Run locally
 
@@ -48,7 +50,7 @@ Available scripts inside `gullygroom_frontend/`:
 
 Copy `gullygroom_frontend/.env.example` to `gullygroom_frontend/.env` if overriding defaults:
 
-- `VITE_DATA_MODE=mock` (`mock` for local demo data, `http` for backend API mode)
+- `VITE_DATA_MODE=http` (use `mock` only for legacy demos)
 - `VITE_API_BASE_URL=` (API base URL in `http` mode, defaults to `/api/v1`)
 - `VITE_BASE_PATH=/` (base URL path for hosting)
 
