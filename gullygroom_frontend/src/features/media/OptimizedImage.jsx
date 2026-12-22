@@ -3,7 +3,10 @@ import { useState } from "react";
 export default function OptimizedImage(props) {
   // A refreshed signature or replacement asset starts a new, bounded attempt.
   return (
-    <ImageAttempt key={JSON.stringify([props.src, props.sources, props.delivery])} {...props} />
+    <ImageAttempt
+      key={JSON.stringify([props.src, props.sources, props.delivery, props.maxWidth])}
+      {...props}
+    />
   );
 }
 
@@ -19,6 +22,7 @@ function ImageAttempt({
   priority = false,
   className = "",
   onError,
+  placeholder,
 }) {
   const [attempt, setAttempt] = useState("responsive");
   const entries = Object.entries(delivery?.webp ?? sources ?? {}).filter(
@@ -37,14 +41,16 @@ function ImageAttempt({
   const url = responsive ? (delivery ? entries[0]?.[1] || jpeg : src || entries[0]?.[1]) : jpeg;
   if (!url || attempt === "failed")
     return (
-      <span
-        role="img"
-        aria-label={alt + " unavailable"}
-        className={"inline-grid place-items-center bg-stone-100 text-stone-600 " + className}
-        style={{ aspectRatio: width + "/" + height }}
-      >
-        Photo unavailable
-      </span>
+      placeholder ?? (
+        <span
+          role="img"
+          aria-label={alt + " unavailable"}
+          className={"inline-grid place-items-center bg-stone-100 text-stone-600 " + className}
+          style={{ aspectRatio: width + "/" + height }}
+        >
+          Photo unavailable
+        </span>
+      )
     );
   return (
     <img

@@ -125,7 +125,15 @@ export default function MediaEditor({ title, kind, target, shop, readOnly = fals
       setError(
         current.signal.aborted
           ? "Upload cancelled. Check saved photos before retrying."
-          : e.message,
+          : [
+              e.message,
+              /^PHOTO_[A-Z_]+$/.test(e.code) ? e.code : "",
+              e.correlationId && /^[A-Za-z0-9._-]{1,64}$/.test(e.correlationId)
+                ? "Reference " + e.correlationId
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" "),
       );
     } finally {
       controller.current = null;

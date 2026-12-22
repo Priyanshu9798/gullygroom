@@ -145,7 +145,15 @@ async function fetchWithAvailabilityRetry(url, options, attempts = 6) {
       };
       xhr.onabort = () => reject(options.signal.reason);
       xhr.onerror = () => reject(new Error("Upload failed"));
-      xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+      xhr.onload = () => {
+        const headers = new Headers();
+        for (const name of ["Content-Type", "X-Correlation-ID", "Retry-After"]) {
+          const value = xhr.getResponseHeader(name);
+          if (value !== null) headers.set(name, value);
+        }
+        const empty = [204, 205, 304].includes(xhr.status);
+        resolve(new Response(empty ? null : xhr.responseText, { status: xhr.status, headers }));
+      };
       xhr.onloadend = () => options.signal.removeEventListener("abort", abort);
       options.signal.addEventListener("abort", abort, { once: true });
       xhr.send(options.body);

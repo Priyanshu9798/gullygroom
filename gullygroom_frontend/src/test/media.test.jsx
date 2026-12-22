@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { request } from "@/lib/api/client";
 import { upload, validateFile } from "@/features/media/upload";
 import VerificationDocuments from "@/features/media/VerificationDocuments";
+import { Photo } from "@/components/shared/ui";
 import OptimizedImage from "@/features/media/OptimizedImage";
 vi.mock("@/lib/api/client", () => ({ request: vi.fn() }));
 afterEach(() => {
@@ -128,4 +129,50 @@ it("keeps quarantined verification data outside the photo workflow", async () =>
   expect(request).toHaveBeenCalledWith("/owner/shops/7/documents", { cache: "no-store" });
   expect(screen.queryByText("Download")).toBeNull();
   expect(screen.queryByText("Approve document")).toBeNull();
+});
+
+it("resets the shared card when only a signed fallback changes", () => {
+  const card = (jpeg) => <Photo shop={{ name: "New", cover: { 320: jpeg, 640: "/same" } }} />;
+  const { rerender } = render(card("/old,f_jpg,signed"));
+  fireEvent.error(screen.getByRole("img"));
+  fireEvent.error(screen.getByRole("img"));
+  expect(screen.getByLabelText("New photo placeholder")).toBeTruthy();
+  rerender(card("/new,f_jpg,signed"));
+  fireEvent.error(screen.getByRole("img"));
+  expect(screen.getByRole("img").getAttribute("src")).toBe("/new,f_jpg,signed");
+});
+
+it("preserves the upload correlation header even when the error body is empty", async () => {
+  const client = await vi.importActual("@/lib/api/client");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ token: "fixture", headerName: "X-XSRF-TOKEN" })),
+  );
+  vi.stubGlobal(
+    "XMLHttpRequest",
+    class {
+      upload = {};
+      status = 422;
+      responseText = "";
+      open() {}
+      setRequestHeader() {}
+      getResponseHeader(name) {
+        return (
+          { "x-correlation-id": "diagnostic-42", "retry-after": "5" }[name.toLowerCase()] ?? null
+        );
+      }
+      send() {
+        this.onload();
+        this.onloadend();
+      }
+    },
+  );
+  await expect(
+    client.request("/media/mock/finish", {
+      method: "POST",
+      body: new Blob(["fixture"]),
+      uploadProgress: vi.fn(),
+      retry: false,
+    }),
+  ).rejects.toMatchObject({ status: 422, correlationId: "diagnostic-42", retryAfter: "5" });
 });
