@@ -10,7 +10,9 @@ module.exports = async (browser, origin, visit) => {
     await p.goto(origin+"/login");
     await p.locator("input[type=email]").fill((fresh?role:"gg05-"+role+"1")+"@example.invalid");
     await p.locator("input[type=password]").fill(process.env.TEST_LOGIN);
+    const response=p.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/auth/login"));
     await p.locator("button[type=submit]").first().click();
+    assert.equal((await response).status(),200,"Review journey login for "+role);
     await p.waitForURL(role==="customer"?"**/account/bookings":"**/"+role+"/dashboard");
     return p;
   }

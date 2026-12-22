@@ -17,6 +17,11 @@ class OnboardingBrowserTest extends BrowserFixture {
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     MediaProvider media;
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    DocumentScanner scanner;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    DocumentVault vault;
+
     private static final String PASSWORD = "Aa1!" + UUID.randomUUID();
 
     @DynamicPropertySource
@@ -46,7 +51,27 @@ class OnboardingBrowserTest extends BrowserFixture {
             .thenReturn(new MediaLibrary.Delivery(1,320,480,java.util.Map.of(320,"https://uploads.invalid/view"),"https://uploads.invalid/view"));
         when(media.avatar(any(),anyLong())).thenReturn(java.util.Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
+        if ("true".equals(System.getenv("GG_DOCUMENT_UI"))) {
+            // This permission applies only to the bootstrapped synthetic administrator in Testcontainers.
+            org.assertj.core.api.Assertions.assertThat(db.update("""
+                insert into document_verification_reviewers(user_id)
+                select id from users where email='admin@example.invalid' and role='ADMIN' and account_status='ACTIVE'
+                """)).isOne();
+            var objects=new java.util.concurrent.ConcurrentHashMap<String,byte[]>();
+            when(vault.provider()).thenReturn("mock");
+            when(vault.put(any(),any())).thenAnswer(call->{
+                objects.put(call.getArgument(0),call.getArgument(1));
+                return 1L;
+            });
+            when(vault.read(any(),anyLong())).thenAnswer(call->objects.get(call.<String>getArgument(0)));
+            when(scanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        }
         launch(PASSWORD, mailbox);
+        if ("true".equals(System.getenv("GG_DOCUMENT_UI"))) {
+            org.assertj.core.api.Assertions.assertThat(db.queryForList(
+                "select action from document_verification_events order by event_id",String.class))
+                .containsSubsequence("SUBMITTED","SCAN_CLEAN","DOWNLOAD","APPROVED","SUBMITTED","SCAN_CLEAN","REPLACED","REVOKED");
+        }
         if (System.getenv("GG_ACCEPT_IMAGE") != null) {
             // Only the disposable instance built by this test can be attached.
             var runner = new ProcessBuilder("node", "src/test/browser/image-acceptance.cjs")

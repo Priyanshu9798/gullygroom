@@ -9,8 +9,13 @@ module.exports = async function onboarding(browser, origin, checkout) {
   const address = (role) => role + "@example.invalid";
   const mail = (role) =>
     fs.readFileSync(path.join(process.env.TEST_MAILBOX, address(role)), "utf8");
+  const reviewerContext = process.env.GG_DOCUMENT_UI === "true"
+    ? await browser.newContext({baseURL:origin,viewport:{width:1366,height:850}})
+    : null;
   async function account(role) {
-    const context = await request.newContext({ baseURL: origin });
+    const context = role==="admin" && reviewerContext
+      ? reviewerContext.request
+      : await request.newContext({ baseURL: origin });
     let token;
     async function api(url, method = "GET", data, expected) {
       const headers = {};
@@ -232,6 +237,43 @@ module.exports = async function onboarding(browser, origin, checkout) {
     "Verified owner-only setup, assignment, copied shifts and mobile checklist",
   );
   await panel.getByText(/Manage photos · Papermind/).click();
+  if (process.env.GG_DOCUMENT_UI === "true") {
+    const docs = panel.locator("details").filter({hasText:"Verification · Papermind"});
+    await docs.locator("summary").click();
+    await button(docs,"View private verification documents").click();
+    await docs.getByLabel("Document category").selectOption("OTHER");
+    await docs.getByLabel("Verification document",{exact:true}).setInputFiles(fixture);
+    await button(docs,"Submit document").click();
+    await docs.getByText(/PENDING.*Scan CLEAN/).waitFor();
+    await fits(panel);
+    // Reuse the administrator's existing refresh cookie without a second password login.
+    const reviewer = await reviewerContext.newPage();
+    reviewer.setDefaultTimeout(12500);
+    await reviewer.route("**/*",route=>route.request().url().startsWith(origin+"/")?route.continue():route.abort());
+    await reviewer.goto(origin + "/admin/approvals/" + id);
+    await button(reviewer,"View private verification documents").click();
+    await reviewer.getByText(/PENDING.*Scan CLEAN/).waitFor();
+    const pendingDownload = reviewer.waitForEvent("download");
+    await button(reviewer,"Download").click();
+    const download = await pendingDownload;
+    assert.equal(download.suggestedFilename(),"verification.png");
+    assert.deepEqual(fs.readFileSync(await download.path()),fixture.buffer);
+    await download.delete();
+    await button(reviewer,"Approve document").click();
+    await reviewer.getByText(/APPROVED.*Scan CLEAN/).waitFor();
+    await reviewer.close();
+    await button(docs,"Refresh private documents").click();
+    await docs.getByText(/APPROVED.*Scan CLEAN/).waitFor();
+    await button(docs,"Replace").click();
+    await docs.getByLabel("Verification document",{exact:true}).setInputFiles(fixture);
+    await button(docs,"Submit replacement").click();
+    await docs.getByText(/PENDING.*Scan CLEAN/).waitFor();
+    panel.once("dialog",dialog=>dialog.accept());
+    await button(docs,"Revoke").click();
+    await docs.getByText("No documents available.").waitFor();
+    await docs.locator("summary").click();
+    console.log("Verified synthetic document upload, reviewer download, approval, replacement and revocation");
+  }
   await uploadPhotos(panel,"Choose salon cover");
   await uploadPhotos(panel,"Salon gallery",2);
   const order=panel.waitForResponse(r=>r.url().endsWith("/media/order")&&r.status()===204);
