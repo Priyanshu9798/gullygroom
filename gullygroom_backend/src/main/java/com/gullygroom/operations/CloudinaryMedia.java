@@ -134,6 +134,7 @@ class CloudinaryMedia implements MediaProvider {
         var response=multipart(ticket,jpeg,"photo.jpg","image/jpeg");
         var n=json.readTree(response);
         if(n.path("existing").asBoolean(false) || n.path("overwritten").asBoolean(false) ||
+            n.path("access_control").size()!=0 ||
             !object.equals(n.path("public_id").asString()) || !"jpg".equals(n.path("format").asString()) ||
             n.path("bytes").asLong()!=jpeg.length || !"authenticated".equals(n.path("type").asString()) ||
             !"image".equals(n.path("resource_type").asString())) throw unavailable();
@@ -167,18 +168,25 @@ class CloudinaryMedia implements MediaProvider {
     }
 
     byte[] getDocument(String object,long version) {
-        String path="v"+version+"/"+object;
-        String signature=Base64.getUrlEncoder().withoutPadding().encodeToString(digest(path)).substring(0,8);
-        return fetch(request("https://res.cloudinary.com/"+cloud+"/raw/authenticated/s--"+signature+"--/"+path),
-            "application/octet-stream",5000028);
+        return fetch(request(signedDelivery("raw","",object,version)),"application/octet-stream",5000028);
     }
 
-    private String url(String object, long version, int width, boolean square, boolean jpeg) {
-        String transform = (square ? "c_fill,g_auto,h_"+width : "c_limit") +
-            (jpeg ? ",f_jpg" : ",f_webp") + ",q_auto:good,w_" + width;
-        String path = transform + "/v" + version + "/" + object;
-        String signature = Base64.getUrlEncoder().withoutPadding().encodeToString(digest(path)).substring(0,8);
-        return "https://res.cloudinary.com/"+cloud+"/image/authenticated/s--"+signature+"--/"+path;
+    // Cloudinary Node SDK 2.9: the version is a delivery path segment only.
+    // Our server-generated keys contain no path separators or URL-escaped characters.
+    String signedDelivery(String resource,String transform,String object,long version) {
+        if(!configured() || version<1 || !object.matches("[A-Za-z0-9_.-]+")) throw unavailable();
+        String prefix=transform.isEmpty() ? "" : transform+"/";
+        String signature=Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(digest(prefix+object)).substring(0,8);
+        return "https://res.cloudinary.com/"+cloud+"/"+resource+"/authenticated/s--"+signature+
+            "--/"+prefix+"v"+version+"/"+object;
+    }
+
+    private String url(String object,long version,int width,boolean square,boolean jpeg) {
+        String format=jpeg ? "f_jpg" : "f_webp";
+        String transform=(square ? "c_fill,"+format+",g_auto,h_"+width : "c_limit,"+format)
+            +",q_auto:good,w_"+width;
+        return signedDelivery("image",transform,object,version);
     }
 
     public Map<Integer,String> variants(String object,long version,String kind) {

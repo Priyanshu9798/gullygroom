@@ -92,6 +92,27 @@ class CloudinaryMediaTest {
             .isInstanceOf(com.gullygroom.common.exception.ServiceUnavailableException.class);
     }
 
+    @Test void deliveryMatchesOfficialNodeSdk() throws Exception {
+        var media=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());
+        media.cloud="example"; media.key="123"; media.secret="test-only";
+        media.delivery=true; media.ingestion=false; media.cleanup=false;
+        try(var stream=getClass().getResourceAsStream("/media/cloudinary-vectors.json")) {
+            var vectors=new ObjectMapper().readTree(stream);
+            var cover=media.delivery("gg_example",123,"COVER",800,600);
+            assertThat(cover.jpeg()).isEqualTo(vectors.path("jpeg").asString());
+            assertThat(cover.webp().get(640)).isEqualTo(vectors.path("webp").asString());
+            assertThat(media.variants("gg_example",124,"COVER").get(320)).isEqualTo(vectors.path("version").asString());
+            assertThat(media.variants("gg_example",123,"BARBER").get(256)).isEqualTo(vectors.path("square").asString());
+            assertThat(media.signedDelivery("image","c_fill,f_jpg,g_auto,h_256,q_auto:good,w_256","gg_example",123))
+                .isEqualTo(vectors.path("avatar").asString());
+            assertThat(media.signedDelivery("raw","","gg_doc_example.bin",123)).isEqualTo(vectors.path("raw").asString());
+        }
+        rejected(()->media.grant("gg_example",Instant.now()));
+        rejected(()->media.delete("gg_example"));
+        media.delivery=false;
+        rejected(()->media.avatar("gg_example",123));
+    }
+
     @Test void independentCapabilities() {
         for(int mask=0;mask<8;mask++) {
             var m=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());
