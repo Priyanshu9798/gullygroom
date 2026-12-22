@@ -113,6 +113,26 @@ class CloudinaryMediaTest {
         rejected(()->media.avatar("gg_example",123));
     }
 
+    @Test void configuredDeliveryWithoutIngestionAndNoAnonymousOverride() {
+        var m=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());
+        m.cloud="example"; m.key="123"; m.secret="fixture"; m.preset="";
+        assertThat(m.enabled()).isFalse();
+        assertThat(m.deliveryEnabled()).isTrue();
+        assertThat(m.cleanupEnabled()).isFalse();
+        assertThat(m.variants("gg_example",1,"GALLERY")).isNotEmpty();
+        m.cleanup=true;
+        assertThat(m.cleanupEnabled()).isTrue();
+        m.delivery=false;
+        assertThat(m.variants("gg_example",1,"GALLERY")).isEmpty();
+        assertThat(m.enabled()).isFalse();
+        assertThat(m.cleanupEnabled()).isTrue();
+        rejected(()->m.providerObject("""
+            {"access_control":[{"access_type":"anonymous"}]}
+            """.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        rejected(()->m.providerObject("broken".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertThat(m.providerObject("{}".getBytes(java.nio.charset.StandardCharsets.UTF_8)).isObject()).isTrue();
+    }
+
     @Test void independentCapabilities() {
         for(int mask=0;mask<8;mask++) {
             var m=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());

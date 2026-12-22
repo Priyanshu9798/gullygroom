@@ -19,7 +19,7 @@ class CloudinaryMedia implements MediaProvider {
     @Value("${MEDIA_API_KEY:}") String key;
     @Value("${MEDIA_API_SECRET:}") String secret;
     @Value("${MEDIA_SIGNED_PRESET:}") String preset;
-    @Value("${MEDIA_DELIVERY_ENABLED:${MEDIA_INGESTION_ENABLED:false}}") Boolean delivery;
+    @Value("${MEDIA_DELIVERY_ENABLED:true}") boolean delivery=true;
     @Value("${MEDIA_CLEANUP_ENABLED:${MEDIA_INGESTION_ENABLED:false}}") Boolean cleanup;
     private final ObjectMapper json;
     private final Clock clock;
@@ -35,7 +35,7 @@ class CloudinaryMedia implements MediaProvider {
 
     public String name() { return "cloudinary:" + cloud; }
     public boolean enabled() { return configured() && ingestion && preset.matches("[a-zA-Z0-9_-]{1,100}"); }
-    public boolean deliveryEnabled() { return configured() && (delivery == null ? ingestion : delivery); }
+    public boolean deliveryEnabled() { return configured() && delivery; }
     public boolean cleanupEnabled() { return configured() && (cleanup == null ? ingestion : cleanup); }
     boolean configured() {
         return cloud.matches("[a-zA-Z0-9_-]{1,64}") && key.matches("[0-9]+") &&
@@ -118,6 +118,20 @@ class CloudinaryMedia implements MediaProvider {
         public void onError(Throwable e) { sink.onError(e); }
     }
 
+    // Provider error payloads can include echoed signatures. Never propagate parser details.
+    tools.jackson.databind.JsonNode providerObject(byte[] response) {
+        try {
+            var n=json.readTree(response);
+            if(n!=null && n.isObject()) {
+                var controls=n.path("access_control");
+                if(controls.isMissingNode() || controls.isArray() && controls.size()==0) return n;
+            }
+        } catch(tools.jackson.core.JacksonException ignored) {
+            throw unavailable();
+        }
+        throw unavailable();
+    }
+
     private byte[] send(HttpRequest.Builder req) { return fetch(req,"application/json",65536); }
 
     private final java.util.concurrent.Semaphore uploads=new java.util.concurrent.Semaphore(2);
@@ -133,9 +147,8 @@ class CloudinaryMedia implements MediaProvider {
         // They must both be selected here, never by a holder of a browser grant.
         var ticket=grant(object,clock.instant().plusSeconds(300));
         var response=multipart(ticket,jpeg,"photo.jpg","image/jpeg");
-        var n=json.readTree(response);
+        var n=providerObject(response);
         if(n.path("existing").asBoolean(false) || n.path("overwritten").asBoolean(false) ||
-            n.path("access_control").size()!=0 ||
             !object.equals(n.path("public_id").asString()) || !"jpg".equals(n.path("format").asString()) ||
             n.path("bytes").asLong()!=jpeg.length || !"authenticated".equals(n.path("type").asString()) ||
             !"image".equals(n.path("resource_type").asString())) throw unavailable();
@@ -160,11 +173,11 @@ class CloudinaryMedia implements MediaProvider {
         var ticket=new Grant(api()+"raw/upload", signed(Map.of(
             "timestamp",Long.toString(clock.instant().getEpochSecond()),"public_id",object,
             "type","authenticated","overwrite","false")));
-        var n=json.readTree(multipart(ticket,ciphertext,"sealed.bin","application/octet-stream"));
+        var n=providerObject(multipart(ticket,ciphertext,"sealed.bin","application/octet-stream"));
         if(n.path("existing").asBoolean(false) || n.path("overwritten").asBoolean(false) ||
             !object.equals(n.path("public_id").asString()) || n.path("bytes").asLong()!=ciphertext.length ||
             !"authenticated".equals(n.path("type").asString()) || !"raw".equals(n.path("resource_type").asString()) ||
-            n.path("version").asLong()<1 || n.path("access_control").size()!=0) throw unavailable();
+            n.path("version").asLong()<1) throw unavailable();
         return n.path("version").asLong();
     }
 
@@ -233,7 +246,7 @@ class CloudinaryMedia implements MediaProvider {
             .collect(Collectors.joining("&"));
         var response = send(request(api()+"image/destroy").header("Content-Type","application/x-www-form-urlencoded")
             .POST(HttpRequest.BodyPublishers.ofString(form)));
-        String result = json.readTree(response).path("result").asString();
+        String result = providerObject(response).path("result").asString();
         if (!Set.of("ok","not found").contains(result)) throw unavailable();
     }
 }
