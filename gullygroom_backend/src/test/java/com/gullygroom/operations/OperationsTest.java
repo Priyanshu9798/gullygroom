@@ -1960,6 +1960,80 @@ class OperationsTest {
         assertThat(db.queryForObject("select state from media_assets where id=?",String.class,replacement.id())).isEqualTo("DELETING");
     }
 
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor documentUser(long id) {
+        // Spring Security Test 7.2 jwt() skips CsrfFilter. Exercise the actual request matcher.
+        var token=Jwt.withTokenValue("fixture").header("alg","RS256").subject(Long.toString(id)).build();
+        return org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
+            .authentication(new JwtAuthenticationToken(token,List.of()));
+    }
+
+    @Test void documentHttpAuthorizationAndHeaders() throws Exception {
+        clear();
+        var csrf=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf();
+        String path="/api/v1/owner/shops/"+shop+"/documents";
+        String adminPath=path.replace("/owner/","/admin/");
+        long admin=user(slug+"verifier@example.org","ADMIN");
+        byte[] png=PhotoIngestionTest.fixture("still.png");
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentVault.read(any(),anyLong())).thenReturn(png);
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(adminPath).with(documentUser(admin))).andExpect(status().isForbidden());
+        mvc.perform(post(path).with(documentUser(owner)).contentType("image/png").content(png)
+            .param("category","OTHER")).andExpect(status().isForbidden());
+        verifyNoInteractions(documentScanner);
+        mvc.perform(post(path).with(documentUser(owner)).with(csrf).contentType("image/png").content(png)
+            .param("category","OTHER")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
+        UUID id=db.queryForObject("select id from shop_documents where shop_id=?",UUID.class,shop);
+        String suffix="/"+id;
+        String listing=mvc.perform(get(path).with(documentUser(owner))).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].scan_state").value("CLEAN")).andReturn().getResponse().getContentAsString();
+        assertThat(listing).doesNotContain("storage_key","storage_provider","gg_doc_","https://");
+        mvc.perform(get(path+suffix).with(documentUser(customer))).andExpect(status().isForbidden());
+        mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isForbidden());
+        verify(documentVault,never()).read(any(),anyLong());
+        db.update("insert into document_verification_reviewers(user_id) values(?)",admin);
+        mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isOk())
+            .andExpect(header().string("X-Content-Type-Options","nosniff"))
+            .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")))
+            .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("private")))
+            .andExpect(header().string("Content-Disposition","attachment; filename=verification.png"))
+            .andExpect(content().contentType("image/png")).andExpect(content().bytes(png));
+        mvc.perform(post(adminPath+suffix+"/decision").with(documentUser(admin)).with(csrf)
+            .param("decision","REJECTED")).andExpect(status().isNoContent());
+        db.update("delete from document_verification_reviewers where user_id=?",admin);
+        mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isForbidden());
+        mvc.perform(delete(path+suffix).with(documentUser(owner)).with(csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(path+suffix).with(documentUser(owner))).andExpect(status().isNotFound());
+        verify(documentVault,times(1)).read(any(),anyLong());
+    }
+
+    @Test void documentScanDeadlineAndExpiredAccess() throws Exception {
+        var kind=com.gullygroom.shop.DocumentCategory.OTHER;
+        var interrupted=new CountDownLatch(1);
+        var input=new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png");
+        byte[] png=PhotoIngestionTest.fixture("still.png");
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentScanner.scan(any())).thenAnswer(call->{
+            try { Thread.sleep(30000); }
+            catch(InterruptedException e) { interrupted.countDown(); throw e; }
+            return DocumentScanner.Result.CLEAN;
+        }).thenReturn(DocumentScanner.Result.CLEAN);
+        input.setContent(png);
+        var blocked=documents.upload(shop,kind,null,input);
+        assertThat(blocked.scan()).isEqualTo(DocumentScanner.Result.FAILED);
+        assertThat(interrupted.await(2,TimeUnit.SECONDS)).isTrue();
+        input.setContent(png);
+        var next=documents.upload(shop,kind,null,input);
+        assertThat(next.scan()).isEqualTo(DocumentScanner.Result.CLEAN);
+        db.update("update shop_documents set expires_at=now()-interval '1 second' where id=?",next.id());
+        assertThatThrownBy(()->documents.download("owner",shop,next.id())).isInstanceOf(ResourceNotFoundException.class);
+        verify(documentVault,never()).read(any(),anyLong());
+    }
+
     @Test void privateDocumentLifecycle() throws Exception {
         var input=new org.springframework.mock.web.MockHttpServletRequest();
         byte[] png=PhotoIngestionTest.fixture("still.png");
