@@ -19,7 +19,9 @@ COPY nginx-zoho.conf /etc/nginx/nginx-zoho.conf
 COPY start-zoho.sh diagnostics/metrics.awk /app/
 RUN sed -i 's/\r$//' /app/start-zoho.sh /app/metrics.awk /etc/nginx/nginx-zoho.conf \
     && chmod 0555 /app/start-zoho.sh && sh -n /app/start-zoho.sh && command -v nc
-LABEL com.gullygroom.jar.sha256=$APP_SHA256
+ARG GG_BUILD_REVISION=unknown
+RUN case "$GG_BUILD_REVISION" in unknown) ;; *[!0-9a-f]*) exit 2 ;; *) test "${#GG_BUILD_REVISION}" = 40 || exit 2 ;; esac && echo "$GG_BUILD_REVISION" > /app/build-revision
+LABEL com.gullygroom.jar.sha256=$APP_SHA256 org.opencontainers.image.revision=$GG_BUILD_REVISION
 USER gullygroom
 ENV SPRING_PROFILES_ACTIVE=prod
 EXPOSE 9000

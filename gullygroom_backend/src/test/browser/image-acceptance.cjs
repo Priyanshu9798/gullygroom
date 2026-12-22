@@ -146,6 +146,13 @@ try {
   console.log("Smoke elapsed ms",Date.now()-start,"resource sample",docker(["stats","--no-stream","--format","{{.MemUsage}} {{.CPUPerc}}",app]));
   docker(["stop","-t","38",app]);
   const logs=docker(["logs","--tail","300",app]);
+  if (env.GG_BUILD_REVISION) {
+    assert.match(env.GG_BUILD_REVISION,/^[0-9a-f]{40}$/);
+    const label=docker(["image","inspect","--format",'{{index .Config.Labels "org.opencontainers.image.revision"}}',env.GG_ACCEPT_IMAGE]);
+    assert.equal(label,env.GG_BUILD_REVISION);
+    assert.ok(logs.includes("build_revision="+label));
+    console.log("Verified startup and image revision",label);
+  }
   const state=docker(["inspect","--format","{{.State.ExitCode}} {{.State.OOMKilled}}",app]);
   console.log("Shutdown state",state,"supervisor complete",logs.includes("supervisor shutdown complete"),"forced",logs.includes("shutdown grace expired"));
   assert.ok(logs.includes("supervisor shutdown complete")&&!logs.includes("shutdown grace expired"));

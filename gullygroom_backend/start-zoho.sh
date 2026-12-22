@@ -5,6 +5,14 @@ log() {
     printf '%s startup %s\n' "$(date -u +%FT%TZ)" "$*" >&2
 }
 
+if [ -r /app/build-revision ]; then
+    revision=$(cat /app/build-revision)
+    case "$revision" in
+        *[!0-9a-f]*) ;;
+        *) if [ "${#revision}" = 40 ]; then log "build_revision=$revision"; fi ;;
+    esac
+fi
+
 snapshot() {
     metrics=$(awk -v proc="/proc/$JAVA_PID" -f /app/metrics.awk 2>/dev/null) || metrics="metrics=unavailable"
     observer=unavailable
