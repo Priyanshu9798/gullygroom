@@ -35,7 +35,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 @ActiveProfiles("test")
-@SpringBootTest(classes = GullyGroomApplication.class)
+@SpringBootTest(classes = GullyGroomApplication.class, properties = {
+    "DOCUMENT_PURGE_POLL_MS=86400000", "DOCUMENT_UPLOAD_RECONCILE_MS=86400000"
+})
 @AutoConfigureMockMvc
 class OperationsTest {
 
@@ -1995,7 +1997,7 @@ class OperationsTest {
         byte[] png=PhotoIngestionTest.fixture("still.png");
         when(documentVault.provider()).thenReturn("mock");
         when(documentVault.put(any(),any())).thenReturn(3L);
-        when(documentVault.read(any(),anyLong())).thenReturn(png);
+        when(documentVault.read(anyString(),any(),anyLong())).thenReturn(png);
         when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
         mvc.perform(get(adminPath).with(documentUser(admin))).andExpect(status().isForbidden());
@@ -2011,7 +2013,7 @@ class OperationsTest {
         assertThat(listing).doesNotContain("storage_key","storage_provider","gg_doc_","https://");
         mvc.perform(get(path+suffix).with(documentUser(customer))).andExpect(status().isForbidden());
         mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isForbidden());
-        verify(documentVault,never()).read(any(),anyLong());
+        verify(documentVault,never()).read(anyString(),any(),anyLong());
         db.update("insert into document_verification_reviewers(user_id) values(?)",admin);
         mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isOk())
             .andExpect(header().string("X-Content-Type-Options","nosniff"))
@@ -2025,7 +2027,7 @@ class OperationsTest {
         mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isForbidden());
         mvc.perform(delete(path+suffix).with(documentUser(owner)).with(csrf)).andExpect(status().isNoContent());
         mvc.perform(get(path+suffix).with(documentUser(owner))).andExpect(status().isNotFound());
-        verify(documentVault,times(1)).read(any(),anyLong());
+        verify(documentVault,times(1)).read(anyString(),any(),anyLong());
     }
 
     @Test void documentScanDeadlineAndExpiredAccess() throws Exception {
@@ -2050,17 +2052,460 @@ class OperationsTest {
         assertThat(next.scan()).isEqualTo(DocumentScanner.Result.CLEAN);
         db.update("update shop_documents set expires_at=now()-interval '1 second' where id=?",next.id());
         assertThatThrownBy(()->documents.download("owner",shop,next.id())).isInstanceOf(ResourceNotFoundException.class);
-        verify(documentVault,never()).read(any(),anyLong());
+        verify(documentVault,never()).read(anyString(),any(),anyLong());
     }
 
-    @Test void privateDocumentLifecycle() throws Exception {
+    @Test void documentPurgeConcurrentClaims() throws Exception {
+        var input = new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png");
+        input.setContent(PhotoIngestionTest.fixture("still.png"));
+
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentScanner.scan(any()))
+            .thenReturn(DocumentScanner.Result.CLEAN);
+
+        login(owner);
+        UUID id = documents.upload(
+            shop,com.gullygroom.shop.DocumentCategory.OTHER,
+            null,input).id();
+        isolateDocumentPurgeFixture(id);
+
+        documents.revoke(shop,id);
+        db.update("""
+            update shop_documents
+            set purge_after=now()-interval '1 second'
+            where id=?
+            """,id);
+
+        String key = db.queryForObject(
+            "select storage_key from shop_documents where id=?",
+            String.class,id);
+
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+
+        when(documentVault.purgeEnabled()).thenReturn(true);
+
+        when(documentVault.exists("mock",key,3L))
+            .thenAnswer(invocation -> {
+                if(calls.incrementAndGet()==1) {
+                    entered.countDown();
+                    if(!release.await(15,TimeUnit.SECONDS))
+                        throw new AssertionError("Worker release timeout");
+                    return true;
+                }
+                return false;
+            });
+
+        var pool = Executors.newFixedThreadPool(2);
+
+        try {
+            var first = pool.submit(() -> documents.purgeDocuments());
+
+            assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
+
+            UUID claim = db.queryForObject(
+                "select purge_claim from shop_documents where id=?",
+                UUID.class,id);
+
+            assertThat(claim).isNotNull();
+
+            var second = pool.submit(() -> documents.purgeDocuments());
+            second.get(10,TimeUnit.SECONDS);
+
+            assertThat(calls.get()).isEqualTo(1);
+
+            assertThat(db.queryForObject(
+                "select purge_claim from shop_documents where id=?",
+                UUID.class,id)).isEqualTo(claim);
+
+            release.countDown();
+            first.get(15,TimeUnit.SECONDS);
+
+            assertThat(db.queryForObject(
+                "select purge_state from shop_documents where id=?",
+                String.class,id)).isEqualTo("DELETED");
+
+            verify(documentVault,times(1)).delete("mock",key);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+            pool.awaitTermination(15,TimeUnit.SECONDS);
+        }
+    }
+
+    @Test void documentPurgeStaleWorkerFencing() throws Exception {
+        var input = new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png");
+        input.setContent(PhotoIngestionTest.fixture("still.png"));
+
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentScanner.scan(any()))
+            .thenReturn(DocumentScanner.Result.CLEAN);
+
+        login(owner);
+        UUID id = documents.upload(
+            shop,com.gullygroom.shop.DocumentCategory.OTHER,
+            null,input).id();
+
+        documents.revoke(shop,id);
+        db.update("""
+            update shop_documents
+            set purge_after=now()-interval '1 second'
+            where id=?
+            """,id);
+
+        String key = db.queryForObject(
+            "select storage_key from shop_documents where id=?",
+            String.class,id);
+
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+
+        when(documentVault.purgeEnabled()).thenReturn(true);
+
+        when(documentVault.exists("mock",key,3L))
+            .thenAnswer(invocation -> {
+                if(calls.incrementAndGet()==1) {
+                    entered.countDown();
+                    if(!release.await(15,TimeUnit.SECONDS))
+                        throw new AssertionError("Worker release timeout");
+                    return false;
+                }
+                throw new ServiceUnavailableException(
+                    "Synthetic provider failure");
+            });
+
+        var pool = Executors.newFixedThreadPool(2);
+
+        try {
+            var first = pool.submit(() -> documents.purgeDocuments());
+
+            assertThat(entered.await(10,TimeUnit.SECONDS)).isTrue();
+
+            UUID oldClaim = db.queryForObject(
+                "select purge_claim from shop_documents where id=?",
+                UUID.class,id);
+
+            assertThat(oldClaim).isNotNull();
+
+            db.update("""
+                update shop_documents
+                set purge_after=now()-interval '1 second'
+                where id=?
+                """,id);
+
+            var second = pool.submit(() -> documents.purgeDocuments());
+            second.get(10,TimeUnit.SECONDS);
+
+            var before = db.queryForMap("""
+                select purge_state,purge_attempts,purge_after,purge_claim
+                from shop_documents where id=?
+                """,id);
+
+            assertThat(before.get("purge_state")).isEqualTo("PENDING");
+            assertThat(((Number)before.get("purge_attempts")).intValue())
+                .isEqualTo(1);
+            assertThat(before.get("purge_claim")).isNull();
+
+            release.countDown();
+            first.get(15,TimeUnit.SECONDS);
+
+            var after = db.queryForMap("""
+                select purge_state,purge_attempts,purge_after,purge_claim
+                from shop_documents where id=?
+                """,id);
+
+            assertThat(after).isEqualTo(before);
+
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+            pool.awaitTermination(15,TimeUnit.SECONDS);
+        }
+    }
+
+@Test void documentPurgeExpiredLifecycle() throws Exception {
+        var input = new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png");
+        input.setContent(PhotoIngestionTest.fixture("still.png"));
+
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentScanner.scan(any()))
+            .thenReturn(DocumentScanner.Result.CLEAN);
+
+        login(owner);
+        var receipt = documents.upload(
+            shop, com.gullygroom.shop.DocumentCategory.OTHER,
+            null, input);
+
+        UUID id = receipt.id();
+        isolateDocumentPurgeFixture(id);
+
+        String key = db.queryForObject(
+            "select storage_key from shop_documents where id=?",
+            String.class,id);
+
+        db.update("""
+            update shop_documents
+            set expires_at=now()-interval '1 second'
+            where id=?
+            """,id);
+
+        assertThatThrownBy(
+            () -> documents.download("owner",shop,id))
+            .isInstanceOf(ResourceNotFoundException.class);
+
+        when(documentVault.purgeEnabled()).thenReturn(true);
+        when(documentVault.exists("mock",key,3L))
+            .thenReturn(true,false);
+
+        documents.purgeDocuments();
+
+        var row = db.queryForMap("""
+            select verification_status,purge_state,purge_claim
+            from shop_documents where id=?
+            """,id);
+
+        assertThat(row.get("verification_status"))
+            .isEqualTo("REVOKED");
+        assertThat(row.get("purge_state"))
+            .isEqualTo("DELETED");
+        assertThat(row.get("purge_claim")).isNull();
+
+        documents.purgeDocuments();
+
+        verify(documentVault,times(1)).delete("mock",key);
+    }
+
+    private void isolateDocumentPurgeFixture(UUID target) {
+        db.update("update shop_documents set purge_after=now()+interval '1 day',expires_at=null where id<>?",target);
+    }
+
+    @Test void reconciliationCleansRevokedStratusUploadWithAccessDisabled() {
+        UUID id=UUID.randomUUID(), claim=UUID.randomUUID();
+        db.update("insert into shop_documents(id,shop_id,category,storage_key,document_type,storage_provider,verification_status,upload_state,upload_claim,upload_deadline,purge_state,purge_after) values(?,?,?,?,?,'stratus:stage','REVOKED','UNCERTAIN',?,now()-interval '1 second','PENDING',now())",
+            id,shop,"OTHER","gg_doc_"+id+".bin","image/png",claim);
+        when(documentVault.reconciliationEnabled()).thenReturn(true);
+        when(documentVault.reconciliationProvider()).thenReturn("stratus:stage");
+        when(documentVault.enabled()).thenReturn(false);
+        when(documentVault.exists("stratus:stage","gg_doc_"+id+".bin",1L)).thenReturn(true);
+        documents.reconcileUploads();
+        assertThat(db.queryForObject("select upload_state from shop_documents where id=?",String.class,id)).isEqualTo("ABANDONED");
+        assertThat(db.queryForObject("select purge_state from shop_documents where id=?",String.class,id)).isEqualTo("PENDING");
+        verify(documentVault,never()).read(anyString(),anyString(),anyLong());
+        verifyNoInteractions(documentScanner);
+    }
+
+    @Test void uncertainUploadCanBeRecoveredAfterLostPutResponseAndAuditIsIdempotent() throws Exception {
+        var input=new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png"); input.setContent(PhotoIngestionTest.fixture("still.png"));
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenThrow(new ServiceUnavailableException("lost response"));
+        when(documentVault.reconciliationEnabled()).thenReturn(true);
+        when(documentVault.reconciliationProvider()).thenReturn("mock");
+        when(documentVault.enabled()).thenReturn(true);
+        when(documentVault.exists(anyString(),anyString(),anyLong())).thenReturn(true);
+        byte[] png=PhotoIngestionTest.fixture("still.png");
+        when(documentVault.read(anyString(),anyString(),anyLong())).thenReturn(png);
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        login(owner);
+        assertThatThrownBy(()->documents.upload(shop,com.gullygroom.shop.DocumentCategory.OTHER,null,input)).isInstanceOf(RuntimeException.class);
+        UUID id=db.queryForObject("select document_id from document_verification_events where action='UPLOAD_UNCERTAIN' order by event_id desc limit 1",UUID.class);
+        isolateDocumentPurgeFixture(id);
+        db.update("update shop_documents set upload_deadline=now()-interval '1 second' where id=?",id);
+        documents.reconcileUploads(); documents.reconcileUploads();
+        assertThat(db.queryForObject("select scan_state from shop_documents where id=?",String.class,id)).isEqualTo("CLEAN");
+        assertThat(db.queryForObject("select count(*) from document_verification_events where document_id=? and action='UPLOAD_RECONCILED_CLEAN' and system_event",Integer.class,id)).isEqualTo(1);
+    }
+
+    @Test void authenticated404DoesNotAbandonLateUpload() throws Exception {
+        UUID id=UUID.randomUUID();
+        String key="gg_doc_"+id+".bin";
+        db.update("insert into shop_documents(id,shop_id,category,storage_key,document_type,storage_provider,verification_status,upload_state,upload_claim,upload_deadline) values(?,?,?,?,?,'stratus:stage','QUARANTINE','UNCERTAIN',?,now()-interval '1 second')",
+            id,shop,"OTHER",key,"image/png",UUID.randomUUID());
+        when(documentVault.reconciliationEnabled()).thenReturn(true);
+        when(documentVault.reconciliationProvider()).thenReturn("stratus:stage");
+        when(documentVault.enabled()).thenReturn(true);
+        when(documentVault.exists("stratus:stage",key,1L)).thenReturn(false,true);
+        documents.reconcileUploads();
+        assertThat(db.queryForObject("select storage_version from shop_documents where id=?",Long.class,id)).isNull();
+        db.update("update shop_documents set upload_deadline=now()-interval '1 second' where id=?",id);
+        when(documentVault.read("stratus:stage",key,1L)).thenReturn(PhotoIngestionTest.fixture("still.png"));
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        documents.reconcileUploads();
+        assertThat(db.queryForObject("select scan_state from shop_documents where id=?",String.class,id)).isEqualTo("CLEAN");
+    }
+
+    @Test void concurrentReconciliationFencesStaleUploadWorker() throws Exception {
+        UUID id=UUID.randomUUID(); String key="gg_doc_"+id+".bin";
+        db.update("insert into shop_documents(id,shop_id,category,storage_key,document_type,storage_provider,verification_status,upload_state,upload_claim,upload_deadline) values(?,?,?,?,?,'stratus:stage','QUARANTINE','UNCERTAIN',?,now()-interval '1 second')",
+            id,shop,"OTHER",key,"image/png",UUID.randomUUID());
+        when(documentVault.reconciliationEnabled()).thenReturn(true);
+        when(documentVault.reconciliationProvider()).thenReturn("stratus:stage");
+        when(documentVault.enabled()).thenReturn(true);
+        var entered=new CountDownLatch(1); var release=new CountDownLatch(1); var calls=new java.util.concurrent.atomic.AtomicInteger();
+        when(documentVault.exists("stratus:stage",key,1L)).thenAnswer(inv->{
+            if(calls.incrementAndGet()==1) { entered.countDown(); if(!release.await(10,TimeUnit.SECONDS)) throw new AssertionError("release timeout"); }
+            return true;
+        });
+        when(documentVault.read("stratus:stage",key,1L)).thenReturn(PhotoIngestionTest.fixture("still.png"));
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        var pool=Executors.newFixedThreadPool(2);
+        try {
+            var stale=pool.submit(()->documents.reconcileUploads());
+            assertThat(entered.await(5,TimeUnit.SECONDS)).isTrue();
+            db.update("update shop_documents set upload_deadline=now()-interval '1 second' where id=?",id);
+            documents.reconcileUploads(); release.countDown(); stale.get(10,TimeUnit.SECONDS);
+            assertThat(db.queryForObject("select scan_state from shop_documents where id=?",String.class,id)).isEqualTo("CLEAN");
+            assertThat(db.queryForObject("select count(*) from document_verification_events where document_id=? and action='UPLOAD_RECONCILED_CLEAN'",Integer.class,id)).isEqualTo(1);
+        } finally { release.countDown(); pool.shutdownNow(); pool.awaitTermination(10,TimeUnit.SECONDS); }
+    }
+
+    @Test void revocationDuringReconciliationPreventsRecoveredPublication() throws Exception {
+        UUID id=UUID.randomUUID(); String key="gg_doc_"+id+".bin";
+        db.update("insert into shop_documents(id,shop_id,category,storage_key,document_type,storage_provider,verification_status,upload_state,upload_claim,upload_deadline) values(?,?,?,?,?,'stratus:stage','QUARANTINE','UNCERTAIN',?,now()-interval '1 second')",
+            id,shop,"OTHER",key,"image/png",UUID.randomUUID());
+        when(documentVault.reconciliationEnabled()).thenReturn(true);
+        when(documentVault.reconciliationProvider()).thenReturn("stratus:stage");
+        when(documentVault.enabled()).thenReturn(true);
+        var entered=new CountDownLatch(1); var release=new CountDownLatch(1);
+        when(documentVault.exists("stratus:stage",key,1L)).thenAnswer(inv->{
+            entered.countDown(); if(!release.await(10,TimeUnit.SECONDS)) throw new AssertionError("release timeout"); return true;
+        });
+        when(documentVault.read("stratus:stage",key,1L)).thenReturn(PhotoIngestionTest.fixture("still.png"));
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        var pool=Executors.newSingleThreadExecutor();
+        try {
+            var worker=pool.submit(()->documents.reconcileUploads());
+            assertThat(entered.await(5,TimeUnit.SECONDS)).isTrue();
+            login(owner); documents.revoke(shop,id);
+            release.countDown(); worker.get(10,TimeUnit.SECONDS);
+            var row=db.queryForMap("select verification_status,scan_state,upload_state,purge_state from shop_documents where id=?",id);
+            assertThat(row.get("verification_status")).isEqualTo("REVOKED");
+            assertThat(row.get("scan_state")).isEqualTo("PENDING");
+            assertThat(row.get("purge_state")).isEqualTo("PENDING");
+        } finally { release.countDown(); pool.shutdownNow(); pool.awaitTermination(10,TimeUnit.SECONDS); }
+    }
+
+    @Test void documentPurgeLeaseRecovery() throws Exception {
+        var input = new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png");
+        input.setContent(PhotoIngestionTest.fixture("still.png"));
+
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentScanner.scan(any()))
+            .thenReturn(DocumentScanner.Result.CLEAN);
+
+        login(owner);
+        var receipt = documents.upload(
+            shop,com.gullygroom.shop.DocumentCategory.OTHER,
+            null,input);
+
+        UUID id = receipt.id();
+        isolateDocumentPurgeFixture(id);
+        documents.revoke(shop,id);
+
+        String key = db.queryForObject(
+            "select storage_key from shop_documents where id=?",
+            String.class,id);
+
+        UUID oldClaim = UUID.randomUUID();
+
+        db.update("""
+            update shop_documents
+            set purge_claim=?,
+                purge_after=now()-interval '1 second'
+            where id=?
+            """,oldClaim,id);
+
+        when(documentVault.purgeEnabled()).thenReturn(true);
+
+        when(documentVault.exists("mock",key,3L))
+            .thenThrow(new ServiceUnavailableException(
+                "Synthetic provider failure"));
+
+        documents.purgeDocuments();
+
+        var pending = db.queryForMap("""
+            select purge_state,purge_attempts,purge_claim
+            from shop_documents where id=?
+            """,id);
+
+        assertThat(pending.get("purge_state"))
+            .isEqualTo("PENDING");
+        assertThat(((Number)pending.get("purge_attempts")).intValue())
+            .isEqualTo(1);
+        assertThat(pending.get("purge_claim")).isNull();
+
+        db.update("""
+            update shop_documents
+            set purge_after=now()-interval '1 second'
+            where id=?
+            """,id);
+
+        doReturn(false).when(documentVault)
+            .exists("mock",key,3L);
+
+        documents.purgeDocuments();
+
+        assertThat(db.queryForObject("""
+            select purge_state from shop_documents where id=?
+            """,String.class,id)).isEqualTo("DELETED");
+
+        assertThat(db.queryForObject("""
+            select purge_attempts from shop_documents where id=?
+            """,Integer.class,id)).isEqualTo(2);
+    }
+
+    @Test void completedDocumentIsNotReclaimedByUploadReconciliation() throws Exception {
+        var input=new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png"); input.setContent(PhotoIngestionTest.fixture("still.png"));
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        login(owner);
+        UUID id=documents.upload(shop,com.gullygroom.shop.DocumentCategory.OTHER,null,input).id();
+        isolateDocumentPurgeFixture(id);
+        when(documentVault.reconciliationEnabled()).thenReturn(true);
+        when(documentVault.reconciliationProvider()).thenReturn("mock");
+        var before=db.queryForMap("select upload_state,scan_state,upload_claim from shop_documents where id=?",id);
+        documents.reconcileUploads();
+        assertThat(db.queryForMap("select upload_state,scan_state,upload_claim from shop_documents where id=?",id)).isEqualTo(before);
+        verify(documentVault,never()).exists(anyString(),anyString(),anyLong());
+    }
+
+    @Test void activeUploadWithValidLeaseIsNotReclaimed() throws Exception {
+        var input=new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png"); input.setContent(PhotoIngestionTest.fixture("still.png"));
+        when(documentVault.provider()).thenReturn("mock");
+        when(documentVault.put(any(),any())).thenReturn(3L);
+        when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
+        login(owner);
+        UUID id=documents.upload(shop,com.gullygroom.shop.DocumentCategory.OTHER,null,input).id();
+        UUID claim=UUID.randomUUID();
+        db.update("update shop_documents set upload_state='ACTIVE',upload_claim=?,upload_deadline=now()+interval '5 minutes' where id=?",claim,id);
+        when(documentVault.reconciliationEnabled()).thenReturn(true);
+        when(documentVault.reconciliationProvider()).thenReturn("mock");
+        documents.reconcileUploads();
+        assertThat(db.queryForObject("select upload_claim from shop_documents where id=?",UUID.class,id)).isEqualTo(claim);
+        verify(documentVault,never()).exists(anyString(),anyString(),anyLong());
+    }
+
+@Test void privateDocumentLifecycle() throws Exception {
         var input=new org.springframework.mock.web.MockHttpServletRequest();
         byte[] png=PhotoIngestionTest.fixture("still.png");
         input.setContentType("image/png");
         var kind=com.gullygroom.shop.DocumentCategory.OTHER;
         when(documentVault.provider()).thenReturn("mock");
         when(documentVault.put(any(),any())).thenReturn(1L);
-        when(documentVault.read(any(),anyLong())).thenReturn(png);
+        when(documentVault.read(anyString(),any(),anyLong())).thenReturn(png);
         when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
         login(owner);
         input.setContent(png);
@@ -2096,6 +2541,7 @@ class OperationsTest {
         assertThatThrownBy(()->documents.download("owner",shop,first.id())).isInstanceOf(ResourceNotFoundException.class);
         documents.revoke(shop,next.id());
         assertThatThrownBy(()->documents.download("owner",shop,next.id())).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForObject("select purge_state from shop_documents where id=?",String.class,next.id())).isEqualTo("PENDING");
         assertThat(db.queryForList("select action from document_verification_events where document_id=?",String.class,first.id()))
             .contains("SUBMITTED","SCAN_CLEAN","APPROVED","DOWNLOAD","REPLACED");
         assertThatThrownBy(()->documents.validate("application/pdf",png)).isInstanceOf(BusinessRuleException.class);
@@ -3091,7 +3537,7 @@ class OperationsTest {
         });
         assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isOne();
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
         latest.validate();
         assertThat(legacy.queryForMap(audit)).isEqualTo(original);
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);

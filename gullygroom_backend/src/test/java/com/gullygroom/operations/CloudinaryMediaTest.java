@@ -1,5 +1,7 @@
 package com.gullygroom.operations;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.time.*;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,9 +41,12 @@ class CloudinaryMediaTest {
     }
 
     @Test void documentCiphertextBoundToIdentity() {
-        var cloud=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());
-        cloud.cloud="fixture"; cloud.key="123"; cloud.secret="test";
-        var vault=new DocumentVault(java.util.Optional.of(cloud));
+        var storage=new StratusDocumentStorage(new ObjectMapper(),Clock.systemUTC());
+        storage.enabled=true; storage.bucketUrl="https://fixture.example"; storage.bucket="fixture";
+        storage.api="https://api.fixture.example"; storage.tokenUrl="https://auth.fixture.example/token";
+        storage.project="1"; storage.organization="1"; storage.clientId="x";
+        storage.clientSecret="x"; storage.refreshToken="x";
+        var vault=new DocumentVault(java.util.Optional.empty(),java.util.Optional.of(storage));
         byte[] data={1,2,3};
         rejected(()->vault.crypt("doc",data,true));
         vault.enabled=true;
@@ -51,6 +56,18 @@ class CloudinaryMediaTest {
         rejected(()->vault.crypt("other",sealed,false));
         sealed[13]^=1;
         rejected(()->vault.crypt("doc",sealed,false));
+    }
+
+    @Test void legacyCloudinaryCipherUsesKeyWithoutEnablingDocumentAccess() {
+        var cloud=new CloudinaryMedia(new ObjectMapper(),Clock.systemUTC());
+        cloud.cloud="fixture"; cloud.key="123"; cloud.secret="test";
+        var vault=new DocumentVault(java.util.Optional.of(cloud),java.util.Optional.empty());
+        vault.key=java.util.Base64.getEncoder().encodeToString(new byte[32]);
+        byte[] plain="legacy fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed=vault.crypt("gg_doc_00000000-0000-0000-0000-000000000001.bin",plain,true);
+        assertThat(vault.crypt("gg_doc_00000000-0000-0000-0000-000000000001.bin",sealed,false)).isEqualTo(plain);
+        assertThatThrownBy(()->vault.read(cloud.name(),"gg_doc_00000000-0000-0000-0000-000000000001.bin",1))
+            .isInstanceOf(RuntimeException.class);
     }
 
     @Test void stagingExcludesProduction() {

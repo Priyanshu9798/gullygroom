@@ -185,6 +185,29 @@ class CloudinaryMedia implements MediaProvider {
         return fetch(request(signedDelivery("raw","",object,version)),"application/octet-stream",5000028);
     }
 
+    boolean documentExists(String object,long version) {
+        if(version<1) throw unavailable();
+        try {
+            var response=Client.HTTP.send(request(signedDelivery("raw","",object,version)).GET().build(),
+                HttpResponse.BodyHandlers.discarding());
+            if(response.statusCode()==404) return false;
+            if(response.statusCode()==200) return true;
+            throw unavailable();
+        } catch(InterruptedException ex) { Thread.currentThread().interrupt(); throw unavailable(); }
+          catch(java.io.IOException ex) { throw unavailable(); }
+    }
+
+    void deleteDocument(String object) {
+        if(!cleanupEnabled()) throw unavailable();
+        var params=signed(Map.of("timestamp",Long.toString(clock.instant().getEpochSecond()),
+            "type","authenticated","invalidate","true","public_id",object));
+        String form=params.entrySet().stream().map(e->e.getKey()+"="+URLEncoder.encode(e.getValue(),StandardCharsets.UTF_8))
+            .collect(Collectors.joining("&"));
+        String result=providerObject(send(request(api()+"raw/destroy").header("Content-Type","application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(form)))).path("result").asString();
+        if(!Set.of("ok","not found").contains(result)) throw unavailable();
+    }
+
     // Cloudinary Node SDK 2.9: the version is a delivery path segment only.
     // Our server-generated keys contain no path separators or URL-escaped characters.
     String signedDelivery(String resource,String transform,String object,long version) {
