@@ -56,6 +56,30 @@ class StratusDocumentStorageTest {
             assertThat(s.read(id,1)).hasSize(40); assertThat(tokenCalls).hasValue(2);
         } finally { server.stop(0); }
     }
+    @Test void putRetries401WithRefreshedAuthorizationAndRequiredHeaders() throws Exception {
+        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        var tokens=new AtomicInteger(); var attempts=new AtomicInteger();
+        var observed=Collections.synchronizedList(new ArrayList<List<String>>());
+        server.createContext("/token",x->{int n=tokens.incrementAndGet();byte[] b=("{\"access_token\":\"t"+n+"\",\"expires_in\":3600}").getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(200,b.length);x.getResponseBody().write(b);x.close();});
+        server.createContext("/bucket/gg_doc_00000000-0000-0000-0000-000000000001.bin",x->{
+            byte[] body=x.getRequestBody().readAllBytes();
+            observed.add(List.of(x.getRequestMethod(),x.getRequestHeaders().getFirst("Authorization"),
+                x.getRequestHeaders().getFirst("Content-Type"),x.getRequestHeaders().getFirst("compress"),
+                x.getRequestHeaders().getFirst("Cache-Control"),Integer.toString(body.length)));
+            int n=attempts.incrementAndGet();
+            if(n==1)x.sendResponseHeaders(401,-1);
+            else {byte[] response="{\"public_id\":\"gg_doc_00000000-0000-0000-0000-000000000001.bin\",\"bytes\":40,\"type\":\"authenticated\",\"resource_type\":\"raw\",\"version\":1}".getBytes(StandardCharsets.UTF_8);x.sendResponseHeaders(200,response.length);x.getResponseBody().write(response);}
+            x.close();
+        }); server.start();
+        try {
+            var s=storage(server);String id="gg_doc_00000000-0000-0000-0000-000000000001.bin";
+            assertThat(s.put(id,new byte[40])).isEqualTo(1);
+            assertThat(observed).containsExactly(
+                List.of("PUT","Zoho-oauthtoken t1","application/octet-stream","false","no-store","40"),
+                List.of("PUT","Zoho-oauthtoken t2","application/octet-stream","false","no-store","40"));
+            assertThat(tokens).hasValue(2);assertThat(attempts).hasValue(2);
+        } finally {server.stop(0);}
+    }
     @Test void tokenFailureFailsClosedWithoutLoggingSecrets() throws Exception {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/token",x->{x.sendResponseHeaders(401,-1);x.close();}); server.start();

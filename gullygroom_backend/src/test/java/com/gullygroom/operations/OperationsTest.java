@@ -2498,6 +2498,28 @@ class OperationsTest {
         verify(documentVault,never()).exists(anyString(),anyString(),anyLong());
     }
 
+    @Test void submittedAuditFailureRollsBackDocumentCreation() throws Exception {
+        var input=new org.springframework.mock.web.MockHttpServletRequest();
+        input.setContentType("image/png"); input.setContent(PhotoIngestionTest.fixture("still.png"));
+        when(documentVault.provider()).thenReturn("mock");
+        login(owner);
+        int before=db.queryForObject("select count(*) from shop_documents where shop_id=?",Integer.class,shop);
+        String function="gg_fail_document_audit_test";
+        String trigger="gg_fail_document_audit_trigger_test";
+        db.execute("drop trigger if exists "+trigger+" on document_verification_events");
+        db.execute("drop function if exists "+function+"()");
+        db.execute("create function "+function+"() returns trigger language plpgsql as $$ begin if NEW.action='SUBMITTED' then raise exception 'synthetic audit failure'; end if; return NEW; end $$");
+        db.execute("create trigger "+trigger+" before insert on document_verification_events for each row execute function "+function+"()");
+        try {
+            assertThatThrownBy(()->documents.upload(shop,com.gullygroom.shop.DocumentCategory.OTHER,null,input)).isInstanceOf(RuntimeException.class);
+            assertThat(db.queryForObject("select count(*) from shop_documents where shop_id=?",Integer.class,shop)).isEqualTo(before);
+            verify(documentVault,never()).put(any(),any());
+        } finally {
+            db.execute("drop trigger if exists "+trigger+" on document_verification_events");
+            db.execute("drop function if exists "+function+"()");
+        }
+    }
+
 @Test void privateDocumentLifecycle() throws Exception {
         var input=new org.springframework.mock.web.MockHttpServletRequest();
         byte[] png=PhotoIngestionTest.fixture("still.png");
