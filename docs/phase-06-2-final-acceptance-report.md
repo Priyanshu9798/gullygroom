@@ -1,6 +1,6 @@
 # GullyGroom Phase 06.2 Final Acceptance
 
-Date: 2026-12-23. Branch `fix/phase-06-2-stratus`. Baseline commit: `b32ef74d390d966184c3f7cb644d5a998135214b`. Working tree was clean at preflight. Current uncommitted edits are the migration-count test correction, audit rollback test, Stratus PUT-401 test, this report, and LF normalization of `media-browser.mjs`.
+Date: 2026-12-24. Branch `fix/phase-06-2-stratus`. Latest commit: `f7175a2` (`Complete Phase 06.2 local regression and runtime acceptance`). The successful regression evidence below is reused; no tests were rerun for this release preparation. The working tree has two pending edits: this report and `CloudinaryDeliveryLiveAcceptance.java` (asset reference/version update). The latter has not been re-probed and is not covered by the prior Cloudinary live probe.
 
 ## Executive decision
 
@@ -14,15 +14,15 @@ Date: 2026-12-23. Branch `fix/phase-06-2-stratus`. Baseline commit: `b32ef74d390
 | Skipped tests | NOT APPLICABLE | `BookingBrowserTest` and `OnboardingBrowserTest` are explicitly gated by `GG_BROWSER=true`; browser runs were not requested/configured. |
 | PostgreSQL 17.12 migrations | PASS | Fresh and V27 upgrade integration, V1–V31; 9/9. Corrected the expected V27-to-latest migration count from 1 to 4. |
 | PostgreSQL 18.7 compatibility | PASS | Isolated `PostgresIntegrationTest`, 9/9. This is migration/integration evidence, not backup restoration. |
-| PostgreSQL backup restoration | BLOCKED | No approved backup artifact and isolated restore target were available. No production DB access. |
+| PostgreSQL backup restoration | DEFERRED FOR PRODUCTION | The owner approved `phase05-staging` as disposable development data. Independent PostgreSQL 18.7 backup restoration remains incomplete: the one protected credential authentication attempt failed. This is not production approval. Development migration is separately owner-approved; verify deployed Flyway state before claiming success. |
 | Frontend tests | PASS | Vitest 147/147 after final formatting correction. |
 | Frontend lint | PASS | `npm.cmd run lint`; only `media-browser.mjs` line endings were normalized. |
 | Frontend production build | PASS | `npm.cmd run build`. |
-| Cloudinary live delivery | BLOCKED | Existing acceptance stopped at probe 1 with HTTP 404, JSON, `Resource not found`. The failure is not evidence of a signature defect. An authorized asset lookup could not be completed because approved Cloudinary credentials were absent from the process environment. No upload/update/delete performed. |
+| Cloudinary live delivery | BLOCKED | Earlier acceptance stopped at probe 1 with HTTP 404, JSON, `Resource not found`; this does not establish a signature defect. The pending test fixture now names a different existing asset/version but has not been verified. No upload/update/delete performed. |
 | Stratus staging | PASS (historical live acceptance) | Opt-in Development staging class passed 1/1 with synthetic data. No implementation code changed after that acceptance; subsequent changes were tests/report/formatting. |
 | Private document security | BLOCKED | Local auth, encryption, scanner fail-closed and lifecycle tests pass. No approved malware scanner or comprehensive PDF security validation; production document ingestion must remain disabled. Structural PDF checks are not malware scanning. |
 | Redis recovery | PASS (automated local scope) | `RedisIntegrationTest` passed in final backend run. |
-| Hosted AppSail 503 | BLOCKED | No timestamped AppSail/platform/Nginx logs or deployed image identity available. Root cause not attributed. |
+| Hosted AppSail 503 | UNATTRIBUTED | Existing direct probes showed early readiness/liveness/shops 503 responses followed by 200 responses roughly 40 seconds later. The checked-in hosted record notes the proxy maps upstream 502/504 to 503; timings were below the configured read timeout. No instance, supervisor, restart, JVM/Flyway, or upstream-connect logs were available, so these observations do not identify startup as the root cause. |
 | Hosted performance | NOT RUN | No new hosted benchmark or traces. Existing local measurements do not establish hosted performance causes. |
 | Docker build | PASS | Local image `gullygroom-backend:phase-06-2-b32ef74`, linux/amd64; ID `sha256:9040b1038c0338af60c385e781fa7f6b5d823c35c955cde7e5984adddb38749d`. Revision label matches baseline; JAR SHA-256 `01c5ebcb876931ffb7b47e7ca1b05f70f48517f509382828cc292839f4d964e5`. |
 | Docker runtime | PASS (local isolated scope) | Candidate ran against isolated PostgreSQL 17.12 and password-protected Redis. Nginx-mapped liveness/readiness and `/api/v1/status` each returned 200. Sample memory 337.2 MiB; CPU 1.16%. Graceful stop completed. Ephemeral JWT material and local-only credentials were not baked into the image. |
@@ -52,3 +52,17 @@ Date: 2026-12-23. Branch `fix/phase-06-2-stratus`. Baseline commit: `b32ef74d390
 - Local Docker build/inspect and isolated container runtime probes; no image publication or deployment.
 
 No production database or infrastructure was modified. No commit, push, merge, deploy or Phase 07 work was performed.
+
+## Development release preparation
+
+**Production decision remains NO-GO.** The owner approved a Development-only deployment against disposable `phase05-staging`. PostgreSQL backup restoration is deferred for production. Cloudinary delivery and document malware/PDF security acceptance remain unresolved; private-document ingestion must stay disabled. AppSail 503 behavior remains unattributed. Record actual development image and hosted smoke evidence below after execution.
+
+The reviewed pending changes are the acceptance report and Cloudinary read-only acceptance fixture reference/version. The fixture reference has not been re-probed; the previous passing regression evidence does not include this live acceptance change. Both changes were committed only after confirming they contain no credentials.
+
+~~~powershell
+git status --short --branch
+git diff --check
+git diff -- docs/phase-06-2-final-acceptance-report.md gullygroom_backend/src/test/java/com/gullygroom/operations/CloudinaryDeliveryLiveAcceptance.java
+~~~
+
+Approved Development targets are Catalyst project `gullygroom` (`75931000000070001`), AppSail `gullygroom-backend`, Slate `gullygroom-frontend`. The deployed image must be uniquely tagged and its OCI digest recorded. No production deployment is authorized by this Development approval.

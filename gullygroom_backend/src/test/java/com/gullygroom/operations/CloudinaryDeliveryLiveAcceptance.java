@@ -12,8 +12,8 @@ import tools.jackson.databind.ObjectMapper;
 /** Manually invoked, read-only acceptance for one pre-existing authenticated asset. */
 class CloudinaryDeliveryLiveAcceptance {
     private static final String CLOUD="g3d9ep5u";
-    private static final String OBJECT="gg_cdb02174-3dec-43b2-a0dc-7b8d63ebff91";
-    private static final long VERSION=1797861318L;
+    private static final String OBJECT="gg_decd8df9-5113-4bd9-b74c-6c5cc779db68";
+    private static final long VERSION=1798021122L;
     private static int requests;
 
     @Test void fiveBoundedGetsAtMost() throws Exception {
