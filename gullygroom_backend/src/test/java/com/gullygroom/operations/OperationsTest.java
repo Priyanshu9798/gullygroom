@@ -2568,6 +2568,7 @@ class OperationsTest {
             .contains("SUBMITTED","SCAN_CLEAN","APPROVED","DOWNLOAD","REPLACED");
         assertThatThrownBy(()->documents.validate("application/pdf",png)).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(()->documents.validate("image/jpeg",png)).isInstanceOf(BusinessRuleException.class);
+        assertThatThrownBy(()->documents.validate("application/octet-stream",png)).isInstanceOf(BusinessRuleException.class);
     }
 
     @MockitoBean MediaProvider storage;

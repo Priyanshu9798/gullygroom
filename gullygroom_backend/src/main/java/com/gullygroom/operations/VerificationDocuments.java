@@ -5,7 +5,6 @@ import com.gullygroom.shop.DocumentCategory;
 import com.gullygroom.operations.DocumentScanner.Result;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,12 +22,15 @@ class VerificationDocuments {
     private final DocumentVault vault;
     private final PhotoIngestion images;
     private final Optional<DocumentScanner> scanner;
+    private final DocumentPdfValidator pdfValidator;
     private final Semaphore uploads=new Semaphore(1), scanning=new Semaphore(1);
     @Value("${DOCUMENT_RETENTION_DAYS:}") Integer days;
 
     VerificationDocuments(SalonAccess a,TransactionTemplate tx,DocumentVault vault,
-                          PhotoIngestion images,Optional<DocumentScanner> scanner) {
+                          PhotoIngestion images,Optional<DocumentScanner> scanner,
+                          DocumentPdfValidator pdfValidator) {
         this.a=a; this.tx=tx; this.vault=vault; this.images=images; this.scanner=scanner;
+        this.pdfValidator=pdfValidator;
     }
     private long authorize(String scope,long shop) {
         if("owner".equals(scope)) return a.owner(shop);
@@ -76,19 +78,9 @@ class VerificationDocuments {
     void validate(String type,byte[] bytes) {
         require(bytes.length>0 && bytes.length<=5000000 && type!=null);
         if("application/pdf".equals(type)) {
-            // Structural screening only. Never render a PDF inside the application.
-            String s=new String(bytes,StandardCharsets.ISO_8859_1);
-            int marker=s.lastIndexOf("startxref");
-            require(marker>0 && s.stripTrailing().endsWith("%%EOF"));
-            String pointer=s.substring(marker+9,s.lastIndexOf("%%EOF")).trim();
-            require(pointer.matches("[0-9]{1,7}"));
-            int offset=Integer.parseInt(pointer);
-            require(offset>0 && offset<marker && (s.startsWith("xref",offset) ||
-                s.substring(offset,marker).contains("/XRef")));
-            require(s.startsWith("%PDF-") && s.contains("/Root") && s.contains("/Type")
-                && s.contains("/Catalog") && s.contains("endobj") && s.contains("startxref")
-                && s.stripTrailing().endsWith("%%EOF") && !s.contains("/Encrypt"));
+            pdfValidator.validate(bytes);
         } else {
+            require("image/jpeg".equals(type) || "image/png".equals(type));
             require(bytes.length>=8 && (("image/jpeg".equals(type) && bytes[0]==-1 && bytes[1]==-40)
                 || ("image/png".equals(type) && bytes[0]==(byte)137 && bytes[1]==80)));
             images.sanitize(new ByteArrayInputStream(bytes),5000000,6000,20000000);
