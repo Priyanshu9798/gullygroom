@@ -19,6 +19,7 @@
 - Added an append-only balanced financial journal. Captures classify platform cash, fee/commission revenue and (when enabled) salon payable; late captures create a refund liability. Verified cancellation refunds reverse the corresponding revenue journal.
 - Added versioned global/salon cancellation policies and admin read/update/history endpoints. Refund requests retain policy revision, basis and actor; amounts are capped by captured payments. The default late-cancellation deduction is ₹0 pending an authorized value; no-show refund is limited to the booking's commission snapshot.
 - Added append-only cancellation-policy history protection and refund request/status event history, including a baseline snapshot of existing refund states.
+- Added PostgreSQL unique occupancy guards so no staff member or chair can have two `IN_PROGRESS` visits concurrently; lifecycle updates map a collision to an HTTP conflict.
 
 ## Verification
 
@@ -34,6 +35,7 @@
 - Full backend, both frontend, Docker, hosted synthetic Razorpay and final post-integration regression suites: not complete.
 - Headless Chrome mock-mode login visual check passed at 1440×1000 and 390×844. Mobile document/body scroll widths measured 390 px. Chrome accessibility tree exposed the main heading, labeled email/password fields and named buttons. Axe-core is not installed; no full route or axe audit is claimed.
 - Targeted cancellation tests passed against PostgreSQL Testcontainers through V36: configured late-cancellation deduction, no-show commission-only refund, salon cancellation full refund, and append-only refund request/completion events.
+- PostgreSQL Testcontainers applied V37 and verified both active-service occupancy indexes.
 
 ## Security and payment status
 
@@ -44,7 +46,7 @@
 
 ## Not implemented
 
-The pricing engine/configuration/snapshot and local journal slices are implemented but not accepted pending complete regression evidence. End-to-end split/full-online collection, webhook hardening, dispute handling and settlement processing; OTP and occupancy lifecycle; referrals/offers/campaign budgets; durable notifications; admin finance/configuration/monitoring; complete customer/owner/staff/admin redesign; full route browser/axe verification; complete regression, Docker and hosted acceptance remain outstanding.
+The pricing engine/configuration/snapshot, local journal, cancellation policy and occupancy guard slices are implemented but not accepted pending complete regression evidence. End-to-end split/full-online collection, webhook hardening, dispute handling and settlement processing; check-in OTP; referrals/offers/campaign budgets; durable notifications; admin finance/configuration/monitoring; complete customer/owner/staff/admin redesign; full route browser/axe verification; complete regression, Docker and hosted acceptance remain outstanding.
 
 ## Acceptance decision
 

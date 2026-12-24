@@ -1,6 +1,7 @@
 package com.gullygroom.operations;
 
 import com.gullygroom.operations.Allocation.*;
+import com.gullygroom.common.exception.ConflictException;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.*;
@@ -214,15 +215,22 @@ class VisitActions {
             }
             default -> throw new AccessDeniedException("Invalid action");
         };
-        a.db.update(
-            "update gg_visits set state=?,actor=?,reason=?,proposed=null,deadline=case when ?='PAY' then least(starts,clock_timestamp()+? * interval '1 minute') else deadline end where id=?",
-            next,
-            actor,
-            reason,
-            next,
-            payMinutes,
-            id
-        );
+        try {
+            a.db.update(
+                "update gg_visits set state=?,actor=?,reason=?,proposed=null,deadline=case when ?='PAY' then least(starts,clock_timestamp()+? * interval '1 minute') else deadline end where id=?",
+                next,
+                actor,
+                reason,
+                next,
+                payMinutes,
+                id
+            );
+        } catch (org.springframework.dao.DataIntegrityViolationException collision) {
+            if (next.equals("IN_PROGRESS")) {
+                throw new ConflictException("This staff member or chair is already serving another customer.");
+            }
+            throw collision;
+        }
         if ((next.equals("CANCELLED") || next.equals("NO_SHOW")) && v.get("payment") != null) {
             var captured = a.db.queryForList(
                 "select amount from visit_attempts where payment=? and visit=? and status='CAPTURED'",

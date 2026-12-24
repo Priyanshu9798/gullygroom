@@ -889,6 +889,14 @@ class OperationsTest {
     }
 
     @Test
+    void activeServiceHasStaffAndChairOccupancyGuards() {
+        assertThat(db.queryForObject("""
+            select count(*) from pg_indexes where schemaname=current_schema()
+              and indexname in ('one_active_service_per_staff','one_active_service_per_chair')
+            """, Integer.class)).isEqualTo(2);
+    }
+
+    @Test
     void groupRollback() {
         prepare();
         login(user(slug + "buyer@example.invalid", "CUSTOMER"));
