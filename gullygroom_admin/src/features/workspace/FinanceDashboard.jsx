@@ -169,6 +169,20 @@ export default function FinanceDashboard() {
               icon={Database}
             />
           </section>
+          <section className="grid gap-4 sm:grid-cols-2">
+            <Metric
+              label="Tracked Stratus objects"
+              value={infra.stratusObjectCount ?? "Unavailable"}
+              hint="Application metadata count; excludes completed deletions"
+              icon={Database}
+            />
+            <Metric
+              label="Pending Stratus deletions"
+              value={infra.stratusPendingDeletions ?? "Unavailable"}
+              hint="Application purge queue"
+              icon={RefreshCw}
+            />
+          </section>
           <section className="overflow-hidden rounded-xl border bg-card shadow-sm">
             <div className="border-b p-5">
               <h2 className="text-lg font-semibold">Financial ledger balances</h2>

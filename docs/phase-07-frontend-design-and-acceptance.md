@@ -49,4 +49,4 @@ The available local Edge browser verified the representative authenticated journ
 - Add admin-specific modules only after their backend APIs exist; do not fill financial or operational views with sample figures.
 - Complete an axe-core accessibility audit when that tool is available and extend authenticated admin browser coverage to every route.
 - Verify the new campaign, referral and notification flows on customer, owner and admin routes at mobile and desktop sizes.
-- Configure and verify separate admin hosting with approved identity/access protection and backend origin settings before exposing it.
+- Use the documented Phase 06.2 Development AppSail service and customer Slate site after environment checks; prepare a separate admin Slate application with approved identity/access protection, MFA and backend origin settings before exposing it. No admin hosting target has been approved yet.

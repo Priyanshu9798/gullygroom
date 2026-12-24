@@ -25,6 +25,10 @@ class AdminInfrastructureController {
         result.put("stratusConfigured", vault.reconciliationEnabled());
         result.put("stratusStorageBytes", null);
         result.put("stratusStorageMetricAvailable", false);
+        result.put("stratusStorageBytesSource", "UNAVAILABLE");
+        result.put("stratusObjectCount", db.queryForObject("select count(*) from shop_documents where storage_provider like 'stratus:%' and storage_version is not null and purge_state <> 'DELETED'", Long.class));
+        result.put("stratusObjectCountSource", "APPLICATION_METADATA");
+        result.put("stratusPendingDeletions", db.queryForObject("select count(*) from shop_documents where storage_provider like 'stratus:%' and purge_state = 'PENDING'", Long.class));
         result.put("dependencyHealth", health.health().getStatus().getCode());
         result.put("failedPayments", db.queryForObject("select count(*) from visit_attempts where status='FAILED'", Long.class));
         result.put("paymentReviews", db.queryForObject("select count(*) from visit_attempts where status='REVIEW'", Long.class));

@@ -1,0 +1,38 @@
+package com.gullygroom.operations;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
+import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
+import org.springframework.boot.health.actuate.endpoint.IndicatedHealthDescriptor;
+import org.springframework.boot.health.contributor.Status;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class AdminInfrastructureControllerTest {
+    @Test
+    void reportsMetadataCountsWithoutClaimingProviderBytes() {
+        JdbcTemplate db = mock(JdbcTemplate.class);
+        HealthEndpoint health = mock(HealthEndpoint.class);
+        DocumentVault vault = mock(DocumentVault.class);
+        HealthDescriptor descriptor = mock(IndicatedHealthDescriptor.class);
+        when(descriptor.getStatus()).thenReturn(Status.UP);
+        when(health.health()).thenReturn(descriptor);
+        when(db.queryForObject(contains("pg_database_size"), eq(Long.class))).thenReturn(1024L);
+        when(db.queryForObject(contains("storage_version is not null"), eq(Long.class))).thenReturn(3L);
+        when(db.queryForObject(contains("purge_state = 'PENDING'"), eq(Long.class))).thenReturn(1L);
+        when(db.queryForObject(contains("visit_attempts where status='FAILED'"), eq(Long.class))).thenReturn(0L);
+        when(db.queryForObject(contains("visit_attempts where status='REVIEW'"), eq(Long.class))).thenReturn(0L);
+        when(db.queryForObject(contains("settlement_items where status='FAILED'"), eq(Long.class))).thenReturn(0L);
+        when(db.queryForObject(contains("visit_refunds"), eq(Long.class))).thenReturn(0L);
+
+        var result = new AdminInfrastructureController(db, health, vault).status();
+        assertEquals(3L, result.get("stratusObjectCount"));
+        assertEquals(1L, result.get("stratusPendingDeletions"));
+        assertEquals("APPLICATION_METADATA", result.get("stratusObjectCountSource"));
+        assertNull(result.get("stratusStorageBytes"));
+        assertEquals("UNAVAILABLE", result.get("stratusStorageBytesSource"));
+    }
+}
