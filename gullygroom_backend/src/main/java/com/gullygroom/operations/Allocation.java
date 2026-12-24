@@ -30,7 +30,8 @@ class Allocation {
         int seat,
         List<AssignmentService.Offer> items,
         boolean additional,
-        BigDecimal atSalon
+        BigDecimal atSalon,
+        PricingEngine.Breakdown pricing
     ) {}
 
     record Candidate(
@@ -49,18 +50,23 @@ class Allocation {
     final SalonAccess a;
     final ScheduleService schedule;
     final AssignmentService assignments;
+    final PricingService pricing;
     final Clock clock;
-
-    @Value("${BOOKING_FEE_PAISE:500}")
-    int fee;
 
     @Value("${BOOKING_FEE_ADDITIONAL:false}")
     boolean additional;
 
-    Allocation(SalonAccess a, ScheduleService schedule, AssignmentService assignments, Clock clock) {
+    Allocation(
+        SalonAccess a,
+        ScheduleService schedule,
+        AssignmentService assignments,
+        PricingService pricing,
+        Clock clock
+    ) {
         this.a = a;
         this.schedule = schedule;
         this.assignments = assignments;
+        this.pricing = pricing;
         this.clock = clock;
     }
 
@@ -96,6 +102,7 @@ class Allocation {
         );
         long shop = p.shop;
         var settings = a.one("select * from shops where id=? and status='ACTIVE'", shop);
+        var policy = pricing.effective(shop);
         // The walk flag also serves group guests: it skips the individual lead time
         // and token, not the salon's walk-in policy.
         var zone = schedule.zone(shop);
@@ -143,8 +150,8 @@ class Allocation {
             }
             if (
                 items.size() != p.services.size() ||
-                price.compareTo(BigDecimal.ONE) < 0 ||
-                (!walk && !additional && price.movePointRight(2).compareTo(BigDecimal.valueOf(fee)) < 0)
+                price.compareTo(BigDecimal.ZERO) <= 0 ||
+                (!walk && price.movePointRight(2).compareTo(BigDecimal.valueOf(policy.minimumServicePaise())) < 0)
             ) continue;
             candidates.add(
                 new Candidate(
@@ -229,7 +236,11 @@ class Allocation {
                         ) ||
                     personal.stream().anyMatch(x -> overlaps(at, finish, x.start, x.end))
                 ) continue;
-                int token = walk ? 0 : fee;
+                PricingEngine.Breakdown breakdown = pricing.calculate(policy, c.price(), walk);
+                int token = breakdown.onlineAmount();
+                BigDecimal salonBalance = walk || "SPLIT".equals(breakdown.paymentMode())
+                    ? breakdown.salonAmount()
+                    : BigDecimal.ZERO;
                 result.add(
                     new Quote(
                         new Pick(shop, c.staff, c.chair, p.services, p.mode, at),
@@ -241,7 +252,8 @@ class Allocation {
                         c.seat,
                         c.items,
                         additional,
-                        additional ? c.price : c.price.subtract(BigDecimal.valueOf(token, 2))
+                        salonBalance,
+                        breakdown
                     )
                 );
                 break;

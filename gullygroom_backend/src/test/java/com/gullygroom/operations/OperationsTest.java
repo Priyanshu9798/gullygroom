@@ -112,6 +112,14 @@ class OperationsTest {
             owner,
             slug
         );
+        // Keep the long-standing payment fixture amount while exercising the
+        // new configurable policy through a salon override.
+        db.update("""
+            insert into pricing_policies(shop_id,model,payment_mode,customer_fee_paise,
+              commission_minimum_paise,commission_rate_bps,combined_minimum_paise,
+              customer_allocation_bps,minimum_service_paise)
+            values(?,'CUSTOMER_PLUS_COMMISSION','SPLIT',0,500,0,500,5000,0)
+            """, shop);
         staff = (Long) team.save(shop, null, profile()).get("id");
     }
 
@@ -3560,7 +3568,7 @@ class OperationsTest {
         });
         assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(4);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(5);
         latest.validate();
         assertThat(legacy.queryForMap(audit)).isEqualTo(original);
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);

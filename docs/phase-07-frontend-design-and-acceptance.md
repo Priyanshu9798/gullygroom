@@ -14,15 +14,18 @@
 - The dedicated app entry point is TypeScript. Existing shared screens remain JavaScript to avoid a broad conversion.
 - The separate Vite app runs on port 3001 in development and proxies `/api` to the local backend on port 8080. A separately hosted build needs an approved API origin and hosting access controls.
 - This is a separate application and build boundary. Separate hosting is not configured. It does not add MFA, network-level identity protection, direct-origin controls or new server-side admin policy.
+- The customer booking review now renders the backend pricing snapshot breakdown (service, booking fee, commission, online charge, split salon balance and total liability), with a legacy response fallback. This is one checkout surface, not completion of the requested whole-product redesign.
 
 ## Build and test evidence
 
 - Customer frontend production build: passed. Emitted entry JavaScript was 463.69 kB raw / 144.05 kB gzip. No admin route chunk was emitted.
 - Admin frontend production build: passed. Emitted entry JavaScript was 559.50 kB raw / 174.74 kB gzip; its admin screen chunk was 50.91 kB raw / 16.00 kB gzip. Vite reported the entry chunk above 500 kB.
 - Customer frontend full Vitest run: 144 passed across 14 files.
+- Customer ESLint passed after checkout pricing changes. Customer production build passed; entry JavaScript is 463.69 kB raw / 144.05 kB gzip.
 - Admin frontend full Vitest run: 140 passed across 14 files, including direct admin route checks for unauthenticated and authorized sessions.
 - ESLint passed for both frontends. Admin `tsc --noEmit` passed.
 - Axe checks and browser-driven visual checks have not been completed.
+- No updated admin build was run in this continuation; the previous 559.50 kB raw admin entry warning remains unresolved.
 
 ## Visual acceptance status
 
@@ -31,6 +34,7 @@ Baseline screenshots and performance measurements were not captured before editi
 ## Outstanding work
 
 - Complete the required redesign review across all customer, owner, staff and admin screens.
+- Build the real-data finance/configuration and settlement views after their backend modules are complete.
 - Add admin-specific modules only after their backend APIs exist; do not fill financial or operational views with sample figures.
 - Reduce or split the admin entry bundle and verify the new app with browser interaction and accessibility tooling.
 - Configure and verify separate admin hosting with approved identity/access protection and backend origin settings before exposing it.

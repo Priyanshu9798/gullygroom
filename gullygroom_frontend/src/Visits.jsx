@@ -231,6 +231,22 @@ function VisitScreen({ book, owner, staff }) {
   }
   const groupKey = JSON.stringify([guests, parallel, review?.id, notes]);
   const groupQuote = preview?.key === groupKey ? preview : null;
+  const reviewPricing =
+    review?.pricing ??
+    (review
+      ? {
+          serviceAmountPaise: Math.round(Number(review.price) * 100),
+          customerFeePaise: 0,
+          commissionPaise: Math.max(0, Math.round(Number(review.token) * 100)),
+          platformChargePaise: Math.round(Number(review.token) * 100),
+          salonAmountPaise: Math.max(
+            0,
+            Math.round((Number(review.price) - Number(review.token)) * 100),
+          ),
+          customerTotalPaise: Math.round(Number(review.price) * 100),
+          paymentMode: "LEGACY_ADVANCE",
+        }
+      : null);
   const dateKey = (value) =>
     new Date(value).toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
   const rows = data?.rows;
@@ -505,11 +521,26 @@ function VisitScreen({ book, owner, staff }) {
               <p>
                 {review.barber} · Chair {review.seat}
               </p>
-              <p>
-                ₹{review.price} services · ₹{review.token / 100} online fee (
-                {review.additional ? "additional" : "credited"}) · ₹{review.atSalon.toFixed(2)} at
-                salon
-              </p>
+              <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+                <dt>Services</dt>
+                <dd>₹{(reviewPricing.serviceAmountPaise / 100).toFixed(2)}</dd>
+                <dt>Customer booking fee</dt>
+                <dd>₹{(reviewPricing.customerFeePaise / 100).toFixed(2)}</dd>
+                <dt>Salon commission</dt>
+                <dd>₹{(reviewPricing.commissionPaise / 100).toFixed(2)}</dd>
+                <dt>Pay online</dt>
+                <dd>₹{(reviewPricing.platformChargePaise / 100).toFixed(2)}</dd>
+                {reviewPricing.paymentMode === "SPLIT" && (
+                  <>
+                    <dt>Pay directly to salon</dt>
+                    <dd>₹{(reviewPricing.salonAmountPaise / 100).toFixed(2)}</dd>
+                  </>
+                )}
+                <dt className="font-semibold">Total customer liability</dt>
+                <dd className="font-semibold">
+                  ₹{(reviewPricing.customerTotalPaise / 100).toFixed(2)}
+                </dd>
+              </dl>
               <fieldset disabled={busy} className="grid gap-2">
                 <legend>Friends and family</legend>
                 {guests.map((g, index) => (
@@ -785,7 +816,15 @@ function VisitScreen({ book, owner, staff }) {
               )}
               {v.notes && <p>{v.notes}</p>}
               {v.state === "CONFIRMED" && (
-                <p>Due at salon ₹{(v.price - (v.additional ? 0 : v.token / 100)).toFixed(2)}</p>
+                <p>
+                  Due at salon ₹
+                  {(v.payment_mode === "SPLIT"
+                    ? v.salon_amount_paise / 100
+                    : v.payment_mode === "FULL_ONLINE"
+                      ? 0
+                      : v.price - (v.additional ? 0 : v.token / 100)
+                  ).toFixed(2)}
+                </p>
               )}
               {pending && (
                 <p>

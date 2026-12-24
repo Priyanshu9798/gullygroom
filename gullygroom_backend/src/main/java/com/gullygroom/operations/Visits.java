@@ -20,11 +20,13 @@ class Visits {
     private final SalonAccess a;
     private final Allocation availability;
     private final VisitActions actions;
+    private final PricingService pricing;
 
-    Visits(SalonAccess a, Allocation availability, VisitActions actions) {
+    Visits(SalonAccess a, Allocation availability, VisitActions actions, PricingService pricing) {
         this.a = a;
         this.availability = availability;
         this.actions = actions;
+        this.pricing = pricing;
     }
 
     private void require(boolean ok) {
@@ -168,8 +170,45 @@ class Visits {
         }
     }
 
+    private void savePricingSnapshot(UUID id, PricingEngine.Breakdown p, boolean lock) {
+        a.db.update(
+            """
+            update gg_visits set price=?,token=?,pricing_policy_id=?,pricing_policy_revision=?,pricing_model=?,
+                payment_mode=?,service_amount_paise=?,customer_fee_paise=?,commission_paise=?,platform_revenue_paise=?,
+                platform_charge_paise=?,customer_total_paise=?,salon_amount_paise=?,pricing_customer_allocation_bps=?,
+                pricing_commission_rate_bps=?,pricing_commission_minimum_paise=?,pricing_combined_minimum_paise=?,
+                pricing_minimum_service_paise=?,pricing_locked=?
+            where id=? and not pricing_locked
+            """,
+            p.serviceAmount(),
+            p.onlineAmount(),
+            p.policyId(),
+            p.policyRevision(),
+            p.model().name(),
+            p.paymentMode(),
+            p.serviceAmountPaise(),
+            p.customerFeePaise(),
+            p.commissionPaise(),
+            p.platformRevenuePaise(),
+            p.platformChargePaise(),
+            p.customerTotalPaise(),
+            p.salonAmountPaise(),
+            p.customerAllocationBps(),
+            p.commissionRateBps(),
+            p.commissionMinimumPaise(),
+            p.combinedMinimumPaise(),
+            p.minimumServicePaise(),
+            lock,
+            id
+        );
+    }
+
     @PostMapping
     public Object hold(@RequestBody Hold h) {
+        return hold(h, false);
+    }
+
+    private Object hold(Hold h, boolean deferPricingLock) {
         long user = a.customer();
         Pick p = h.pick();
         require(
@@ -215,8 +254,8 @@ class Visits {
         require(!a.exists("select 1 from gg_visits where customer=? and state in ('PAY','REQUESTED')", user));
         a.db.update(
             """
-            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,actor,fingerprint,additional,deadline)
-            values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,least(?::timestamptz,clock_timestamp()+? * interval '1 minute'))
+            insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,actor,fingerprint,additional,deadline,pricing_locked)
+            values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,least(?::timestamptz,clock_timestamp()+? * interval '1 minute'),false)
             """,
             h.id(),
             user,
@@ -238,6 +277,7 @@ class Visits {
             instant ? payMinutes : approvalMinutes
         );
         snapshot(h.id(), r);
+        savePricingSnapshot(h.id(), r.pricing(), !deferPricingLock);
         return Map.of("id", h.id());
     }
 
@@ -267,7 +307,7 @@ class Visits {
         expireBlockingHolds(null, q);
         var p = q.pick();
         a.db.update(
-            "insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,actor,guest,phone,method,source,fingerprint) values(?,?,?,?,?,?,?,?,?,0,'','CONFIRMED',?,?,?,?,?,?,?)",
+            "insert into gg_visits(id,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline,actor,guest,phone,method,source,fingerprint,pricing_locked) values(?,?,?,?,?,?,?,?,?,0,'','CONFIRMED',?,?,?,?,?,?,?,false)",
             w.id,
             shop,
             p.staff(),
@@ -286,6 +326,7 @@ class Visits {
             hash(w)
         );
         snapshot(w.id, q);
+        savePricingSnapshot(w.id, q.pricing(), true);
         return Map.of("id", w.id, "quote", q);
     }
 
@@ -309,7 +350,7 @@ class Visits {
             )
         ) return Map.of("id", h.id);
         require(!a.exists("select 1 from gg_visits where id=?", h.id));
-        hold(h);
+        hold(h, true);
         require(a.exists("select 1 from shops where id=? and allow_group", h.pick.shop()));
         var root = a.one("select * from gg_visits where id=?", h.id);
         var quotes = new ArrayList<Quote>();
@@ -356,6 +397,7 @@ class Visits {
             return Map.of("total", total, "signature", signature, "guests", quotes);
         }
         require(signature.equals(g.signature));
+        savePricingSnapshot(h.id(), pricing.calculate(shop, total, false), true);
         a.db.update("update gg_visits set fingerprint=? where id=?", fingerprint, h.id);
         return Map.of("id", h.id);
     }
@@ -392,6 +434,8 @@ class Visits {
             case when v.state='DONE' and v.source='ONLINE' and v.group_id is null then
               (select string_agg(i.service::text,',' order by i.position) from visit_items i where i.visit=v.id)
             end repeat_services,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
+                       v.pricing_model,v.payment_mode,v.pricing_policy_revision,v.service_amount_paise,v.customer_fee_paise,
+                       v.commission_paise,v.platform_revenue_paise,v.platform_charge_paise,v.customer_total_paise,v.salon_amount_paise,
                        v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
                        case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
                        from gg_visits v left join user_profiles profile on profile.user_id=v.customer join shops s on s.id=v.shop join shop_staff t on t.id=v.staff

@@ -3,7 +3,7 @@
 ## Release identity
 
 - Branch: `feature/phase-07-payments-settlements`
-- Starting baseline: `aac87d1` (`origin/main`, fetched before edits)
+- Starting baseline: `3581bd7` on `feature/phase-07-payments-settlements`
 - Frontend implementation commit: `348da0d`
 - Development and Production deployment URLs: none
 
@@ -13,31 +13,36 @@
 - Preserved the current admin overview, salon approval, user, salon, operations, document review, review moderation and account control workflows in the dedicated app.
 - Added GullyGroom orange design tokens, restored visible native scrollbars, corrected payment/demo copy and removed admin-only page/API client paths from the customer frontend.
 - Added a TypeScript entry point and typecheck to the dedicated admin app.
-- No database migration was added.
+- Added V32 for global/salon pricing policies, append-only pricing history and visit price snapshots.
+- Added a paise-based pricing calculator for the approved Model A default and optional Model B, walk-in commission waiver, split/full-online quote calculation, admin pricing configuration APIs and quote/booking snapshot wiring.
+- Full-online quote acceptance remains disabled by default until marketplace settlement eligibility is verified.
 
 ## Verification
 
 - Customer production build: passed; no admin route chunk emitted (463.69 kB raw / 144.05 kB gzip entry JavaScript).
+- Customer ESLint: passed after pricing breakdown integration.
+- Pricing engine tests: 6 passed. The targeted pricing engine plus legacy Flyway upgrade test passed against PostgreSQL Testcontainers after the migration compatibility fixes.
 - Admin production build: passed with a Vite warning for a 559.50 kB raw entry chunk.
 - Customer full frontend tests: 144 passed across 14 files.
 - Admin full frontend tests: 140 passed across 14 files, including 2 new route access tests.
 - ESLint passed for both frontends; admin `tsc --noEmit` passed.
-- Backend, fresh Flyway migration, PostgreSQL, concurrency, payment/refund lifecycle, authorization, Docker and hosted tests: not run for this delivery.
+- V32 was applied successfully in the initial PostgreSQL Testcontainers run. The first broad OperationsTest run exposed legacy fixture compatibility issues; a later run passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. A new targeted run is in progress.
+- Full backend, both frontend, Docker, hosted synthetic Razorpay and final post-integration regression suites: not complete.
 - Admin browser visual, responsive and axe accessibility checks: not run.
 
 ## Security and payment status
 
 - Existing server-side admin role checks and backend APIs are reused by the new app.
 - Separate hosting, MFA acceptance, approved identity/access protection, direct-origin bypass protection and deployment CORS/session configuration are not verified.
-- Existing Razorpay test-payment support remains in the shared backend. Phase 07 pricing snapshots, split/full online modes, financial ledger, settlement workflow, configurable refunds and reconciliation were not implemented or verified here.
+- Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots and quote modes are implemented locally; end-to-end split/full-online financial ledger, settlement workflow, configurable refunds and reconciliation remain unimplemented and unverified.
 - No real-money payment or refund was performed.
 
 ## Not implemented
 
-Phase 07 pricing/commission configuration, payment modes, append-only financial ledger, settlement processing, lifecycle concurrency changes, referral rewards, campaign budgets, new notification templates/retries, admin finance/configuration/monitoring modules and infrastructure alerts remain outstanding. The frontend redesign is partial and has no browser visual acceptance evidence.
+The pricing engine/configuration/snapshot slice is implemented but not accepted pending clean integration and full regression evidence. Razorpay split/full-online collection, webhook hardening and ledger; cancellations/refunds/disputes/settlements; OTP and occupancy lifecycle; referrals/offers/campaign budgets; durable notifications; admin finance/configuration/monitoring; complete customer/owner/staff/admin redesign; browser/axe verification; complete regression, Docker and hosted acceptance all remain outstanding.
 
 ## Acceptance decision
 
-- Development GO: **NO-GO**. Backend regression and browser visual acceptance are incomplete; the admin hosting boundary and the requested Phase 07 business modules are not accepted.
+- Development GO: **NO-GO**. The pricing slice is not yet fully verified; the complete required Phase 07 modules, regression, browser accessibility/visual acceptance, Docker checks, and approved admin hosting boundary are outstanding.
 - Production GO: **NO-GO**. No production deployment or access-control review was performed.
 - Owner actions: provide approved admin hosting/access protection and provider credentials or eligibility decisions only when those deployment and payment modules are ready. No owner action is currently needed to finish the independent local implementation work.
