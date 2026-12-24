@@ -23,7 +23,7 @@
 - Customer production build: passed; no admin route chunk emitted (463.69 kB raw / 144.05 kB gzip entry JavaScript).
 - Customer ESLint: passed after pricing breakdown integration.
 - Pricing engine tests: 6 passed. The targeted pricing engine plus legacy Flyway upgrade test passed against PostgreSQL Testcontainers after the migration compatibility fixes.
-- Targeted `OperationsTest#signedPayment+lateCapture+reviewLegacyRestrictionUpgrade` and all 6 `PricingEngineTest` cases passed against PostgreSQL Testcontainers with migrations through V34, including repeated verification idempotency, balanced journal assertion, late-capture handling and legacy migration upgrade.
+- Targeted `OperationsTest#signedPayment+lateCapture+capturedCancellationRefund` and all 6 `PricingEngineTest` cases passed against PostgreSQL Testcontainers with migrations through V34, including repeated verification idempotency, balanced capture/refund journals, late-capture handling and cancellation refund completion. The targeted legacy migration upgrade test also passed.
 - Admin production build: passed with a Vite warning for a 559.50 kB raw entry chunk.
 - Customer full frontend tests: 144 passed across 14 files.
 - Admin full frontend tests: 140 passed across 14 files, including 2 new route access tests.

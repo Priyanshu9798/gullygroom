@@ -1461,10 +1461,15 @@ class OperationsTest {
         var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db));
         queue.enabled = true;
         db.update("update visit_refunds set updated=now()-interval '1 year' where payment=?", pid);
-        queue.dispatch();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
         assertThat(
             db.queryForObject("select status from visit_refunds where payment=?", String.class, pid)
         ).isEqualTo("PROCESSED");
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "refund:rfnd_" + shop)).isOne();
+        assertThat(db.queryForObject("""
+            select sum(e.amount_paise) filter(where e.side='DR')=sum(e.amount_paise) filter(where e.side='CR')
+            from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=?
+            """, Boolean.class, "refund:rfnd_" + shop)).isTrue();
     }
 
     @Test
@@ -1492,17 +1497,17 @@ class OperationsTest {
         var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db));
         queue.enabled = true;
 
-        queue.dispatch();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
         assertThat(db.queryForMap(
             "select status,attempts,retry_at>now() as waiting from visit_refunds where payment=?", first
         )).containsEntry("status", "QUEUED").containsEntry("attempts", 1).containsEntry("waiting", true);
-        queue.dispatch();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
         assertThat(db.queryForObject("select status from visit_refunds where payment=?", String.class, second))
             .isEqualTo("PROCESSED");
         verify(gateway, times(1)).refund(first, 500);
 
         db.update("update visit_refunds set retry_at=now(),attempts=2,updated=now()-interval '101 years' where payment=?", first);
-        queue.dispatch();
+        new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
         assertThat(db.queryForMap("select status,attempts from visit_refunds where payment=?", first))
             .containsEntry("status", "REVIEW").containsEntry("attempts", 3);
     }
