@@ -112,6 +112,7 @@ class OperationsTest {
             owner,
             slug
         );
+        db.update("update shops set introduction_started_at=now()-interval '31 days' where id=?",shop);
         // Keep the long-standing payment fixture amount while exercising the
         // new configurable policy through a salon override.
         db.update("""
@@ -741,12 +742,27 @@ class OperationsTest {
     VisitPayments payments;
 
     @Autowired
+    VisitCheckinOtp checkinOtp;
+
+    @Autowired
     CancellationPolicyService cancellationPolicies;
 
     String sign(byte[] bytes) throws Exception {
         var mac = javax.crypto.Mac.getInstance("HmacSHA256");
         mac.init(new javax.crypto.spec.SecretKeySpec("fixture".getBytes(), "HmacSHA256"));
         return HexFormat.of().formatHex(mac.doFinal(bytes));
+    }
+
+    String issueCheckinCode(UUID visit) {
+        long buyer=db.queryForObject("select customer from gg_visits where id=?",Long.class,visit);
+        db.update("update users set mobile_e164=?,mobile_verified=true where id=?",
+            "+1555"+String.format(Locale.ROOT,"%08d",buyer),buyer);
+        db.update("update visit_checkin_otps set created=now()-interval '2 minutes' where visit=?",visit);
+        login(buyer);
+        String code=(String)checkinOtp.issue(visit).get("devCode");
+        assertThat(code).matches("[0-9]{6}");
+        login(owner);
+        return code;
     }
 
     Visits.Hold ordered() {
@@ -805,6 +821,8 @@ class OperationsTest {
         payments.verify(h.id(), cb);
         assertThat(state(h.id())).isEqualTo("CONFIRMED");
         assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "capture:" + pid)).isOne();
+        assertThat(db.queryForObject("select coalesce(sum(e.amount_paise),0)::bigint from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=? and e.account='COMMISSION_DEFERRED' and e.side='CR'", Long.class, "capture:" + pid)).isEqualTo(500L);
+        assertThat(db.queryForObject("select count(*) from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=? and e.account='COMMISSION_REVENUE'", Integer.class, "capture:" + pid)).isZero();
         assertThat(db.queryForObject("""
             select sum(e.amount_paise) filter(where side='DR')=sum(e.amount_paise) filter(where side='CR')
             from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=?
@@ -820,6 +838,83 @@ class OperationsTest {
         payments.webhook(raw, sign(raw));
         assertThat(payments.webhook(raw, sign(raw))).isEqualTo(Map.of("duplicate", true));
         assertThat(state(h.id())).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void advanceRevenueIsRecognizedOnlyAfterServiceCompletion() throws Exception {
+        UUID id = completeLinkedReviewVisit();
+        assertThat(state(id)).isEqualTo("DONE");
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "earned:pay_" + shop)).isOne();
+        assertThat(db.queryForObject("""
+            select coalesce(sum(e.amount_paise),0)::bigint from financial_entries e
+            join financial_journals j on j.id=e.journal_id
+            where j.event_key=? and e.account='COMMISSION_REVENUE' and e.side='CR'
+            """, Long.class, "earned:pay_" + shop)).isEqualTo(500L);
+    }
+
+    @Test
+    void disputeWebhookPersistsAndDeduplicatesProviderEvent() throws Exception {
+        var h = ordered();
+        String pid = "pay_" + shop;
+        doReturn(payment("captured", 500)).when(gateway).fetch(pid);
+        payments.verify(h.id(), new VisitPayments.Callback("order_" + shop, pid,
+            sign(("order_" + shop + "|" + pid).getBytes())));
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        byte[] raw = mapper.writeValueAsBytes(Map.of("event", "payment.dispute.created", "payload",
+            Map.of("dispute", Map.of("entity", Map.of("id", "dsp_" + shop, "payment_id", pid,
+                "amount", 500, "currency", "INR", "status", "created")))));
+        payments.webhook(raw, sign(raw), "evt_dispute_" + shop);
+        assertThat(payments.webhook(raw, sign(raw), "evt_dispute_" + shop)).isEqualTo(Map.of("duplicate", true));
+        assertThat(db.queryForObject("select status from payment_disputes where provider_id=?", String.class,
+            "dsp_" + shop)).isEqualTo("OPEN");
+        assertThat(db.queryForObject("select count(*) from payment_dispute_events where event_id=?", Integer.class,
+            "evt_dispute_" + shop)).isOne();
+    }
+
+    @Test
+    void checkinOtpIsRateLimitedAttemptedAndSingleUse() throws Exception {
+        var h=ordered();
+        String pid="pay_"+shop;
+        doReturn(payment("captured",500)).when(gateway).fetch(pid);
+        payments.verify(h.id(),new VisitPayments.Callback("order_"+shop,pid,
+            sign(("order_"+shop+"|"+pid).getBytes())));
+        String correct=issueCheckinCode(h.id());
+        String wrong=correct.equals("000000") ? "000001" : "000000";
+        var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments,
+            new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+        assertThatThrownBy(()->actions.apply(h.id(),"checkin",new Visits.Decision("checkin",null,wrong),10))
+            .isInstanceOf(RuntimeException.class);
+        assertThat(db.queryForObject("select attempts from visit_checkin_otps where visit=?",Integer.class,h.id())).isEqualTo(1);
+        actions.apply(h.id(),"checkin",new Visits.Decision("checkin",null,correct),10);
+        assertThat(state(h.id())).isEqualTo("CHECKED_IN");
+        assertThatThrownBy(()->actions.apply(h.id(),"checkin",new Visits.Decision("checkin",null,correct),10))
+            .isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void introductoryWaiversAreSnapshottedAndZeroAdvanceSkipsGatewayOrder() {
+        prepare();
+        visits.policy(shop,true);
+        db.update("update shops set introduction_started_at=now() where id=?",shop);
+        db.update("update pricing_policies set customer_fee_paise=300 where shop_id=?",shop);
+        long buyer=user(UUID.randomUUID()+"@example.invalid","CUSTOMER");
+        login(buyer);
+        var first=visits.quote(new Allocation.Pick(shop,0,0,List.of(sid),Allocation.Mode.AUTO,bookingTime()));
+        assertThat(first.pricing().customerFeePaise()).isZero();
+        assertThat(first.pricing().commissionPaise()).isZero();
+        var firstHold=new Visits.Hold(UUID.randomUUID(),first.pick(),first.price(),first.release(),true,"",first.token(),first.additional());
+        visits.hold(firstHold);
+        assertThat(state(firstHold.id())).isEqualTo("CONFIRMED");
+        assertThat(db.queryForMap("select pricing_customer_fee_waived,pricing_salon_commission_waived,token from gg_visits where id=?",firstHold.id()))
+            .containsEntry("pricing_customer_fee_waived",true).containsEntry("pricing_salon_commission_waived",true).containsEntry("token",0);
+        var second=visits.quote(new Allocation.Pick(shop,0,0,List.of(sid),Allocation.Mode.AUTO,bookingTime().plusSeconds(7200)));
+        assertThat(second.pricing().customerFeePaise()).isEqualTo(300);
+        assertThat(second.pricing().commissionPaise()).isZero();
+        var secondHold=new Visits.Hold(UUID.randomUUID(),second.pick(),second.price(),second.release(),true,"",second.token(),second.additional());
+        visits.hold(secondHold);
+        assertThat(db.queryForMap("select pricing_customer_fee_waived,pricing_salon_commission_waived,token from gg_visits where id=?",secondHold.id()))
+            .containsEntry("pricing_customer_fee_waived",false).containsEntry("pricing_salon_commission_waived",true).containsEntry("token",300);
+        verify(gateway,never()).create(any(),anyInt());
     }
 
     @Test
@@ -1041,11 +1136,13 @@ class OperationsTest {
             long edge=switch(action){case "checkin" -> -1800; case "stop" -> 0; default -> 600;};
             for(int delta:List.of(-1,0,1)) {
                 var server=Clock.fixed(clockStart.plusSeconds(edge).plusMillis(delta),ZoneOffset.UTC);
-                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments,new CancellationPolicyService(db));
+                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+                String otp=action.equals("checkin") ? issueCheckinCode(id) : null;
                 tx.executeWithoutResult(status->{
                     status.setRollbackOnly();
-                    if(action.equals("stop") ? delta<0 : delta>=0) actions.apply(id,action,null,10);
-                    else assertThatThrownBy(()->actions.apply(id,action,null,10)).isInstanceOf(GullyGroomException.class);
+                    var decision=action.equals("checkin") ? new Visits.Decision("checkin",null,otp) : null;
+                    if(action.equals("stop") ? delta<0 : delta>=0) actions.apply(id,action,decision,10);
+                    else assertThatThrownBy(()->actions.apply(id,action,decision,10)).isInstanceOf(GullyGroomException.class);
                 });
                 assertThat(state(id)).isEqualTo("CONFIRMED");
             }
@@ -2825,11 +2922,15 @@ class OperationsTest {
         var salon = ReviewService.Subject.SALON;
         var input = mapper.valueToTree(Map.of("rating",5,"text","Excellent"));
         assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
-        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments,new CancellationPolicyService(db));
+        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
         login(owner);
-        for(String action : List.of("checkin","start","finish"))
+        String checkinCode=issueCheckinCode(id);
+        new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,"checkin",new Visits.Decision("checkin",null,checkinCode),10));
+        for(String action : List.of("start","finish"))
             new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));
         assertThat(state(id)).isEqualTo("DONE");
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?",Integer.class,"earned:pay_"+shop)).isOne();
+        assertThat(db.queryForObject("select coalesce(sum(e.amount_paise),0)::bigint from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=? and e.account='COMMISSION_REVENUE' and e.side='CR'",Long.class,"earned:pay_"+shop)).isEqualTo(500L);
         return id;
     }
 
@@ -3060,7 +3161,7 @@ class OperationsTest {
         visits.action(visit,"sync",null);
         login(owner);
         var actions=new VisitActions(new SalonAccess(db),allocator,
-            Clock.fixed(bookingTime().plusSeconds(1800),ZoneOffset.UTC),payments,new CancellationPolicyService(db));
+            Clock.fixed(bookingTime().plusSeconds(1800),ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
         new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(visit,"noshow",null,10));
         assertThat(state(visit)).isEqualTo("NO_SHOW");
         login(buyer);
@@ -3618,7 +3719,7 @@ class OperationsTest {
         });
         assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(7);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(15);
         latest.validate();
         assertThat(legacy.queryForMap(audit)).isEqualTo(original);
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);
@@ -3897,8 +3998,10 @@ class OperationsTest {
         login(owner);
         for(UUID id:List.of(root,guest)) {
             Instant start=db.queryForObject("select starts from gg_visits where id=?",Timestamp.class,id).toInstant();
-            var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(start,ZoneOffset.UTC),payments,new CancellationPolicyService(db));
-            for(String action:List.of("checkin","start","finish"))
+            var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(start,ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+            String checkinCode=issueCheckinCode(id);
+            new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,"checkin",new Visits.Decision("checkin",null,checkinCode),10));
+            for(String action:List.of("start","finish"))
                 new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));
             assertThat(state(id)).isEqualTo("DONE");
         }

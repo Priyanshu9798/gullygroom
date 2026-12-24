@@ -133,12 +133,21 @@ class Visits {
 
     @PostMapping("/slots")
     public List<Quote> slots(@RequestBody Search search) {
-        return availability.find(search.pick, search.date, a.customer(), null, false);
+        long customer=a.customer();
+        return availability.find(search.pick, search.date, customer, null, false).stream()
+            .map(q->promote(q,customer)).toList();
     }
 
     @PostMapping("/quote")
     public Quote quote(@RequestBody Pick p) {
-        return availability.quote(p, a.customer(), null, false);
+        long customer=a.customer();
+        return promote(availability.quote(p, customer, null, false),customer);
+    }
+
+    private Quote promote(Quote q,long customer) {
+        var b=pricing.introductoryWaivers(q.pick().shop(),customer,q.pricing());
+        return new Quote(q.pick(),q.price(),b.onlineAmount(),q.completion(),q.release(),q.barber(),q.seat(),
+            q.items(),q.additional(),b.salonAmount(),b);
     }
 
     static String hash(Object value) {
@@ -177,7 +186,8 @@ class Visits {
                 payment_mode=?,service_amount_paise=?,customer_fee_paise=?,commission_paise=?,platform_revenue_paise=?,
                 platform_charge_paise=?,customer_total_paise=?,salon_amount_paise=?,pricing_customer_allocation_bps=?,
                 pricing_commission_rate_bps=?,pricing_commission_minimum_paise=?,pricing_combined_minimum_paise=?,
-                pricing_minimum_service_paise=?,pricing_locked=?
+                pricing_minimum_service_paise=?,pricing_locked=?,pricing_customer_fee_waived=?,
+                pricing_salon_commission_waived=?
             where id=? and not pricing_locked
             """,
             p.serviceAmount(),
@@ -199,6 +209,8 @@ class Visits {
             p.combinedMinimumPaise(),
             p.minimumServicePaise(),
             lock,
+            p.customerFeeWaived(),
+            p.salonCommissionWaived(),
             id
         );
     }
@@ -269,7 +281,7 @@ class Visits {
             r.price(),
             r.token(),
             h.notes(),
-            instant ? "PAY" : "REQUESTED",
+            instant ? (r.token()==0 ? "CONFIRMED" : "PAY") : "REQUESTED",
             user,
             hash(h),
             r.additional(),
@@ -397,7 +409,7 @@ class Visits {
             return Map.of("total", total, "signature", signature, "guests", quotes);
         }
         require(signature.equals(g.signature));
-        savePricingSnapshot(h.id(), pricing.calculate(shop, total, false), true);
+        savePricingSnapshot(h.id(), pricing.introductoryWaivers(shop,user,pricing.calculate(shop, total, false)), true);
         a.db.update("update gg_visits set fingerprint=? where id=?", fingerprint, h.id);
         return Map.of("id", h.id);
     }
@@ -496,7 +508,9 @@ class Visits {
         a.db.update("update shops set instant_booking=? where id=?", instant, shop);
     }
 
-    record Decision(String reason, Instant time) {}
+    record Decision(String reason, Instant time, String otp) {
+        Decision(String reason, Instant time) { this(reason, time, null); }
+    }
 
     @PostMapping("/{id}/{action}")
     public Object action(

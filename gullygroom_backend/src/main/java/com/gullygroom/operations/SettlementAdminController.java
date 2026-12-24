@@ -1,0 +1,70 @@
+package com.gullygroom.operations;
+
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/admin/finance")
+@PreAuthorize("hasRole('ADMIN')")
+class SettlementAdminController {
+    private final JdbcTemplate db;
+    SettlementAdminController(JdbcTemplate db) { this.db = db; }
+
+    @GetMapping("/settlements")
+    List<Map<String,Object>> settlements(@RequestParam(defaultValue="100") int limit) {
+        if (limit < 1 || limit > 500) throw new IllegalArgumentException("limit must be 1..500");
+        return db.queryForList("select s.visit,s.payment,s.amount_paise,s.status,s.transfer_id,s.failure_code,s.created,s.updated from settlement_items s order by s.created desc limit ?", limit);
+    }
+
+    @GetMapping("/disputes")
+    List<Map<String,Object>> disputes(@RequestParam(defaultValue="100") int limit) {
+        if (limit < 1 || limit > 500) throw new IllegalArgumentException("limit must be 1..500");
+        return db.queryForList("select provider_id,payment,visit,amount_paise,currency,status,respond_by,created,updated from payment_disputes order by updated desc limit ?", limit);
+    }
+
+    @GetMapping("/reconciliation")
+    Map<String,Object> reconciliation() {
+        return db.queryForMap("""
+            select (select count(*) from visit_attempts a join gg_visits v on v.id=a.visit where a.status='CAPTURED' and v.payment_mode='FULL_ONLINE' and v.state='DONE') completed_captures,
+                   (select count(*) from settlement_items where status in ('ELIGIBLE','QUEUED','PROCESSING','SETTLED','FAILED','REVERSED')) settlement_records,
+                   (select count(*) from visit_refunds where status in ('QUEUED','PENDING','REVIEW')) pending_refunds,
+                   (select count(*) from payment_disputes where status in ('OPEN','UNDER_REVIEW','ACTION_REQUIRED')) open_disputes,
+                   (select count(*) from visit_attempts where status='REVIEW') payment_reviews,
+                   (select count(*) from settlement_items where status='FAILED') settlement_failures
+            """);
+    }
+
+    @GetMapping("/settlement-policy")
+    Map<String,Object> policy() { return db.queryForMap("select route_eligible,payouts_enabled,updated,updated_by from settlement_policy where singleton=true"); }
+
+    @PostMapping("/settlements/reconcile")
+    @Transactional
+    Map<String,Object> reconcile() {
+        int added = db.update("""
+            insert into settlement_items(visit,payment,amount_paise,idempotency_key,status)
+            select v.id,v.payment,v.salon_amount_paise,'visit-settlement-'||v.id::text,'ELIGIBLE'
+            from gg_visits v join visit_attempts a on a.visit=v.id and a.payment=v.payment and a.status='CAPTURED'
+            where v.payment_mode='FULL_ONLINE' and v.state='DONE' and v.salon_amount_paise>0
+              and not exists(select 1 from visit_refunds r where r.visit=v.id and r.status in ('QUEUED','PENDING','REVIEW'))
+              and not exists(select 1 from payment_disputes d where d.visit=v.id and d.status in ('OPEN','UNDER_REVIEW','ACTION_REQUIRED'))
+            on conflict(visit) do nothing
+            """);
+        return Map.of("eligibleAdded",added,"payoutExecutionEnabled",false);
+    }
+
+    @PutMapping("/settlement-policy")
+    Map<String,Object> updatePolicy(@AuthenticationPrincipal Jwt jwt, @RequestBody PolicyUpdate update) {
+        long actor = Long.parseLong(jwt.getSubject());
+        // Route payouts remain fail-closed until the live eligibility and acceptance gate is recorded externally.
+        db.update("update settlement_policy set route_eligible=?,payouts_enabled=false,updated=now(),updated_by=? where singleton=true", update.routeEligible(), actor);
+        return policy();
+    }
+
+    record PolicyUpdate(boolean routeEligible) {}
+}

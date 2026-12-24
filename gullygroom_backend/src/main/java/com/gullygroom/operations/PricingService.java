@@ -61,6 +61,23 @@ class PricingService {
         return PricingEngine.calculate(policy, amount, walkIn);
     }
 
+    PricingEngine.Breakdown introductoryWaivers(long shop, long customer, PricingEngine.Breakdown quote) {
+        if ("WALK_IN".equals(quote.paymentMode())) return quote;
+        db.queryForObject("select id from shops where id=? for update",Long.class,shop);
+        boolean firstCustomerBooking=db.queryForObject(
+            "select not exists(select 1 from gg_visits where customer=?)",Boolean.class,customer);
+        PricingEngine.Breakdown result=firstCustomerBooking ? quote.waiveCustomerFee() : quote;
+        var salon=db.queryForMap("select introduction_started_at, introduction_started_at>now()-interval '30 days' active from shops where id=?",shop);
+        if (Boolean.TRUE.equals(salon.get("active"))) {
+            long reserved=db.queryForObject("""
+                select count(*) from gg_visits where shop=? and pricing_salon_commission_waived
+                  and state in ('PAY','REQUESTED','CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE')
+                """,Long.class,shop);
+            if (reserved<20) result=result.waiveSalonCommission();
+        }
+        return result;
+    }
+
     @Transactional(readOnly = true)
     List<PricingEngine.Policy> list() {
         return db.query(

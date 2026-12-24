@@ -21,14 +21,18 @@ class VisitActions {
     private final Clock clock;
     private final VisitPayments payments;
     private final CancellationPolicyService cancellations;
+    private final FinancialLedger ledger;
+    private final VisitCheckinOtp checkinOtp;
 
     VisitActions(SalonAccess a, Allocation availability, Clock clock, VisitPayments payments,
-        CancellationPolicyService cancellations) {
+        CancellationPolicyService cancellations, FinancialLedger ledger, VisitCheckinOtp checkinOtp) {
         this.a = a;
         this.availability = availability;
         this.clock = clock;
         this.payments = payments;
         this.cancellations = cancellations;
+        this.ledger = ledger;
+        this.checkinOtp = checkinOtp;
     }
 
     private static void require(boolean ok) {
@@ -175,7 +179,7 @@ class VisitActions {
         String next = switch (action) {
             case "approve" -> {
                 require(state.equals("REQUESTED") && fresh);
-                yield "PAY";
+                yield ((Number)v.get("token")).intValue()==0 ? "CONFIRMED" : "PAY";
             }
             case "decline" -> {
                 require(state.equals("REQUESTED") && fresh && !reason.isBlank());
@@ -187,6 +191,7 @@ class VisitActions {
             }
             case "checkin" -> {
                 require(state.equals("CONFIRMED") && !now.isBefore(start.minusSeconds(1800)));
+                require(body != null && checkinOtp.verify(id, body.otp()));
                 yield "CHECKED_IN";
             }
             case "start" -> {
@@ -247,6 +252,8 @@ class VisitActions {
                     next.equals("NO_SHOW") ? "NO_SHOW_COMMISSION" : "CANCELLATION", actor);
             }
         }
+        if (next.equals("DONE")) ledger.recognizeServiceCompletion(v);
+        if (next.equals("NO_SHOW")) ledger.recognizeNoShowFee(v);
         return Map.of("state", next);
     }
 }

@@ -68,6 +68,7 @@ abstract class BrowserFixture {
 
     @Autowired Allocation allocator;
     @Autowired VisitPayments payments;
+    @Autowired VisitCheckinOtp checkinOtp;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     // Advance the test attendance clock to the slot. Use the real owner policy and lifecycle.
@@ -78,13 +79,20 @@ abstract class BrowserFixture {
             """,address);
         var id=(UUID)visit.get("id");
         var clock=Clock.fixed(((java.sql.Timestamp)visit.get("starts")).toInstant(),ZoneOffset.UTC);
-        var actions=new VisitActions(new SalonAccess(db),allocator,clock,payments,new CancellationPolicyService(db));
+        var actions=new VisitActions(new SalonAccess(db),allocator,clock,payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+        var customerId=db.queryForObject("select customer from gg_visits where id=?",Long.class,id);
+        db.update("update users set mobile_e164=?,mobile_verified=true where id=?","+1555"+String.format(Locale.ROOT,"%08d",customerId),customerId);
         var jwt=org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
             .subject(visit.get("owner_user_id").toString()).header("alg","RS256").build();
         var context=org.springframework.security.core.context.SecurityContextHolder.getContext();
         context.setAuthentication(new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,List.of()));
         try {
-            for(String action:List.of("checkin","start","finish"))
+            context.setAuthentication(new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(
+                org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture").subject(customerId.toString()).header("alg","RS256").build(),List.of()));
+            String code=(String)checkinOtp.issue(id).get("devCode");
+            context.setAuthentication(new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(jwt,List.of()));
+            tx.executeWithoutResult(status->actions.apply(id,"checkin",new Visits.Decision("checkin",null,code),10));
+            for(String action:List.of("start","finish"))
                 tx.executeWithoutResult(status->actions.apply(id,action,null,10));
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();

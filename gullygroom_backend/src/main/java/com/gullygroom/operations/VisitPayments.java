@@ -72,7 +72,8 @@ class VisitPayments {
     @PostMapping("/webhook")
     public Object webhook(
         @RequestBody byte[] raw,
-        @RequestHeader("X-Razorpay-Signature") String signature
+        @RequestHeader("X-Razorpay-Signature") String signature,
+        @RequestHeader(value="X-Razorpay-Event-Id", required=false) String eventId
     ) throws NoSuchAlgorithmException {
         if (
             gateway.key == null ||
@@ -82,12 +83,59 @@ class VisitPayments {
         ) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         var event = mapper.readTree(raw);
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw));
-        if (
-            a.db.update("insert into visit_webhooks(digest) values(?) on conflict do nothing", digest) == 0
-        ) return Map.of("duplicate", true);
+        String normalizedEventId = eventId == null || eventId.isBlank() ? null : eventId.strip();
+        if (normalizedEventId != null && (normalizedEventId.length() > 200 || !normalizedEventId.matches("[A-Za-z0-9_:-]+")))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid event id");
+        if (a.db.update("insert into visit_webhooks(digest,event_id) values(?,?) on conflict do nothing", digest, normalizedEventId) == 0)
+            return Map.of("duplicate", true);
         var payload = event.path("payload");
         var entity = payload.path("payment").path("entity");
-        if (event.path("event").asString("").startsWith("refund.")) {
+        String eventType = event.path("event").asString("");
+        if (eventType.startsWith("payment.dispute.")) {
+            var dispute = payload.path("dispute").path("entity");
+            String disputeId = dispute.path("id").asString("");
+            String paymentId = dispute.path("payment_id").asString("");
+            String status = dispute.path("status").asString("").toUpperCase(Locale.ROOT);
+            String mapped = switch (status) {
+                case "CREATED", "OPEN" -> "OPEN";
+                case "UNDER_REVIEW" -> "UNDER_REVIEW";
+                case "ACTION_REQUIRED" -> "ACTION_REQUIRED";
+                case "WON" -> "WON";
+                case "LOST" -> "LOST";
+                case "CLOSED" -> "CLOSED";
+                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported dispute status");
+            };
+            var linked = a.db.queryForList("select visit from visit_attempts where payment=? and status='CAPTURED'", paymentId);
+            if (!disputeId.matches("dsp_[A-Za-z0-9]+") || linked.isEmpty() || dispute.path("amount").asLong() <= 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid dispute payload");
+            UUID visit = (UUID) linked.getFirst().get("visit");
+            a.db.update("""
+                insert into payment_disputes(provider_id,payment,visit,amount_paise,currency,status,respond_by)
+                values(?,?,?,?,?,?,nullif(?, '')::timestamptz)
+                on conflict(provider_id) do update set amount_paise=excluded.amount_paise,currency=excluded.currency,
+                  status=excluded.status,respond_by=excluded.respond_by,updated=now()
+                """, disputeId, paymentId, visit, dispute.path("amount").asLong(), dispute.path("currency").asString("INR"), mapped,
+                dispute.path("respond_by").asString(""));
+            a.db.update("insert into payment_dispute_events(provider_id,event_id,status) values(?,?,?) on conflict(event_id) do nothing",
+                disputeId, normalizedEventId == null ? digest : normalizedEventId, mapped);
+        } else if (eventType.startsWith("transfer.") || eventType.startsWith("settlement.")) {
+            var transfer = payload.path("transfer").path("entity");
+            String transferId = transfer.path("id").asString("");
+            String reference = transfer.path("source").asString(transfer.path("recipient_settlement_id").asString(""));
+            String mapped = eventType.endsWith("processed") ? "SETTLED" : eventType.endsWith("failed") ? "FAILED" : null;
+            if (mapped != null) {
+                var rows = reference.matches("[0-9a-fA-F-]{36}")
+                    ? a.db.queryForList("select visit from settlement_items where visit=? or payment=?", UUID.fromString(reference), reference)
+                    : a.db.queryForList("select visit from settlement_items where payment=?", reference);
+                if (!rows.isEmpty()) {
+                    UUID visit = (UUID) rows.getFirst().get("visit");
+                    int changed = a.db.update("update settlement_items set status=?,transfer_id=nullif(?,''),failure_code=nullif(?,''),updated=now() where visit=? and status in ('QUEUED','PROCESSING','ELIGIBLE')",
+                        mapped, transferId, transfer.path("failure_reason").asString(""), visit);
+                    if (changed == 1) a.db.update("insert into settlement_events(visit,event_id,event_type,transfer_id,detail) values(?,?,?,?,?) on conflict(event_id) do nothing",
+                        visit, normalizedEventId == null ? digest : normalizedEventId, eventType, transferId, transfer.path("failure_reason").asString(""));
+                }
+            }
+        } else if (eventType.startsWith("refund.")) {
             var refund = payload.path("refund").path("entity");
             a.db.update(
                 "update visit_refunds set status=?,updated=now() where reference=? and payment=? and status<>'PROCESSED' and status<>? and amount=? and ? in ('PROCESSED','FAILED')",
@@ -107,6 +155,10 @@ class VisitPayments {
             record(v, mapper.treeToValue(entity, Map.class));
         }
         return Map.of("ok", true);
+    }
+
+    Object webhook(byte[] raw, String signature) throws NoSuchAlgorithmException {
+        return webhook(raw, signature, null);
     }
 
     Object sync(Map<String, Object> v) {

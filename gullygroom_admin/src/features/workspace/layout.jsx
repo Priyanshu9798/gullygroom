@@ -69,7 +69,7 @@ const adminLinks = [
   { to: "/admin/shops", name: "Salons", icon: Store },
   { to: "/admin/users", name: "Users", icon: Users },
   ...(dataMode === "http"
-    ? []
+    ? [{ to: "/admin/finance", name: "Finance & settlement", icon: ShieldCheck }]
     : [{ to: "/admin/operations", name: "Operations", icon: ClipboardList }]),
 ];
 

@@ -20,6 +20,7 @@ app:
   auth:
     otp:
       hmac-secret: test-only-otp-hmac-secret-change-in-production-32bytes
+      return-dev-otp-in-response: true
     password:
       bcrypt-strength: 4
     cookie:

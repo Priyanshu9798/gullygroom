@@ -12,6 +12,7 @@ const Admin = lazy(() =>
 const Login = lazy(() =>
   import("@/features/auth/auth").then((module) => ({ default: module.AuthPage })),
 );
+const FinanceDashboard = lazy(() => import("@/features/workspace/FinanceDashboard"));
 
 type TitledRouteProps = {
   title: string;
@@ -63,6 +64,7 @@ export function AdminRoutes() {
             }
           />
         ))}
+        <Route path="/admin/finance" element={<RequireRole role="ADMIN"><TitledRoute title="Finance & settlement"><FinanceDashboard /></TitledRoute></RequireRole>} />
         <Route
           path="/admin/approvals/:shopId"
           element={

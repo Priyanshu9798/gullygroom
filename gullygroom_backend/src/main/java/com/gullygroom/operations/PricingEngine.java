@@ -47,7 +47,9 @@ final class PricingEngine {
         int commissionRateBps,
         long commissionMinimumPaise,
         long combinedMinimumPaise,
-        long minimumServicePaise
+        long minimumServicePaise,
+        boolean customerFeeWaived,
+        boolean salonCommissionWaived
     ) {
         int onlineAmount() {
             return Math.toIntExact(platformChargePaise);
@@ -59,6 +61,26 @@ final class PricingEngine {
 
         BigDecimal salonAmount() {
             return BigDecimal.valueOf(salonAmountPaise, 2);
+        }
+
+        Breakdown waiveCustomerFee() {
+            if (customerFeePaise == 0) return this;
+            long revenue = commissionPaise;
+            long charge = "SPLIT".equals(paymentMode) ? revenue : serviceAmountPaise;
+            return new Breakdown(policyId,shopId,policyRevision,model,paymentMode,serviceAmountPaise,0,
+                commissionPaise,revenue,charge,serviceAmountPaise,salonAmountPaise,
+                customerAllocationBps,commissionRateBps,commissionMinimumPaise,combinedMinimumPaise,
+                minimumServicePaise,true,salonCommissionWaived);
+        }
+
+        Breakdown waiveSalonCommission() {
+            if (commissionPaise == 0) return this;
+            long revenue = customerFeePaise;
+            long charge = "SPLIT".equals(paymentMode) ? revenue : serviceAmountPaise+customerFeePaise;
+            return new Breakdown(policyId,shopId,policyRevision,model,paymentMode,serviceAmountPaise,
+                customerFeePaise,0,revenue,charge,serviceAmountPaise+customerFeePaise,serviceAmountPaise,
+                customerAllocationBps,commissionRateBps,commissionMinimumPaise,combinedMinimumPaise,
+                minimumServicePaise,customerFeeWaived,true);
         }
     }
 
@@ -116,7 +138,9 @@ final class PricingEngine {
             policy.commissionRateBps(),
             policy.commissionMinimumPaise(),
             policy.combinedMinimumPaise(),
-            policy.minimumServicePaise()
+            policy.minimumServicePaise(),
+            false,
+            false
         );
     }
 
