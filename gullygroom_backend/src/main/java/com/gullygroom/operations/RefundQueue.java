@@ -15,13 +15,15 @@ class RefundQueue {
     private static final int MAX_ATTEMPTS = 3;
     final SalonAccess a;
     final RazorpayGateway gateway;
+    final FinancialLedger ledger;
 
     @Value("${BOOKING_TEST_REFUNDS:false}")
     boolean enabled;
 
-    RefundQueue(SalonAccess a, RazorpayGateway gateway) {
+    RefundQueue(SalonAccess a, RazorpayGateway gateway, FinancialLedger ledger) {
         this.a = a;
         this.gateway = gateway;
+        this.ledger = ledger;
     }
 
     @Scheduled(fixedDelay = 60000)
@@ -84,6 +86,7 @@ class RefundQueue {
                 status.equals("REVIEW") ? "UNKNOWN_PROVIDER_STATUS" : null,
                 payment
             );
+            if (status.equals("PROCESSED")) ledger.refundProcessed(reference, payment);
         }
     }
 

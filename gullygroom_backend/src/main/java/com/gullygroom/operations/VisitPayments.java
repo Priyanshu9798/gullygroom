@@ -19,11 +19,13 @@ class VisitPayments {
     final SalonAccess a;
     final RazorpayGateway gateway;
     final ObjectMapper mapper;
+    final FinancialLedger ledger;
 
-    VisitPayments(SalonAccess a, RazorpayGateway gateway, ObjectMapper mapper) {
+    VisitPayments(SalonAccess a, RazorpayGateway gateway, ObjectMapper mapper, FinancialLedger ledger) {
         this.a = a;
         this.gateway = gateway;
         this.mapper = mapper;
+        this.ledger = ledger;
     }
 
     Object order(Map<String, Object> v) {
@@ -96,6 +98,7 @@ class VisitPayments {
                 refund.path("amount").asInt(),
                 refund.path("status").asString("").toUpperCase(Locale.ROOT)
             );
+            ledger.refundProcessed(refund.path("id").asString(""), refund.path("payment_id").asString(""));
         } else if (entity.isObject()) {
             var v = a.one(
                 "select * from gg_visits where gateway_order=? for update",
@@ -140,13 +143,18 @@ class VisitPayments {
             p.get("amount") instanceof Number n ? n.intValue() : null
         );
         if (!valid) return false;
-        if (payment.equals(v.get("payment"))) return true;
+        if (payment.equals(v.get("payment"))) {
+            ledger.capture(v, payment, false);
+            return true;
+        }
         int confirmed = a.db.update(
             "update gg_visits set state='CONFIRMED',payment=?,actor=null,reason='Payment verified' where id=? and state='PAY' and payment is null and deadline>clock_timestamp()",
             payment,
             id
         );
-        if (confirmed == 0) {
+        if (confirmed == 1) {
+            ledger.capture(v, payment, false);
+        } else {
             a.db.update(
                 "update gg_visits set state='EXPIRED',actor=null,reason='Late payment' where id=? and state='PAY' and deadline<=clock_timestamp()",
                 id
@@ -157,6 +165,7 @@ class VisitPayments {
                 id,
                 amount
             );
+            ledger.capture(v, payment, true);
         }
         return confirmed == 1;
     }

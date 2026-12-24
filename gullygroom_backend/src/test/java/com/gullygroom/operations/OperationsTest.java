@@ -801,6 +801,11 @@ class OperationsTest {
         assertThat(state(h.id())).isEqualTo("PAY");
         payments.verify(h.id(), cb);
         assertThat(state(h.id())).isEqualTo("CONFIRMED");
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "capture:" + pid)).isOne();
+        assertThat(db.queryForObject("""
+            select sum(e.amount_paise) filter(where side='DR')=sum(e.amount_paise) filter(where side='CR')
+            from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=?
+            """, Boolean.class, "capture:" + pid)).isTrue();
         var raw = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(
             Map.of(
                 "event",
@@ -1453,7 +1458,7 @@ class OperationsTest {
         doReturn(Map.of("payment_id", pid, "id", "rfnd_" + shop, "amount", 500, "status", "processed"))
             .when(gateway)
             .refund(pid, 500);
-        var queue = new RefundQueue(new SalonAccess(db), gateway);
+        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db));
         queue.enabled = true;
         db.update("update visit_refunds set updated=now()-interval '1 year' where payment=?", pid);
         queue.dispatch();
@@ -1484,7 +1489,7 @@ class OperationsTest {
         doReturn(Map.of("payment_id", second, "id", "rfnd_next_" + shop, "amount", 500, "status", "processed"))
             .when(gateway)
             .refund(second, 500);
-        var queue = new RefundQueue(new SalonAccess(db), gateway);
+        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db));
         queue.enabled = true;
 
         queue.dispatch();
@@ -3568,7 +3573,7 @@ class OperationsTest {
         });
         assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(5);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(7);
         latest.validate();
         assertThat(legacy.queryForMap(audit)).isEqualTo(original);
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);

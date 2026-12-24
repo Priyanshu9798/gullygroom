@@ -16,17 +16,19 @@
 - Added V32 for global/salon pricing policies, append-only pricing history and visit price snapshots.
 - Added a paise-based pricing calculator for the approved Model A default and optional Model B, walk-in commission waiver, split/full-online quote calculation, admin pricing configuration APIs and quote/booking snapshot wiring.
 - Full-online quote acceptance remains disabled by default until marketplace settlement eligibility is verified.
+- Added an append-only balanced financial journal. Verified captures classify platform cash, fee/commission revenue and (when enabled) salon payable; late captures create a refund liability. Refund completion records a matching journal reversal.
 
 ## Verification
 
 - Customer production build: passed; no admin route chunk emitted (463.69 kB raw / 144.05 kB gzip entry JavaScript).
 - Customer ESLint: passed after pricing breakdown integration.
 - Pricing engine tests: 6 passed. The targeted pricing engine plus legacy Flyway upgrade test passed against PostgreSQL Testcontainers after the migration compatibility fixes.
+- Targeted `OperationsTest#signedPayment+lateCapture+reviewLegacyRestrictionUpgrade` and all 6 `PricingEngineTest` cases passed against PostgreSQL Testcontainers with migrations through V34, including repeated verification idempotency, balanced journal assertion, late-capture handling and legacy migration upgrade.
 - Admin production build: passed with a Vite warning for a 559.50 kB raw entry chunk.
 - Customer full frontend tests: 144 passed across 14 files.
 - Admin full frontend tests: 140 passed across 14 files, including 2 new route access tests.
 - ESLint passed for both frontends; admin `tsc --noEmit` passed.
-- V32 was applied successfully in the initial PostgreSQL Testcontainers run. The first broad OperationsTest run exposed legacy fixture compatibility issues; a later run passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. A new targeted run is in progress.
+- A broad OperationsTest run before the final migration fixes passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. Targeted pricing/payment tests pass, but the full suite has not been rerun after these changes.
 - Full backend, both frontend, Docker, hosted synthetic Razorpay and final post-integration regression suites: not complete.
 - Admin browser visual, responsive and axe accessibility checks: not run.
 
@@ -34,7 +36,7 @@
 
 - Existing server-side admin role checks and backend APIs are reused by the new app.
 - Separate hosting, MFA acceptance, approved identity/access protection, direct-origin bypass protection and deployment CORS/session configuration are not verified.
-- Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots and quote modes are implemented locally; end-to-end split/full-online financial ledger, settlement workflow, configurable refunds and reconciliation remain unimplemented and unverified.
+- Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots, split/full-online quote calculations, capture idempotency and a local financial journal are implemented. Full-online remains gated. Route payouts, settlement processing, reconciliation, dispute workflows and complete configured refund acceptance remain unimplemented and unverified.
 - No real-money payment or refund was performed.
 
 ## Not implemented
