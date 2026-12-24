@@ -1497,6 +1497,7 @@ class OperationsTest {
             db.queryForObject("select status from visit_refunds where payment=?", String.class, pid)
         ).isEqualTo("PROCESSED");
         assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "refund:rfnd_" + shop)).isOne();
+        assertThat(db.queryForObject("select count(*) from visit_refund_events where payment=?", Integer.class, pid)).isEqualTo(2);
         assertThat(db.queryForObject("""
             select sum(e.amount_paise) filter(where e.side='DR')=sum(e.amount_paise) filter(where e.side='CR')
             from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=?

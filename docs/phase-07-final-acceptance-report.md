@@ -18,6 +18,7 @@
 - Full-online quote acceptance remains disabled by default until marketplace settlement eligibility is verified.
 - Added an append-only balanced financial journal. Captures classify platform cash, fee/commission revenue and (when enabled) salon payable; late captures create a refund liability. Verified cancellation refunds reverse the corresponding revenue journal.
 - Added versioned global/salon cancellation policies and admin read/update/history endpoints. Refund requests retain policy revision, basis and actor; amounts are capped by captured payments. The default late-cancellation deduction is ₹0 pending an authorized value; no-show refund is limited to the booking's commission snapshot.
+- Added append-only cancellation-policy history protection and refund request/status event history, including a baseline snapshot of existing refund states.
 
 ## Verification
 
@@ -32,7 +33,7 @@
 - A broad OperationsTest run before the final migration fixes passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. Targeted pricing/payment tests pass, but the full suite has not been rerun after these changes.
 - Full backend, both frontend, Docker, hosted synthetic Razorpay and final post-integration regression suites: not complete.
 - Headless Chrome mock-mode login visual check passed at 1440×1000 and 390×844. Mobile document/body scroll widths measured 390 px. Chrome accessibility tree exposed the main heading, labeled email/password fields and named buttons. Axe-core is not installed; no full route or axe audit is claimed.
-- Targeted cancellation tests passed against PostgreSQL Testcontainers through V35: configured late-cancellation deduction, no-show commission-only refund and salon cancellation full refund.
+- Targeted cancellation tests passed against PostgreSQL Testcontainers through V36: configured late-cancellation deduction, no-show commission-only refund, salon cancellation full refund, and append-only refund request/completion events.
 
 ## Security and payment status
 
