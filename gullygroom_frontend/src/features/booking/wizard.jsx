@@ -192,7 +192,7 @@ export function Wizard({ step }) {
               ? "Choose one or more services. One stylist will look after your full appointment."
               : step === "slot"
                 ? "Available times are in India Standard Time."
-                : "Your appointment is almost ready. No online payment needed."}
+                : "Your appointment is almost ready. In this demo, you pay the salon directly."}
           </p>
           {/* ===== Step: Services ===== */}
           {step === "services" && (

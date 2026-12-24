@@ -35,16 +35,9 @@ export function BookingRow({ booking: b, state: s }) {
         </p>
       </div>
       <StatusBadge value={b.status} />
-      {u?.role !== "ADMIN" && (
-        <Button
-          variant="outline"
-          size="sm"
-          className="min-h-[44px] sm:min-h-[36px] ml-auto"
-          asChild
-        >
-          <Link to={`${base}/${b.id}`}>View</Link>
-        </Button>
-      )}
+      <Button variant="outline" size="sm" className="min-h-[44px] sm:min-h-[36px] ml-auto" asChild>
+        <Link to={`${base}/${b.id}`}>View</Link>
+      </Button>
     </div>
   );
 }

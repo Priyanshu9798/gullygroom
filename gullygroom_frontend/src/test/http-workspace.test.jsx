@@ -7,10 +7,8 @@ import {
   request,
   refreshHttpWorkspace,
   snapshot,
-  hydrateStore,
   loadOwnerBusinessHours,
 } from "@/lib/api/client";
-import { Admin } from "@/features/workspace/admin";
 import { Owner } from "@/features/workspace/owner";
 import { AuthPage, RequireRole } from "@/features/auth/auth";
 import { Discovery, ShopDetail } from "@/features/public/catalog";
@@ -38,7 +36,6 @@ function route(url) {
   if (url.endsWith("/refresh") || url.endsWith("/login")) return json({ accessToken: "test" });
   if (url.endsWith("/me"))
     return json({ id: 1, fullName: "Sample", role, accountStatus: "ACTIVE" });
-  if (url.includes("/admin/shops?")) return json({ items: null });
   if (url.endsWith("/owner/shops")) return json([ownerShop]);
   if (url.endsWith("/business-hours")) return json([]);
   if (url.endsWith("/logout")) return new Response(null, { status: 204 });
@@ -74,13 +71,6 @@ it("gates login while initializing and accepts anonymous refresh 401", async () 
   expect(screen.queryByLabelText(/password/i)).toBeNull();
   expect(await screen.findByPlaceholderText("you@example.com")).toBeVisible();
   expect(snapshot().sessionId).toBeNull();
-});
-it("renders admin without audit or page items", async () => {
-  hydrateStore();
-  await refreshHttpWorkspace();
-  show(<Admin view="dashboard" />);
-  expect(screen.getByText(/Audit history is not available/)).toBeVisible();
-  expect(snapshot().shops).toEqual([]);
 });
 it("renders the owner dashboard without requesting hours for any salon", async () => {
   role = "OWNER";
@@ -241,19 +231,12 @@ it("updates with the server version, saves hours and submits once", async () => 
   expect(JSON.parse(writes[1][1].body).postalCode).toBe("482002");
   expect(JSON.parse(writes[2][1].body).days[1].closed).toBe(false);
 });
-it.each([
-  ["APPROVED", "approve"],
-  ["REJECTED", "reject"],
-])("posts an admin %s decision with a reason", async (approval, endpoint) => {
+it("does not send admin salon actions from the public API client", async () => {
   await refreshHttpWorkspace();
-  fetchMock.mockImplementation(async (url) =>
-    url.endsWith("/" + endpoint) ? json({}) : route(url),
-  );
-  await api.command({ kind: "shopDecision", shopId: 7, approval, reason: "Reviewed" });
-  expect(fetchMock).toHaveBeenCalledWith(
-    "/api/v1/admin/shops/7/" + endpoint,
-    expect.objectContaining({ method: "POST", body: JSON.stringify({ reason: "Reviewed" }) }),
-  );
+  await expect(
+    api.command({ kind: "shopDecision", shopId: 7, approval: "APPROVED", reason: "Reviewed" }),
+  ).rejects.toMatchObject({ code: "NOT_AVAILABLE" });
+  expect(fetchMock.mock.calls.some(([url]) => url.includes("/admin/"))).toBe(false);
 });
 it("never resends a create when the gateway times out", async () => {
   fetchMock.mockImplementation(async (url) =>

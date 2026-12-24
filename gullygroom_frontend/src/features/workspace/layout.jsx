@@ -1,4 +1,4 @@
-// The side menu and frame for signed-in areas (customer, owner, staff, admin).
+// The side menu and frame for customer, owner and staff workspaces.
 
 import { dataMode } from "@/config/brand";
 import { Armchair } from "lucide-react";
@@ -17,7 +17,6 @@ import {
   LifeBuoy,
   User,
   CalendarOff,
-  ClipboardList,
   Heart,
 } from "lucide-react";
 import { useStore } from "@/lib/api/hooks";
@@ -63,16 +62,6 @@ const staffLinks = [
   { to: "/staff/profile", name: "My profile", icon: User },
 ];
 
-const adminLinks = [
-  { to: "/admin/dashboard", name: "Overview", icon: LayoutDashboard },
-  { to: "/admin/approvals", name: "Approvals", icon: ShieldCheck },
-  { to: "/admin/shops", name: "Salons", icon: Store },
-  { to: "/admin/users", name: "Users", icon: Users },
-  ...(dataMode === "http"
-    ? []
-    : [{ to: "/admin/operations", name: "Operations", icon: ClipboardList }]),
-];
-
 // Draws the side menu for the signed-in user's role, with live badge counts.
 export function Workspace({ children }) {
   const s = useStore();
@@ -95,9 +84,7 @@ export function Workspace({ children }) {
       ? ownerLinks
       : u.role === "STAFF"
         ? staffLinks
-        : u.role === "ADMIN"
-          ? adminLinks
-          : customerLinks;
+        : customerLinks;
 
   // Compute live contextual badges for sidebar links.
   const badgeFor = (to) => {
@@ -115,9 +102,6 @@ export function Workspace({ children }) {
     }
     if (to === "/owner/holidays") {
       return s.blocks.filter((b) => u.shopIds.includes(b.shopId) && b.status === "PENDING").length;
-    }
-    if (to === "/admin/approvals") {
-      return s.shops.filter((x) => ["PENDING", "CHANGES_REQUESTED"].includes(x.approval)).length;
     }
     return 0;
   };

@@ -314,7 +314,7 @@ export function Shell({ children }) {
         onClose={() => setRoles(false)}
       >
         <div className="role-grid">
-          {["CUSTOMER", "OWNER", "STAFF", "ADMIN"].map((r) => (
+          {["CUSTOMER", "OWNER", "STAFF"].map((r) => (
             <Button
               key={r}
               variant={user?.role === r ? "default" : "outline"}

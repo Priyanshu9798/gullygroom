@@ -68,6 +68,7 @@
   --color-warning: var(--warning);
   --color-warning-surface: var(--warning-surface);
   --color-overlay: var(--overlay);
+  --color-brand-orange: var(--brand-orange);
 }
 
 :root {
@@ -80,6 +81,7 @@
   --popover-foreground: var(--foreground);
   --primary: oklch(0.59 0.168 41);
   --primary-foreground: oklch(1 0 0);
+  --brand-orange: oklch(0.705 0.191 47.6);
   --secondary: oklch(0.953 0.013 80);
   --secondary-foreground: var(--foreground);
   --muted: oklch(0.952 0.007 80);
@@ -115,19 +117,6 @@
 html,
 body {
   overflow-x: clip;
-}
-html,
-body,
-* {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-html::-webkit-scrollbar,
-body::-webkit-scrollbar,
-*::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
 }
 body {
   font-family: var(--font-sans);
@@ -192,8 +181,8 @@ button {
   width: 35px;
   height: 35px;
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--brand-orange);
+  color: var(--foreground);
   display: grid;
   place-items: center;
   transform: rotate(-20deg);
@@ -302,7 +291,7 @@ button {
   content: "";
   height: 1px;
   width: 28px;
-  background: var(--primary);
+  background: var(--brand-orange);
 }
 .hero h1 {
   max-width: 600px;

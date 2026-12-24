@@ -424,22 +424,6 @@ export function normalizeShop(shop, businessHours = shop.businessHours) {
   };
 }
 
-export function normalizeShopPage(page) {
-  const shops = (Array.isArray(page?.items) ? page.items : [])
-    .filter((shop) => shop?.id != null)
-    .map((shop) => normalizeShop(shop));
-  return {
-    shops,
-    shopPage: {
-      page: Number.isInteger(page?.page) ? page.page : 0,
-      size: Number.isInteger(page?.size) ? page.size : shops.length,
-      totalElements: Number.isFinite(page?.totalElements) ? page.totalElements : shops.length,
-      totalPages: Number.isInteger(page?.totalPages) ? page.totalPages : 1,
-      hasNext: Boolean(page?.hasNext),
-    },
-  };
-}
-
 function isPublicShop(shop) {
   return Boolean(shop?.slug || shop?.publicId) && (shop.status == null || shop.status === "ACTIVE");
 }
@@ -544,7 +528,6 @@ function emptyHttpState(me = null, workspaceStatus = "loading") {
     sessionId: me?.id ?? null,
     users: me ? [mapUser(me)] : [],
     shops: [],
-    shopPage: { page: 0, size: 0, totalElements: 0, totalPages: 0, hasNext: false },
     bookings: [],
     staff: [],
     services: [],
@@ -553,18 +536,6 @@ function emptyHttpState(me = null, workspaceStatus = "loading") {
     audit: [],
     tickets: [],
     notices: [],
-    capabilities: {
-      shops: "available",
-      users: "unavailable",
-      audit: "unavailable",
-      bookings: "unavailable",
-      tickets: "unavailable",
-      reviews: "unavailable",
-      staff: "unavailable",
-      services: "unavailable",
-      businessHours: "unavailable",
-      statusHistory: "unavailable",
-    },
     workspaceStatus,
     workspaceError: null,
     sessionStatus: me ? "authenticated" : "anonymous",
@@ -635,11 +606,6 @@ export async function refreshHttpWorkspace() {
           ? shops.filter((shop) => shop?.id != null).map((shop) => normalizeShop(shop))
           : [];
         next.users[0].shopIds = next.shops.map((shop) => shop.id);
-        next.capabilities.shops = "available";
-      } else if (me.role === "ADMIN") {
-        const page = await request("/admin/shops?page=0&size=50");
-        Object.assign(next, normalizeShopPage(page));
-        next.capabilities.shops = "available";
       }
       state = next;
       emit();
@@ -672,22 +638,6 @@ export async function loadOwnerBusinessHours(shopId, signal) {
     throw new DomainError("INVALID_RESPONSE", "Business hours could not be loaded.");
   }
   return mapBusinessHours(days);
-}
-
-export async function loadAdminShopPage(page) {
-  if (dataMode !== "http" || state?.users?.[0]?.role !== "ADMIN") {
-    throw new DomainError("NOT_AVAILABLE", "Administrator salon data is not available.");
-  }
-  const previousState = state;
-  const result = await request(`/admin/shops?page=${page}&size=50`);
-  if (state !== previousState) return state;
-  const normalized = normalizeShopPage(result);
-  state = {
-    ...state,
-    ...normalized,
-  };
-  emit();
-  return state;
 }
 
 export async function logoutAll() {
@@ -922,10 +872,8 @@ async function dispatchHttpCommand(command) {
       const numericShopId =
         state?.shops.find((shop) => shop.id === command.shopId)?.numericId ?? command.shopId;
       const role = state?.users.find((user) => user.id === state.sessionId)?.role;
-      if (
-        role === "OWNER" &&
-        (command.operational === "PAUSED" || command.operational === "ACTIVE")
-      ) {
+      if (role !== "OWNER") throw notSupported();
+      if (command.operational === "PAUSED" || command.operational === "ACTIVE") {
         const endpoint =
           command.operational === "PAUSED"
             ? `/owner/shops/${numericShopId}/pause`
@@ -933,30 +881,8 @@ async function dispatchHttpCommand(command) {
         await request(endpoint, { method: "POST", body: "{}" });
         return refreshHttpWorkspace();
       }
-      if (command.approval === "APPROVED") {
-        await request(`/admin/shops/${numericShopId}/approve`, {
-          method: "POST",
-          body: JSON.stringify({ reason: command.reason }),
-        });
-      } else if (command.approval === "REJECTED") {
-        await request(`/admin/shops/${numericShopId}/reject`, {
-          method: "POST",
-          body: JSON.stringify({ reason: command.reason }),
-        });
-      } else if (command.operational === "SUSPENDED") {
-        await request(`/admin/shops/${numericShopId}/suspend`, {
-          method: "POST",
-          body: JSON.stringify({ reason: command.reason }),
-        });
-      } else if (command.operational === "ACTIVE") {
-        await request(`/admin/shops/${numericShopId}/restore`, {
-          method: "POST",
-          body: JSON.stringify({ reason: command.reason, restoreToStatus: "ACTIVE" }),
-        });
-      } else if (command.approval === "PENDING") {
+      if (command.approval === "PENDING") {
         await request(`/owner/shops/${numericShopId}/submit`, { method: "POST", body: "{}" });
-      } else if (command.operational === "PAUSED") {
-        await request(`/owner/shops/${numericShopId}/pause`, { method: "POST", body: "{}" });
       } else {
         throw notSupported();
       }

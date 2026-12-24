@@ -2,7 +2,7 @@ export const roleHome = {
   CUSTOMER: "/account/bookings",
   OWNER: "/owner/dashboard",
   STAFF: "/staff/dashboard",
-  ADMIN: "/admin/dashboard",
+  ADMIN: "/403",
 };
 
 // Only allow returning to a page inside this site after sign-in.

@@ -5,7 +5,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, User, Store, Scissors, Shield, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, User, Store, Scissors, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/shared/ui";
 import { useCommand, useStore } from "@/lib/api/hooks";
@@ -375,7 +375,6 @@ export function AuthPage({ mode = "login", owner = false, staff = false }) {
               { role: "CUSTOMER", label: "Customer", icon: User },
               { role: "OWNER", label: "Salon owner", icon: Store },
               { role: "STAFF", label: "Staff member", icon: Scissors },
-              { role: "ADMIN", label: "Administrator", icon: Shield },
             ].map((r) => (
               <Button
                 key={r.role}
@@ -524,7 +523,6 @@ export function AuthPage({ mode = "login", owner = false, staff = false }) {
               { role: "CUSTOMER", label: "Customer", icon: User },
               { role: "OWNER", label: "Salon owner", icon: Store },
               { role: "STAFF", label: "Staff member", icon: Scissors },
-              { role: "ADMIN", label: "Administrator", icon: Shield },
             ].map((r) => (
               <Button
                 key={r.role}

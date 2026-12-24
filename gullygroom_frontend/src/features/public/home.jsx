@@ -319,7 +319,10 @@ export function Home() {
             {[
               {
                 q: "Do I need to pay online?",
-                a: "No. This platform supports pay at shop only. No card details or online payments are collected.",
+                a:
+                  dataMode === "http"
+                    ? "Some bookings require a small online advance. Checkout shows the amount before you pay; any remaining balance is paid directly to the salon."
+                    : "No. This demo records the booking and you pay the salon directly at your appointment.",
               },
               {
                 q: "Can I book more than one service?",
@@ -327,11 +330,17 @@ export function Home() {
               },
               {
                 q: "Are these real salons?",
-                a: "In local demo mode, all shops, images, reviews and accounts are fictional demo data stored in your browser.",
+                a:
+                  dataMode === "mock"
+                    ? "In local demo mode, salons, images, reviews and accounts are sample data stored in this browser."
+                    : "Salon listings and availability come from the connected GullyGroom service. Check each listing for current details.",
               },
               {
                 q: "What if my plans change?",
-                a: "You can cancel an upcoming appointment or reschedule once at least three hours before its start.",
+                a:
+                  dataMode === "http"
+                    ? "Open your appointment to see the available cancellation or rescheduling actions and any applicable refund details."
+                    : "You can cancel an upcoming appointment or reschedule once at least three hours before its start.",
               },
             ].map((x) => (
               <details className="border-b border-border py-2 text-xs" key={x.q}>

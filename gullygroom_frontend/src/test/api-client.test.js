@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { normalizeShopPage, request } from "@/lib/api/client";
+import { normalizeShop, request } from "@/lib/api/client";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -7,39 +7,23 @@ afterEach(() => {
 
 describe("HTTP API client", () => {
   it("normalizes the backend salon page shape and lifecycle status", () => {
-    const result = normalizeShopPage({
-      items: [
-        {
-          id: 17,
-          publicId: "salon-public-id",
-          name: "Northside Barber",
-          shopType: "UNISEX",
-          status: "PENDING",
-          address: {
-            addressLine1: "12 Main Road",
-            locality: "Wright Town",
-            city: "Jabalpur",
-            state: "Madhya Pradesh",
-            postalCode: "482001",
-          },
-          businessHours: [],
-        },
-      ],
-      page: 2,
-      size: 50,
-      totalElements: 101,
-      totalPages: 3,
-      hasNext: true,
+    const result = normalizeShop({
+      id: 17,
+      publicId: "salon-public-id",
+      name: "Northside Barber",
+      shopType: "UNISEX",
+      status: "PENDING",
+      address: {
+        addressLine1: "12 Main Road",
+        locality: "Wright Town",
+        city: "Jabalpur",
+        state: "Madhya Pradesh",
+        postalCode: "482001",
+      },
+      businessHours: [],
     });
 
-    expect(result.shopPage).toEqual({
-      page: 2,
-      size: 50,
-      totalElements: 101,
-      totalPages: 3,
-      hasNext: true,
-    });
-    expect(result.shops[0]).toMatchObject({
+    expect(result).toMatchObject({
       id: 17,
       numericId: 17,
       status: "PENDING",

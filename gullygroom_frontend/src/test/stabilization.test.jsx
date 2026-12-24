@@ -2,7 +2,7 @@ import { it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { request, logoutAll } from "@/lib/api/client";
-import { Accounts, Sessions } from "../features/workspace/AccessControls";
+import { Sessions } from "../features/workspace/AccessControls";
 import WalkIn from "../WalkIn";
 import MediaEditor from "../features/media/MediaEditor";
 import { upload } from "../features/media/upload";
@@ -34,21 +34,6 @@ it("marks the current session and confirms revocation and logout", async () => {
   expect(request).toHaveBeenCalledWith("/users/me/sessions/b", { method: "DELETE" });
   fireEvent.click(screen.getByText("Sign out all devices"));
   expect(logoutAll).toHaveBeenCalledOnce();
-});
-it("does not offer admin mutation or post a cancelled action", async () => {
-  vi.spyOn(window, "prompt").mockReturnValue("Investigate");
-  vi.spyOn(window, "confirm").mockReturnValue(false);
-  request.mockResolvedValue({
-    rows: [
-      { id: 1, role: "ADMIN", email: "admin1@test.invalid", status: "ACTIVE" },
-      { id: 2, role: "STAFF", email: "admin2@test.invalid", status: "ACTIVE" },
-    ],
-  });
-  render(<Accounts />);
-  fireEvent.change(screen.getByLabelText(/Account email/), { target: { value: "admin" } });
-  fireEvent.click(screen.getByText("Find accounts"));
-  fireEvent.click(await screen.findByText("SUSPENDED"));
-  expect(request).toHaveBeenCalledTimes(1);
 });
 it.each(["GALLERY", "PORTFOLIO"])("replaces at capacity for %s", async (kind) => {
   URL.createObjectURL = vi.fn(() => "blob:example");

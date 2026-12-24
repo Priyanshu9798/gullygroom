@@ -32,7 +32,6 @@ const Account = lazy(() =>
   import("@/features/workspace/customer").then((m) => ({ default: m.Account })),
 );
 const Owner = lazy(() => import("@/features/workspace/owner").then((m) => ({ default: m.Owner })));
-const Admin = lazy(() => import("@/features/workspace/admin").then((m) => ({ default: m.Admin })));
 
 function TitledRoute({ title, description, children }) {
   usePageTitle(title, description);
@@ -485,68 +484,6 @@ export function AppRoutes() {
             <RequireRole role="STAFF">
               <TitledRoute title="Staff profile">
                 <StaffPage view="profile" />
-              </TitledRoute>
-            </RequireRole>
-          }
-        />
-
-        {/* Admin workspace */}
-        <Route
-          path="/admin/dashboard"
-          element={
-            <RequireRole role="ADMIN">
-              <TitledRoute title="Admin overview">
-                <Admin view="dashboard" />
-              </TitledRoute>
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/admin/approvals"
-          element={
-            <RequireRole role="ADMIN">
-              <TitledRoute title="Salon approvals">
-                <Admin view="approvals" />
-              </TitledRoute>
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/admin/approvals/:shopId"
-          element={
-            <RequireRole role="ADMIN">
-              <TitledRoute title="Review application">
-                <Admin view="application" />
-              </TitledRoute>
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/admin/shops"
-          element={
-            <RequireRole role="ADMIN">
-              <TitledRoute title="Salons">
-                <Admin view="shops" />
-              </TitledRoute>
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/admin/users"
-          element={
-            <RequireRole role="ADMIN">
-              <TitledRoute title="Users">
-                <Admin view="users" />
-              </TitledRoute>
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/admin/operations"
-          element={
-            <RequireRole role="ADMIN">
-              <TitledRoute title="Operations">
-                <Admin view="operations" />
               </TitledRoute>
             </RequireRole>
           }
