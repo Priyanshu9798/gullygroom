@@ -26,6 +26,13 @@
 - Added V40 short-lived HMAC check-in OTP challenges delivered to the customer's verified phone. Staff check-in requires one-time verification; resend cooldown and bounded attempts are enforced. Test profile alone can return the OTP to tests.
 - Added V41 customer first-booking fee and salon first-20-booking commission waivers, bounded by a 30-day salon introduction window. Waivers are saved into locked price snapshots. V42 permits zero-advance bookings to confirm directly without creating a zero-value Razorpay order.
 - Added a dedicated admin finance dashboard backed by live APIs, with responsive tables, loading/error states and explicit unavailable storage reporting. It is a lazy-loaded route chunk.
+- Added V43 customer referral codes and first completed booking attribution. Referral eligibility waits for a configured dispute window and no active disputes; reward amount and dispute window remain unset until configured by an authorized admin.
+- Added V44 non-withdrawable customer fee and commission waiver campaigns, budget reservation accounting under a locked campaign row, unique active redemption constraints, retry after a released reservation, and customer booking code entry.
+- Added admin-only offer campaign and customer referral policy APIs and a live-data admin configuration dashboard.
+- Added V45 salon referral codes and completed captured booking counting; reward eligibility begins after 10 genuine qualifying bookings and its amount remains unset until admin configuration. Owner referral page reads the live API.
+- Connected the customer notification page to the durable booking inbox API with mark-read actions. Existing customized booking emails are delivered through the retryable inbox worker.
+- Split captures journal only money collected by the platform. Salon service balance paid directly at the salon is not posted as platform cash or salon payable. Full-online captures retain salon payable, and Route payout execution remains disabled.
+- Added V46 audited admin dispute triage with operator notes. Only signed provider events can record won, lost, or closed outcomes.
 
 ## Verification
 
@@ -38,12 +45,16 @@
 - Admin full frontend tests: 140 passed across 14 files, including 2 new route access tests.
 - ESLint passed for both frontends; admin `tsc --noEmit` passed.
 - A broad OperationsTest run before the final migration fixes passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. Targeted pricing/payment tests pass, but the full suite has not been rerun after these changes.
-- Full backend, both frontend, Docker, hosted synthetic Razorpay and final post-integration regression suites: not complete.
+- Final backend regression: 217 tests, 0 failures, 0 errors, 1 skipped across 21 Surefire reports; OperationsTest 125/125 and PostgreSQL integration 9/9. Browser is opt-in and ran separately.
+- Final customer Vitest: 144/144; final admin Vitest: 141/141 with one worker. Both lint checks, admin TypeScript typecheck and production builds passed.
+- Seeded Edge browser test: 1/1 passed. It exercised customer booking and notifications at 1366 and 390 px, owner at 1366 px, staff at 390 px, and the dedicated admin review/moderation flow at desktop and mobile sizes. Screenshots are local in `gullygroom_backend/target/phase07-browser/`. Accessible label and named-button queries passed; no axe audit is claimed.
+- Docker Compose configuration and local backend image build (`gullygroom-phase07:local-acceptance`) passed. Hosted Razorpay acceptance remains unavailable.
 - Headless Chrome mock-mode login visual check passed at 1440×1000 and 390×844. Mobile document/body scroll widths measured 390 px. Chrome accessibility tree exposed the main heading, labeled email/password fields and named buttons. Axe-core is not installed; no full route or axe audit is claimed.
 - Targeted cancellation tests passed against PostgreSQL Testcontainers through V36: configured late-cancellation deduction, no-show commission-only refund, salon cancellation full refund, and append-only refund request/completion events.
 - PostgreSQL Testcontainers applied V37 and verified both active-service occupancy indexes.
 - Focused PostgreSQL Testcontainers checks passed for deferred revenue recognition at completion, dispute webhook event deduplication, OTP check-in attempt counting and one-time use, and first-booking/salon introductory waivers including zero-advance confirmation. Flyway applied through V42 in the passing promotion test.
-- Admin production build passed after adding the finance route. The finance route emitted a separate 7.08 kB raw chunk; the entry bundle remained 431.29 kB raw.
+- Latest focused PostgreSQL Testcontainers run passed 4/4 for campaign budget reservation/release/retry, customer referral safeguards, salon referral attribution, and legacy migration upgrade count; Flyway applied through V45. Backend compilation also passed after the referral and offer integration.
+- Latest admin build emits a 431.61 kB raw / 136.49 kB gzip entry, a 9.55 kB finance route, and a 6.27 kB campaign route. Customer entry is 464.39 kB raw / 144.21 kB gzip. The old 559.50 kB admin warning is resolved by route splitting.
 
 ## Security and payment status
 
@@ -56,10 +67,10 @@
 
 ## Not implemented
 
-The pricing engine/configuration/snapshot, deferred journal, cancellation policy, occupancy guard, dispute ingestion, settlement eligibility, check-in OTP and first-booking/introduction waiver slices are implemented locally but remain unaccepted pending complete regression evidence. Route payout execution, complete dispute/refund operator actions, referrals and salon referrals, coupon and campaign budget enforcement, complete customer/owner/staff redesign, full route browser/axe verification, complete regression, Docker and hosted acceptance remain outstanding.
+Pricing/snapshots, payment capture, deferred journal, cancellation/refund request handling, check-in OTP, occupancy protection, customer/salon referral attribution, budgeted offer reservations and audited internal dispute triage are implemented locally and tested. Provider dispute responses, Razorpay Route payout execution and settlement payout actions are not implemented and stay disabled. Referral reward policies have no approved amounts. A complete route-by-route redesign and axe audit, hosted acceptance, and provider live verification remain outstanding.
 
 ## Acceptance decision
 
-- Development GO: **NO-GO**. Pricing/payment slices have targeted evidence, while complete required Phase 07 modules, regression, browser accessibility/visual acceptance, Docker checks, and the approved admin hosting boundary remain outstanding.
+- Development GO: **NO-GO** for deployment. Local regression and representative browser checks passed, but approved Development hosting details, Razorpay test credentials, the admin hosting access boundary and hosted synthetic acceptance are unavailable. Real payout execution remains disabled.
 - Production GO: **NO-GO**. No production deployment or access-control review was performed.
 - Owner actions after local acceptance: provide approved Development hosting URLs/access protection and Razorpay test credentials for hosted synthetic acceptance. Referral reward values remain unset pending an approved amount; Route payout activation remains blocked on Razorpay eligibility and live acceptance. No owner action is currently needed to continue independent local implementation.
