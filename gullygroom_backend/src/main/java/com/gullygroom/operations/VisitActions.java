@@ -26,10 +26,12 @@ class VisitActions {
     private final CustomerReferrals referrals;
     private final OfferCampaigns offers;
     private final SalonReferrals salonReferrals;
+    private final SalonOffers salonOffers;
 
+    @org.springframework.beans.factory.annotation.Autowired
     VisitActions(SalonAccess a, Allocation availability, Clock clock, VisitPayments payments,
         CancellationPolicyService cancellations, FinancialLedger ledger, VisitCheckinOtp checkinOtp, CustomerReferrals referrals,
-        OfferCampaigns offers, SalonReferrals salonReferrals) {
+        OfferCampaigns offers, SalonReferrals salonReferrals, SalonOffers salonOffers) {
         this.a = a;
         this.availability = availability;
         this.clock = clock;
@@ -40,6 +42,13 @@ class VisitActions {
         this.referrals=referrals;
         this.offers=offers;
         this.salonReferrals=salonReferrals;
+        this.salonOffers=salonOffers;
+    }
+
+    VisitActions(SalonAccess a, Allocation availability, Clock clock, VisitPayments payments,
+        CancellationPolicyService cancellations, FinancialLedger ledger, VisitCheckinOtp checkinOtp, CustomerReferrals referrals,
+        OfferCampaigns offers, SalonReferrals salonReferrals) {
+        this(a,availability,clock,payments,cancellations,ledger,checkinOtp,referrals,offers,salonReferrals,new SalonOffers(a.db));
     }
 
     private static void require(boolean ok) {
@@ -264,9 +273,11 @@ class VisitActions {
             referrals.completedVisit(id);
             if("ONLINE".equals(v.get("source"))) salonReferrals.completed(id);
             offers.complete(id);
+            salonOffers.complete(id);
         }
         if (next.equals("NO_SHOW")) ledger.recognizeNoShowFee(v);
         if (Set.of("CANCELLED","NO_SHOW","DECLINED").contains(next)) offers.release(id);
+        if (Set.of("CANCELLED","NO_SHOW","DECLINED").contains(next)) salonOffers.release(id);
         return Map.of("state", next);
     }
 }

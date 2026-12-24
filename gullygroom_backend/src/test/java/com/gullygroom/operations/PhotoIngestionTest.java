@@ -127,7 +127,18 @@ class PhotoIngestionTest {
             new Case(png,png.length-1,6000,ErrorCode.PHOTO_INPUT_LIMIT),
             new Case(png,png.length,6000,ErrorCode.PHOTO_OUTPUT_LIMIT),
             new Case(png,5000,15,ErrorCode.PHOTO_DIMENSIONS))) {
-            assertThatThrownBy(()->processor.sanitize(new ByteArrayInputStream(c.bytes),c.max,c.edge,20000000))
+            assertThatThrownBy(()->{
+                long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                while(true) {
+                    try {
+                        processor.sanitize(new ByteArrayInputStream(c.bytes),c.max,c.edge,20000000);
+                        return;
+                    } catch(com.gullygroom.common.exception.ServiceUnavailableException busy) {
+                        if(busy.getErrorCode()!=ErrorCode.PHOTO_PROCESSOR_BUSY || System.nanoTime()>=deadline) throw busy;
+                        Thread.sleep(25);
+                    }
+                }
+            })
                 .isInstanceOfSatisfying(BusinessRuleException.class,ex->{
                     assertThat(ex.getStatus().value()).isEqualTo(422);
                     assertThat(ex.getErrorCode()).isEqualTo(c.code);

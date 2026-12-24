@@ -156,6 +156,11 @@ module.exports = async (browser, origin, visit) => {
   await action(admin,"Reverse restriction","/reverse");
   await publicReview();
   console.log("Verified fraud restriction and recovery");
+  if (process.env.GG_ROLE_SWEEP === "true")
+    await require("./route-sweep.cjs")(admin, process.env.TEST_ADMIN_ORIGIN || origin, "admin", [
+      "/admin/dashboard", "/admin/approvals", "/admin/shops", "/admin/users",
+      "/admin/operations", "/admin/finance", "/admin/campaigns",
+    ]);
   await buyer.close();
   await admin.close();
   console.log("Phase 06 browser verified staff, customer, owner, admin");

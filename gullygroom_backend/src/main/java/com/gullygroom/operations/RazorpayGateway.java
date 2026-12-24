@@ -52,6 +52,16 @@ class RazorpayGateway {
             .build();
     }
 
+    RestClient clientV2() {
+        if (!key.startsWith("rzp_test_") || secret.isBlank()) throw new ResponseStatusException(
+            HttpStatus.SERVICE_UNAVAILABLE, "Test payments are unavailable");
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(5000);
+        return RestClient.builder().requestFactory(factory).baseUrl("https://api.razorpay.com/v2")
+            .defaultHeaders(headers -> headers.setBasicAuth(key,secret)).build();
+    }
+
     Map<?, ?> create(UUID id, int amount) {
         return client()
             .post()
@@ -85,5 +95,32 @@ class RazorpayGateway {
             .retrieve()
             .body(Map.class)
             .get("items");
+    }
+
+    Map<?,?> dispute(String id) {
+        return client().get().uri("/disputes/{id}",id).retrieve().body(Map.class);
+    }
+
+    Map<?,?> linkedAccount(String id) {
+        return clientV2().get().uri("/accounts/{id}",id).retrieve().body(Map.class);
+    }
+
+    Map<?,?> contestDispute(String id,Map<String,Object> body) {
+        return client().patch().uri("/disputes/{id}/contest",id).body(body).retrieve().body(Map.class);
+    }
+
+    Map<?,?> acceptDispute(String id) {
+        return client().post().uri("/disputes/{id}/accept",id).retrieve().body(Map.class);
+    }
+
+    List<?> transfers(String payment) {
+        Map<?,?> response=client().get().uri("/payments/{id}/transfers",payment).retrieve().body(Map.class);
+        return response!=null && response.get("items") instanceof List<?> items?items:List.of();
+    }
+
+    Object transferFromPayment(String payment,String linkedAccount,int amount) {
+        return client().post().uri("/payments/{id}/transfers",payment)
+            .body(Map.of("transfers",List.of(Map.of("account",linkedAccount,"amount",amount,"currency","INR","on_hold",false))))
+            .retrieve().body(Object.class);
     }
 }

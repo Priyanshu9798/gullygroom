@@ -82,6 +82,20 @@ final class PricingEngine {
                 customerAllocationBps,commissionRateBps,commissionMinimumPaise,combinedMinimumPaise,
                 minimumServicePaise,customerFeeWaived,true);
         }
+
+        Breakdown salonFundedDiscount(long discountPaise) {
+            if (discountPaise <= 0 || discountPaise > salonAmountPaise) {
+                throw new IllegalArgumentException("Salon discount exceeds the salon-funded amount.");
+            }
+            long netService = serviceAmountPaise - discountPaise;
+            long netSalon = salonAmountPaise - discountPaise;
+            long netTotal = customerTotalPaise - discountPaise;
+            long netCharge = "FULL_ONLINE".equals(paymentMode) ? platformChargePaise - discountPaise : platformChargePaise;
+            return new Breakdown(policyId,shopId,policyRevision,model,paymentMode,netService,customerFeePaise,
+                commissionPaise,platformRevenuePaise,netCharge,netTotal,netSalon,
+                customerAllocationBps,commissionRateBps,commissionMinimumPaise,combinedMinimumPaise,
+                minimumServicePaise,customerFeeWaived,salonCommissionWaived);
+        }
     }
 
     private PricingEngine() {}

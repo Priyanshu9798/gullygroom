@@ -18,9 +18,12 @@ class Allocation {
         ANY,
     }
 
-    record Pick(long shop, long staff, long chair, List<Long> services, Mode mode, Instant start, String offerCode) {
+    record Pick(long shop, long staff, long chair, List<Long> services, Mode mode, Instant start, String offerCode, String salonOfferCode) {
+        Pick(long shop,long staff,long chair,List<Long> services,Mode mode,Instant start,String offerCode) {
+            this(shop,staff,chair,services,mode,start,offerCode,null);
+        }
         Pick(long shop,long staff,long chair,List<Long> services,Mode mode,Instant start) {
-            this(shop,staff,chair,services,mode,start,null);
+            this(shop,staff,chair,services,mode,start,null,null);
         }
     }
 
@@ -37,11 +40,18 @@ class Allocation {
         BigDecimal atSalon,
         PricingEngine.Breakdown pricing,
         long offerCampaignId,
-        long offerSavingsPaise
+        long offerSavingsPaise,
+        long salonOfferId,
+        long salonOfferSavingsPaise
     ) {
         Quote(Pick pick,BigDecimal price,int token,Instant completion,Instant release,String barber,int seat,
+              List<AssignmentService.Offer> items,boolean additional,BigDecimal atSalon,PricingEngine.Breakdown pricing,
+              long offerCampaignId,long offerSavingsPaise) {
+            this(pick,price,token,completion,release,barber,seat,items,additional,atSalon,pricing,offerCampaignId,offerSavingsPaise,0,0);
+        }
+        Quote(Pick pick,BigDecimal price,int token,Instant completion,Instant release,String barber,int seat,
               List<AssignmentService.Offer> items,boolean additional,BigDecimal atSalon,PricingEngine.Breakdown pricing) {
-            this(pick,price,token,completion,release,barber,seat,items,additional,atSalon,pricing,0,0);
+            this(pick,price,token,completion,release,barber,seat,items,additional,atSalon,pricing,0,0,0,0);
         }
     }
 
@@ -254,7 +264,7 @@ class Allocation {
                     : BigDecimal.ZERO;
                 result.add(
                     new Quote(
-                        new Pick(shop, c.staff, c.chair, p.services, p.mode, at, p.offerCode()),
+                        new Pick(shop, c.staff, c.chair, p.services, p.mode, at, p.offerCode(), p.salonOfferCode()),
                         c.price,
                         token,
                         finish,

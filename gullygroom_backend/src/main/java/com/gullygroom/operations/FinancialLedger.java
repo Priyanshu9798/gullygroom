@@ -1,6 +1,7 @@
 package com.gullygroom.operations;
 
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -100,6 +101,16 @@ class FinancialLedger {
             entries.add(new Entry("COMMISSION_REVENUE", "CR", commission));
         }
         if (!entries.isEmpty()) post("earned:" + payment, visit.get("id"), payment, "RECOGNITION", fee + commission, entries);
+    }
+
+    void settleSalon(UUID visit, String transfer) {
+        var rows = db.queryForList("select payment,amount_paise from settlement_items where visit=? and transfer_id=? and status='SETTLED'", visit, transfer);
+        if (rows.isEmpty()) return;
+        var row = rows.getFirst();
+        long amount = number(row, "amount_paise");
+        if (amount <= 0) return;
+        post("settlement:" + transfer, visit, (String) row.get("payment"), "SETTLEMENT", amount,
+            java.util.List.of(new Entry("SALON_PAYABLE", "DR", amount), new Entry("PLATFORM_CASH", "CR", amount)));
     }
 
     void recognizeNoShowFee(Map<String, Object> visit) {

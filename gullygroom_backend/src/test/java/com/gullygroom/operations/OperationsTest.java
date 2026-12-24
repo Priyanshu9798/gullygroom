@@ -970,6 +970,68 @@ class OperationsTest {
     }
 
     @Test
+    void salonFundedOffersPreservePlatformRevenueAndEnforceEligibilityAndBudget() {
+        prepare();
+        var salonOffers=new SalonOffers(db);
+        long owner=user(UUID.randomUUID()+"@example.invalid","OWNER");
+        long buyer=user(UUID.randomUUID()+"@example.invalid","CUSTOMER");
+        Instant monday=LocalDate.of(2026,12,28).atTime(10,0).atZone(ZoneId.of("Asia/Kolkata")).toInstant();
+        Instant from=Instant.now().minusSeconds(3600),until=Instant.now().plusSeconds(86400);
+        var split=PricingEngine.calculate(new PricingEngine.Policy(1,shop,1,PricingEngine.Model.CUSTOMER_PLUS_COMMISSION,
+            PricingEngine.PaymentMode.SPLIT,300,300,400,600,5000,0),new BigDecimal("100.00"),false);
+        var full=PricingEngine.calculate(new PricingEngine.Policy(1,shop,1,PricingEngine.Model.CUSTOMER_PLUS_COMMISSION,
+            PricingEngine.PaymentMode.FULL_ONLINE,300,300,400,600,5000,0),new BigDecimal("100.00"),false);
+        String[] kinds={"PERCENT","FIXED","COMBO","FIRST_VISIT","DAY_SPECIFIC","OFF_PEAK"};
+        for(int i=0;i<kinds.length;i++) {
+            var created=salonOffers.create(shop,owner,new SalonOffers.NewOffer("SALON"+i,"Salon offer "+i,kinds[i],
+                i==0?1000:0,i==0?0:1000,i==2?List.of(sid, sid+1):List.of(),i==4?1:null,
+                i==5?540:null,i==5?660:null,0,1000,1,from,until));
+            long id=((Number)created.get("id")).longValue();
+            db.update("update salon_offers set status='ACTIVE',approved_by=? where id=?",owner,id);
+            var applied=salonOffers.quote("SALON"+i,shop,buyer,i==2?List.of(sid,sid+1):List.of(sid),monday,
+                i==0?split:full);
+            assertThat(applied.savingsPaise()).isEqualTo(1000);
+            assertThat(applied.pricing().platformRevenuePaise()).isEqualTo(700);
+            assertThat(applied.pricing().salonAmountPaise()).isEqualTo(8600);
+            assertThat(applied.pricing().customerTotalPaise()).isEqualTo(9300);
+            assertThat(applied.pricing().platformChargePaise()).isEqualTo(i==0?700:9300);
+            if(i==0) {
+                UUID visit=UUID.randomUUID();
+                db.update("insert into gg_visits(id,shop,customer,staff,chair,service,starts,finishes,released,price,token,notes,state,source,method,deadline) values(?,?,?,?,?,?,now()+interval '2 hours',now()+interval '3 hours',now()+interval '3 hours',100,0,'','REQUESTED','ONLINE','AUTO',now()+interval '30 minutes')",visit,shop,buyer,staff,cid,sid);
+                salonOffers.reserve(id,buyer,visit,1000);
+                assertThatThrownBy(()->salonOffers.quote("SALON0",shop,buyer,List.of(sid),monday,split)).isInstanceOf(RuntimeException.class);
+                salonOffers.release(visit);
+                assertThat(db.queryForObject("select reserved_paise from salon_offers where id=?",Long.class,id)).isZero();
+            }
+        }
+    }
+
+    @Test
+    void salonDiscountIsSnapshottedOnHeldBookingAndFundedFromSalonBalance() {
+        prepare();
+        long admin=user(UUID.randomUUID()+"@example.invalid","ADMIN");
+        long buyer=user(UUID.randomUUID()+"@example.invalid","CUSTOMER");
+        var salonOffers=new SalonOffers(db);
+        var created=salonOffers.create(shop,owner,new SalonOffers.NewOffer("TRIMLESS","Trim discount","FIXED",0,500,
+            List.of(),null,null,null,0,500,1,Instant.now().minusSeconds(60),Instant.now().plusSeconds(3600)));
+        long offerId=((Number)created.get("id")).longValue();
+        db.update("update salon_offers set status='ACTIVE',approved_by=? where id=?",admin,offerId);
+        login(buyer);
+        var quote=visits.quote(new Allocation.Pick(shop,0,0,List.of(sid),Allocation.Mode.AUTO,bookingTime(),null,"TRIMLESS"));
+        assertThat(quote.salonOfferId()).isEqualTo(offerId);
+        assertThat(quote.salonOfferSavingsPaise()).isEqualTo(500);
+        assertThat(quote.pricing().customerTotalPaise()).isEqualTo(quote.pricing().serviceAmountPaise()+quote.pricing().customerFeePaise());
+        assertThat(quote.pricing().platformChargePaise()+quote.pricing().salonAmountPaise()).isEqualTo(quote.pricing().customerTotalPaise());
+        var hold=new Visits.Hold(UUID.randomUUID(),quote.pick(),quote.price(),quote.release(),false,"",quote.token(),quote.additional());
+        visits.hold(hold);
+        var saved=db.queryForMap("select salon_offer_id,salon_offer_savings_paise,service_amount_paise,customer_total_paise,salon_amount_paise,platform_charge_paise,pricing_locked from gg_visits where id=?",hold.id());
+        assertThat(saved).containsEntry("salon_offer_id",offerId).containsEntry("salon_offer_savings_paise",500L).containsEntry("pricing_locked",true);
+        assertThat(((Number)saved.get("customer_total_paise")).longValue())
+            .isEqualTo(((Number)saved.get("platform_charge_paise")).longValue()+((Number)saved.get("salon_amount_paise")).longValue());
+        assertThat(db.queryForObject("select reserved_paise from salon_offers where id=?",Long.class,offerId)).isEqualTo(500);
+    }
+
+    @Test
     void salonReferralEligibilityCountsOnlyCapturedCompletedBookings() {
         long referrerOwner=user(UUID.randomUUID()+"@example.invalid","OWNER");
         login(referrerOwner);
@@ -3785,7 +3847,7 @@ class OperationsTest {
         });
         assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(19);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(22);
         latest.validate();
         assertThat(legacy.queryForMap(audit)).isEqualTo(original);
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);

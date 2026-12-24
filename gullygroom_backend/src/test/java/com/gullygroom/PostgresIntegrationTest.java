@@ -82,7 +82,7 @@ class PostgresIntegrationTest {
         assertThat(config.target("25").load().migrate().migrationsExecuted).isEqualTo(7);
         assertThat(config.target("27").load().migrate().migrationsExecuted).isEqualTo(2);
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(19);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(22);
         latest.validate();
         assertThat(latest.migrate().migrationsExecuted).isZero();
         if(start==17) try(var connection=java.sql.DriverManager.getConnection(url,postgres.getUsername(),postgres.getPassword());

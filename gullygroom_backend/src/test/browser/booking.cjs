@@ -133,6 +133,7 @@ proxy.listen(0, "127.0.0.1", async () => {
         if (!(await services.nth(i).isChecked())) await services.nth(i).check();
       await page.getByLabel("Barber preference").selectOption({ index: 3 });
       await page.getByLabel("Date in India").fill(process.env.TEST_DATE);
+      await page.getByLabel("Salon offer code", { exact: true }).waitFor();
       await click("Find times");
       await click(/IST.*₹/);
       if (
@@ -165,6 +166,11 @@ proxy.listen(0, "127.0.0.1", async () => {
         .first()
         .waitFor();
       console.log("Browser verified", width);
+      if (process.env.GG_ROLE_SWEEP === "true" && index === 0)
+        await require("./route-sweep.cjs")(page, origin, "customer", [
+          "/account/bookings", "/account/profile", "/account/favorites",
+          "/account/notifications", "/account/support", "/shops",
+        ]);
       await page.close();
     }
     for (const role of ["owner", "staff"]) {
@@ -205,6 +211,14 @@ proxy.listen(0, "127.0.0.1", async () => {
         .getByText(/Example Studio 1.*Confirmed/)
         .first()
         .waitFor();
+      if (process.env.GG_ROLE_SWEEP === "true")
+        await require("./route-sweep.cjs")(page, origin, role, role === "owner" ? [
+          "/owner/dashboard", "/owner/calendar", "/owner/walk-ins", "/owner/services",
+          "/owner/staff", "/owner/holidays", "/owner/reviews", "/owner/referrals",
+          "/owner/offers", "/owner/settings", "/owner/approval", "/owner/onboarding",
+          "/owner/profile", "/owner/support", "/owner/chairs", "/owner/readiness",
+          "/owner/schedule", "/owner/barber",
+        ] : ["/staff/dashboard", "/staff/leave", "/staff/profile"]);
       await page.close();
     }
   } catch (e) {

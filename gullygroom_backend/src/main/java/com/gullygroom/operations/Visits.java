@@ -22,13 +22,15 @@ class Visits {
     private final VisitActions actions;
     private final PricingService pricing;
     private final OfferCampaigns offers;
+    private final SalonOffers salonOffers;
 
-    Visits(SalonAccess a, Allocation availability, VisitActions actions, PricingService pricing, OfferCampaigns offers) {
+    Visits(SalonAccess a, Allocation availability, VisitActions actions, PricingService pricing, OfferCampaigns offers, SalonOffers salonOffers) {
         this.a = a;
         this.availability = availability;
         this.actions = actions;
         this.pricing = pricing;
         this.offers=offers;
+        this.salonOffers=salonOffers;
     }
 
     private void require(boolean ok) {
@@ -149,9 +151,10 @@ class Visits {
     private Quote promote(Quote q,long customer) {
         var b=pricing.introductoryWaivers(q.pick().shop(),customer,q.pricing());
         var offer=offers.quote(q.pick().offerCode(),customer,b);
-        b=offer.pricing();
-        return new Quote(q.pick(),q.price(),b.onlineAmount(),q.completion(),q.release(),q.barber(),q.seat(),
-            q.items(),q.additional(),b.salonAmount(),b,offer.campaign(),offer.savingsPaise());
+        var salonOffer=salonOffers.quote(q.pick().salonOfferCode(),q.pick().shop(),customer,q.pick().services(),q.pick().start(),offer.pricing());
+        b=salonOffer.pricing();
+        return new Quote(q.pick(),b.serviceAmount(),b.onlineAmount(),q.completion(),q.release(),q.barber(),q.seat(),
+            q.items(),q.additional(),b.salonAmount(),b,offer.campaign(),offer.savingsPaise(),salonOffer.offerId(),salonOffer.savingsPaise());
     }
 
     static String hash(Object value) {
@@ -294,6 +297,7 @@ class Visits {
         );
         snapshot(h.id(), r);
         offers.reserve(r.offerCampaignId(),user,h.id(),r.offerSavingsPaise());
+        salonOffers.reserve(r.salonOfferId(),user,h.id(),r.salonOfferSavingsPaise());
         savePricingSnapshot(h.id(), r.pricing(), !deferPricingLock);
         return Map.of("id", h.id());
     }
