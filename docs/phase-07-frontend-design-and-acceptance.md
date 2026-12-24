@@ -47,6 +47,6 @@ The available local Edge browser verified the representative authenticated journ
 - Complete the required redesign review across all customer, owner and staff screens and remaining admin screens.
 - Add configuration and settlement actions only after local operator permissions and provider workflows have passed regression review; actual financial values must continue to come from backend APIs.
 - Add admin-specific modules only after their backend APIs exist; do not fill financial or operational views with sample figures.
-- Verify authenticated admin routes with browser interaction and complete an axe-core accessibility audit when that tool is available.
+- Complete an axe-core accessibility audit when that tool is available and extend authenticated admin browser coverage to every route.
 - Verify the new campaign, referral and notification flows on customer, owner and admin routes at mobile and desktop sizes.
 - Configure and verify separate admin hosting with approved identity/access protection and backend origin settings before exposing it.

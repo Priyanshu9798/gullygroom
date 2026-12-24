@@ -44,7 +44,7 @@
 - Customer full frontend tests: 144 passed across 14 files.
 - Admin full frontend tests: 140 passed across 14 files, including 2 new route access tests.
 - ESLint passed for both frontends; admin `tsc --noEmit` passed.
-- A broad OperationsTest run before the final migration fixes passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. Targeted pricing/payment tests pass, but the full suite has not been rerun after these changes.
+- An earlier OperationsTest run exposed four legacy data constraint cases and one database connection contention case. Migration handling and test pool capacity were adjusted; the final backend regression below passed after those changes.
 - Final backend regression: 217 tests, 0 failures, 0 errors, 1 skipped across 21 Surefire reports; OperationsTest 125/125 and PostgreSQL integration 9/9. Browser is opt-in and ran separately.
 - Final customer Vitest: 144/144; final admin Vitest: 141/141 with one worker. Both lint checks, admin TypeScript typecheck and production builds passed.
 - Seeded Edge browser test: 1/1 passed. It exercised customer booking and notifications at 1366 and 390 px, owner at 1366 px, staff at 390 px, and the dedicated admin review/moderation flow at desktop and mobile sizes. Screenshots are local in `gullygroom_backend/target/phase07-browser/`. Accessible label and named-button queries passed; no axe audit is claimed.
