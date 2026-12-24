@@ -41,8 +41,10 @@
 
 - Existing server-side admin role checks and backend APIs are reused by the new app.
 - Separate hosting, MFA acceptance, approved identity/access protection, direct-origin bypass protection and deployment CORS/session configuration are not verified.
+- Razorpay key ID, secret and webhook secret are absent from the local environment; no test-mode hosted acceptance can run until those are configured. Development hosting URLs/access approvals are also unavailable in this worktree.
 - Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots, split/full-online quote calculations, capture idempotency, local financial journal and configurable cancellation/refund rules are implemented. Full-online remains gated. Route payouts, settlement processing, reconciliation, dispute workflows and complete refund acceptance remain unimplemented and unverified.
 - No real-money payment or refund was performed.
+- No infrastructure telemetry provider or Development deployment is configured, so hosted health/financial monitoring metrics are unavailable rather than zero.
 
 ## Not implemented
 
