@@ -4,7 +4,7 @@
 
 - Branch: `feature/phase-07-payments-settlements`
 - Starting baseline: `aac87d1` (`origin/main`, fetched before edits)
-- Frontend implementation commit: `1ea63b1`
+- Frontend implementation commit: `348da0d`
 - Development and Production deployment URLs: none
 
 ## Delivered in this worktree
