@@ -3,7 +3,7 @@
 ## Release identity
 
 - Branch: `feature/phase-07-payments-settlements`
-- Starting baseline for this continuation: `b82d315` on `feature/phase-07-payments-settlements`
+- Starting baseline for this continuation: `b82d315`; latest independent-work baseline: `ea5d395`
 - Frontend implementation commit: `348da0d`
 - Development and Production deployment URLs: none
 
@@ -33,6 +33,9 @@
 - Connected the customer notification page to the durable booking inbox API with mark-read actions. Existing customized booking emails are delivered through the retryable inbox worker.
 - Split captures journal only money collected by the platform. Salon service balance paid directly at the salon is not posted as platform cash or salon payable. Full-online captures retain salon payable, and Route payout execution remains disabled.
 - Added V46 audited admin dispute triage with operator notes. Only signed provider events can record won, lost, or closed outcomes.
+- Added V47 salon-funded percentage, fixed, combo, first-visit, day-specific and off-peak offers. Owner drafts require admin approval; quote and booking snapshots retain the offer and savings. The discount reduces the salon-funded service portion and payable, while platform fee and commission accounting remain separate. Offer use is reserved during the booking transaction and consumed or released with its lifecycle.
+- Added V48 verified Route linked-account records and V49 one-time provider dispute action claims. Admin APIs expose transfer preview, reconciliation, linked-account verification and provider dispute contest/accept. Provider mutations are disabled by default. Transfer execution checks service completion, captured payment, refund/dispute holds, verified account and settlement eligibility; ambiguous transfers require reconciliation rather than blind retry. Confirmed settlements create an idempotent, balanced payable-to-cash journal.
+- Connected customer offer selection, owner offer submission, admin offer review, provider action previews and dispute actions to backend APIs. Financial dashboards use backend values.
 
 ## Verification
 
@@ -49,13 +52,17 @@
 - Final customer Vitest: 144/144; final admin Vitest: 141/141 with one worker. Both lint checks, admin TypeScript typecheck and production builds passed.
 - Seeded Edge browser test: 1/1 passed. It exercised customer booking and notifications at 1366 and 390 px, owner at 1366 px, staff at 390 px, and the dedicated admin review/moderation flow at desktop and mobile sizes. Screenshots are local in `gullygroom_backend/target/phase07-browser/`. Accessible label and named-button queries passed; no axe audit is claimed.
 - Docker Compose configuration and local backend image build (`gullygroom-phase07:local-acceptance`) passed. Hosted Razorpay acceptance remains unavailable.
-- Subsequent Stratus monitoring change: focused `AdminInfrastructureControllerTest` passed 1/1, backend compilation passed, and admin lint/build passed. The earlier complete regression predates this change; a new final release cycle is still required after the remaining Phase 07 work is integrated.
-- Headless Chrome mock-mode login visual check passed at 1440×1000 and 390×844. Mobile document/body scroll widths measured 390 px. Chrome accessibility tree exposed the main heading, labeled email/password fields and named buttons. Axe-core is not installed; no full route or axe audit is claimed.
+- Subsequent Stratus monitoring change: focused `AdminInfrastructureControllerTest` passed 1/1, backend compilation passed, and admin lint/build passed. The current integrated release cycle below includes this change.
+- Headless Chrome mock-mode login visual check passed at 1440×1000 and 390×844. Mobile document/body scroll widths measured 390 px. Chrome accessibility tree exposed the main heading, labeled email/password fields and named buttons. A later axe-core route audit is recorded below.
 - Targeted cancellation tests passed against PostgreSQL Testcontainers through V36: configured late-cancellation deduction, no-show commission-only refund, salon cancellation full refund, and append-only refund request/completion events.
 - PostgreSQL Testcontainers applied V37 and verified both active-service occupancy indexes.
 - Focused PostgreSQL Testcontainers checks passed for deferred revenue recognition at completion, dispute webhook event deduplication, OTP check-in attempt counting and one-time use, and first-booking/salon introductory waivers including zero-advance confirmation. Flyway applied through V42 in the passing promotion test.
 - Latest focused PostgreSQL Testcontainers run passed 4/4 for campaign budget reservation/release/retry, customer referral safeguards, salon referral attribution, and legacy migration upgrade count; Flyway applied through V45. Backend compilation also passed after the referral and offer integration.
 - Latest admin build emits a 431.61 kB raw / 136.49 kB gzip entry, a 9.55 kB finance route, and a 6.27 kB campaign route. Customer entry is 464.39 kB raw / 144.21 kB gzip. The old 559.50 kB admin warning is resolved by route splitting.
+- Current integrated backend release run: 228 tests, 0 failures, 0 errors, 2 skipped across 24 Surefire reports, including migrations through V49. The photo rejection case was adjusted to retry only the existing decoder-busy interval after an asynchronous child shutdown; its targeted rerun passed. Provider action contract/service tests and salon offer eligibility, quote, snapshot and budget checks passed. This current result supersedes earlier test counts above.
+- Current customer and admin lint and production builds passed. Customer entry is 464.50 kB raw / 144.22 kB gzip; admin entry is 431.61 kB raw / 136.49 kB gzip with finance and campaign route chunks. Docker Compose configuration and local backend image build passed after V49.
+- Final isolated frontend regression passed: customer Vitest 144/144 across 14 files; admin Vitest 141/141 across 14 files. The booking test mock now accounts for the new salon-offer lookup. An admin route timing failure under simultaneous builds/tests passed on targeted rerun and in the isolated full suite.
+- The final authenticated browser rerun after the UI changes passed: customer 12, owner 36, staff 6 and admin 14 route/viewport views (68 total), with zero reported overflow, unnamed buttons, unlabeled fields, missing image alternatives, page errors or axe WCAG 2 A/AA and 2.1 AA violations. It checks rendered states only; manual keyboard and screen-reader review remain.
 
 ## Security and payment status
 
@@ -63,16 +70,16 @@
 - Phase 06.2 identifies the approved Development Catalyst project `75931000000070001`, AppSail service `gullygroom-backend` and Slate site `gullygroom-frontend`. Phase 07 needs a separate admin Slate application and approved access protection; its name, MFA enforcement, direct-origin bypass protection and deployment CORS/session configuration are not verified. The existing Development targets need environment and access checks before a new deployment, not a fresh selection request.
 - The separate admin hosting boundary and release checks are prepared in [phase-07-development-admin-hosting.md](phase-07-development-admin-hosting.md). No new admin Slate target or MFA gate was provisioned.
 - Razorpay key ID, secret and webhook secret are absent from the local environment; no test-mode hosted acceptance can run until those are configured. Development hosting URLs/access details are also unavailable in this worktree.
-- Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots, deferred platform revenue, split/full-online quote calculations, capture idempotency, signed webhook validation, provider event deduplication, dispute ingestion and settlement eligibility/reconciliation records are implemented locally. Route payouts remain disabled pending provider eligibility and live acceptance; settlement payout execution is not implemented.
+- Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots, deferred platform revenue, split/full-online quote calculations, capture idempotency, signed webhook validation, provider event deduplication, dispute ingestion and settlement eligibility/reconciliation records are implemented locally. Provider action contracts and guarded Route transfer code are implemented and tested with mocks; actual Route execution remains disabled pending provider eligibility and authorized live acceptance.
 - No real-money payment or refund was performed.
 - No infrastructure telemetry provider or Development deployment is configured, so hosted health/financial monitoring metrics are unavailable rather than zero.
 
 ## Not implemented
 
-Pricing/snapshots, payment capture, deferred journal, cancellation/refund request handling, check-in OTP, occupancy protection, customer/salon referral attribution, budgeted platform fee/commission waiver reservations and audited internal dispute triage are implemented locally and tested. The originally requested owner-created salon-funded percentage, fixed-service, combo, first-visit, day-specific and off-peak offers are not implemented. Provider dispute responses, Razorpay Route payout execution and settlement payout actions are not implemented and stay disabled. Referral reward policies have no approved amounts. A complete route-by-route redesign and axe audit, hosted acceptance, and provider live verification remain outstanding.
+Referral reward policies have no approved amounts. Provider mutations, hosted acceptance, access-protected admin hosting and provider live verification remain outstanding. No real Route payout is authorized.
 
 ## Acceptance decision
 
-- Development GO: **NO-GO** for deployment. Existing Development AppSail and customer Slate targets are documented, but Phase 07's remaining local implementation, protected Razorpay test credentials, the separate admin hosting/access boundary and hosted synthetic acceptance are incomplete. Real payout execution remains disabled.
+- Development GO: **NO-GO** for deployment. Existing Development AppSail and customer Slate targets are documented, but protected Razorpay test credentials, the separate admin hosting/access boundary and hosted synthetic acceptance are incomplete. Real payout execution remains disabled.
 - Production GO: **NO-GO**. No production deployment or access-control review was performed.
 - Owner actions after local acceptance: provide protected Razorpay test credentials and approve the separate Development admin Slate identity/access and MFA boundary. Existing Development AppSail and customer Slate targets are already recorded in Phase 06.2. Referral reward values remain unset pending an approved amount; Route payout activation remains blocked on Razorpay eligibility and live acceptance. No owner action is currently needed to continue independent local implementation.

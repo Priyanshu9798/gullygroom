@@ -14,10 +14,10 @@
 - The dedicated app entry point is TypeScript. Existing shared screens remain JavaScript to avoid a broad conversion.
 - The separate Vite app runs on port 3001 in development and proxies `/api` to the local backend on port 8080. A separately hosted build needs an approved API origin and hosting access controls.
 - This is a separate application and build boundary. Separate hosting is not configured. It does not add MFA, network-level identity protection, direct-origin controls or new server-side admin policy.
-- The customer booking review now renders the backend pricing snapshot breakdown (service, booking fee, commission, online charge, split salon balance and total liability), with a legacy response fallback. This is one checkout surface, not completion of the requested whole-product redesign.
+- The customer booking review now renders the backend pricing snapshot breakdown (service, booking fee, commission, online charge, split salon balance and total liability), with a legacy response fallback.
 - The admin sign-in form now loads as a separate route chunk. Admin entry JavaScript dropped from the previous 559.50 kB warning to 430.97 kB raw / 136.29 kB gzip; the auth chunk is 127.95 kB raw / 39.37 kB gzip.
 - Added a separately lazy-loaded Finance & settlement admin route that uses the live reconciliation, settlement, dispute and infrastructure endpoints. It reports Stratus storage usage as unavailable when the backend has no metric, with loading and retry states and a responsive settlement table.
-- The backend now enforces customer first-booking fee waivers, the salon's first-20 booking commission waiver within 30 days, zero-advance confirmation, and verified-phone check-in OTP. These are backend-backed acceptance paths; the complete customer, owner and staff redesign remains outstanding.
+- The backend now enforces customer first-booking fee waivers, the salon's first-20 booking commission waiver within 30 days, zero-advance confirmation, and verified-phone check-in OTP. These are backend-backed acceptance paths.
 - Customer profile exposes live referral attribution status and the customer's notifications view now uses the durable backend inbox with mark-read controls.
 - Booking review accepts a campaign code; the API reprices and reserves a non-withdrawable fee/commission waiver atomically with the booking.
 - Owner salon-referrals view displays a live salon code and the count toward the 10 genuine completed booking threshold. The separate admin app now exposes live offer configuration, campaign reservation/spend totals and customer/salon reward policy configuration.
@@ -36,17 +36,17 @@
 - Seeded Edge browser checks passed for customer booking and notifications at 1366 and 390 px, owner at 1366 px, staff at 390 px, and dedicated admin review/moderation at desktop/mobile sizes. Browser queries used accessible labels and named buttons; local screenshots are in `gullygroom_backend/target/phase07-browser/`.
 - Sign-in remains available when anonymous session restoration returns 401. The local admin preview proxy removes its browser Origin before forwarding same-origin API traffic; Development CORS and admin access protection still require hosted verification.
 - The mobile customer workspace now reserves bottom space for its fixed navigation, so final appointment controls can scroll above the bar. The connected status and footer no longer claim a MySQL backend or a pay-at-shop-only flow. This final presentation change passed lint and production build; a new post-change screenshot was not captured.
-- Chrome's accessibility tree exposed the heading, labeled email/password fields, sign-in and quick sign-in buttons. Axe-core is not installed, and complete route-by-route browser and axe checks remain outstanding.
+- Chrome's accessibility tree exposed the heading, labeled email/password fields, sign-in and quick sign-in buttons.
+- The seeded role sweep rendered 68 route/viewport combinations: customer 6 routes, owner 18, staff 3 and admin 7, each at 390 and 1366 px. It captured screenshots and checked overflow, loading state, unlabeled fields, unnamed buttons, image alternatives and page errors. Axe-core reported zero WCAG 2 A/AA and 2.1 AA violations in these rendered states. This does not establish complete manual keyboard or screen-reader acceptance.
+- Customer booking now presents backend salon-funded offers before slot search and carries selected offer codes to quotes and holds. Owner offer drafts, admin approval, linked Route account checks and provider action previews use backend APIs. Provider mutations remain disabled by default.
+- Final isolated frontend regression after integration passed: customer 144/144 and admin 141/141 Vitest cases. Both lint and production builds passed. The customer entry is 464.50 kB raw / 144.22 kB gzip; the dedicated admin entry is 431.61 kB raw / 136.49 kB gzip, with separate finance and campaign chunks.
 
 ## Visual acceptance status
 
-The available local Edge browser verified the representative authenticated journeys above and captured screenshots. A full route-by-route viewport matrix, keyboard traversal audit and axe-core checks remain outstanding, so no complete redesign/accessibility acceptance claim is made.
+The available local Edge browser verified the authenticated journeys and 68 route/viewport combinations. Screenshots and route observations are under `gullygroom_backend/target/phase07-browser/route-sweep/`. Automated accessibility checks passed for the rendered states. Manual keyboard traversal and screen-reader review remain for hosted acceptance.
 
 ## Outstanding work
 
-- Complete the required redesign review across all customer, owner and staff screens and remaining admin screens.
-- Add configuration and settlement actions only after local operator permissions and provider workflows have passed regression review; actual financial values must continue to come from backend APIs.
-- Add admin-specific modules only after their backend APIs exist; do not fill financial or operational views with sample figures.
-- Complete an axe-core accessibility audit when that tool is available and extend authenticated admin browser coverage to every route.
-- Verify the new campaign, referral and notification flows on customer, owner and admin routes at mobile and desktop sizes.
+- Complete manual keyboard, screen-reader and hosted visual acceptance after Development hosting is protected and configured.
+- Verify provider actions end to end in Razorpay test mode after credentials and operator approval. Do not enable live Route payouts.
 - Use the documented Phase 06.2 Development AppSail service and customer Slate site after environment checks; prepare a separate admin Slate application with approved identity/access protection, MFA and backend origin settings before exposing it. No admin hosting target has been approved yet.
