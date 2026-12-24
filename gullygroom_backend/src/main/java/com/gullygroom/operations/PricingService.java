@@ -65,7 +65,7 @@ class PricingService {
         if ("WALK_IN".equals(quote.paymentMode())) return quote;
         db.queryForObject("select id from shops where id=? for update",Long.class,shop);
         boolean firstCustomerBooking=db.queryForObject(
-            "select not exists(select 1 from gg_visits where customer=?)",Boolean.class,customer);
+            "select not exists(select 1 from gg_visits where customer=? and state not in ('EXPIRED','DECLINED','CANCELLED'))",Boolean.class,customer);
         PricingEngine.Breakdown result=firstCustomerBooking ? quote.waiveCustomerFee() : quote;
         var salon=db.queryForMap("select introduction_started_at, introduction_started_at>now()-interval '30 days' active from shops where id=?",shop);
         if (Boolean.TRUE.equals(salon.get("active"))) {

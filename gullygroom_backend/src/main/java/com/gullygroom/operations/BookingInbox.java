@@ -62,9 +62,13 @@ class BookingInbox {
                 "select coalesce((select reminder_email from booking_preferences where recipient=?),true)",
                 Boolean.class,
                 actor
-            )
+            ),
+            "unread", a.db.queryForObject("select count(*) from booking_inbox where recipient=? and not obsolete and read_at is null",Long.class,actor)
         );
     }
+
+    @GetMapping("/page")
+    public Object pageData(@RequestParam(defaultValue="0") long before){ return page(before); }
 
     @PostMapping("/{id}/read")
     public Object mark(@PathVariable long id) {

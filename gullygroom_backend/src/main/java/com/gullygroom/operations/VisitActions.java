@@ -23,9 +23,13 @@ class VisitActions {
     private final CancellationPolicyService cancellations;
     private final FinancialLedger ledger;
     private final VisitCheckinOtp checkinOtp;
+    private final CustomerReferrals referrals;
+    private final OfferCampaigns offers;
+    private final SalonReferrals salonReferrals;
 
     VisitActions(SalonAccess a, Allocation availability, Clock clock, VisitPayments payments,
-        CancellationPolicyService cancellations, FinancialLedger ledger, VisitCheckinOtp checkinOtp) {
+        CancellationPolicyService cancellations, FinancialLedger ledger, VisitCheckinOtp checkinOtp, CustomerReferrals referrals,
+        OfferCampaigns offers, SalonReferrals salonReferrals) {
         this.a = a;
         this.availability = availability;
         this.clock = clock;
@@ -33,6 +37,9 @@ class VisitActions {
         this.cancellations = cancellations;
         this.ledger = ledger;
         this.checkinOtp = checkinOtp;
+        this.referrals=referrals;
+        this.offers=offers;
+        this.salonReferrals=salonReferrals;
     }
 
     private static void require(boolean ok) {
@@ -191,7 +198,7 @@ class VisitActions {
             }
             case "checkin" -> {
                 require(state.equals("CONFIRMED") && !now.isBefore(start.minusSeconds(1800)));
-                require(body != null && checkinOtp.verify(id, body.otp()));
+                if(v.get("customer")!=null) require(body != null && checkinOtp.verify(id, body.otp()));
                 yield "CHECKED_IN";
             }
             case "start" -> {
@@ -252,8 +259,14 @@ class VisitActions {
                     next.equals("NO_SHOW") ? "NO_SHOW_COMMISSION" : "CANCELLATION", actor);
             }
         }
-        if (next.equals("DONE")) ledger.recognizeServiceCompletion(v);
+        if (next.equals("DONE")) {
+            ledger.recognizeServiceCompletion(v);
+            referrals.completedVisit(id);
+            if("ONLINE".equals(v.get("source"))) salonReferrals.completed(id);
+            offers.complete(id);
+        }
         if (next.equals("NO_SHOW")) ledger.recognizeNoShowFee(v);
+        if (Set.of("CANCELLED","NO_SHOW","DECLINED").contains(next)) offers.release(id);
         return Map.of("state", next);
     }
 }

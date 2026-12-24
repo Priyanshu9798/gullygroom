@@ -69,6 +69,9 @@ abstract class BrowserFixture {
     @Autowired Allocation allocator;
     @Autowired VisitPayments payments;
     @Autowired VisitCheckinOtp checkinOtp;
+    @Autowired CustomerReferrals referrals;
+    @Autowired OfferCampaigns offers;
+    @Autowired SalonReferrals salonReferrals;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     // Advance the test attendance clock to the slot. Use the real owner policy and lifecycle.
@@ -79,7 +82,7 @@ abstract class BrowserFixture {
             """,address);
         var id=(UUID)visit.get("id");
         var clock=Clock.fixed(((java.sql.Timestamp)visit.get("starts")).toInstant(),ZoneOffset.UTC);
-        var actions=new VisitActions(new SalonAccess(db),allocator,clock,payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+        var actions=new VisitActions(new SalonAccess(db),allocator,clock,payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp,referrals,offers,salonReferrals);
         var customerId=db.queryForObject("select customer from gg_visits where id=?",Long.class,id);
         db.update("update users set mobile_e164=?,mobile_verified=true where id=?","+1555"+String.format(Locale.ROOT,"%08d",customerId),customerId);
         var jwt=org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
@@ -138,6 +141,23 @@ abstract class BrowserFixture {
         )
             .when(gateway)
             .fetch(anyString());
+        Process adminPreview=null;
+        int adminPort=0;
+        if(completed!=null) {
+            try(var socket=new java.net.ServerSocket(0)){adminPort=socket.getLocalPort();}
+            var adminDir=java.nio.file.Path.of("..","gullygroom_admin").toAbsolutePath().normalize().toFile();
+            var adminCommand=new ProcessBuilder("npm.cmd","run","preview","--","--host","127.0.0.1","--port",Integer.toString(adminPort),"--strictPort");
+            adminCommand.directory(adminDir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+            adminCommand.environment().put("GG_API_PROXY_TARGET","http://127.0.0.1:"+port);
+            adminPreview=adminCommand.start();
+            var client=java.net.http.HttpClient.newHttpClient();
+            var deadline=System.nanoTime()+java.time.Duration.ofSeconds(30).toNanos();
+            while(System.nanoTime()<deadline) {
+                try {var response=client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:"+adminPort+"/login")).timeout(java.time.Duration.ofSeconds(2)).GET().build(),java.net.http.HttpResponse.BodyHandlers.discarding());if(response.statusCode()<500)break;}
+                catch(Exception starting){Thread.sleep(250);}
+                if(!adminPreview.isAlive())throw new IllegalStateException("Dedicated admin preview exited before it became available.");
+            }
+        }
         var runner = new ProcessBuilder("node", "src/test/browser/booking.cjs")
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.PIPE);
@@ -148,6 +168,7 @@ abstract class BrowserFixture {
             .environment()
             .put("TEST_DATE", LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(2).toString());
         if(completed!=null) runner.environment().put("TEST_COMPLETED",completed.toString());
+        if(completed!=null) runner.environment().put("TEST_ADMIN_ORIGIN","http://127.0.0.1:"+adminPort);
         if (mailbox != null) runner.environment().put("TEST_MAILBOX", mailbox.toString());
         var proc = runner.start();
         try {
@@ -156,6 +177,7 @@ abstract class BrowserFixture {
             assertThat(proc.exitValue()).isZero();
         } finally {
             if (proc.isAlive()) proc.destroyForcibly();
+            if(adminPreview!=null&&adminPreview.isAlive())adminPreview.destroyForcibly();
         }
     }
 }

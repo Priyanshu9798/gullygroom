@@ -32,10 +32,14 @@ public class AuthController {
 
     private final AuthService authService;
     private final AuthProperties authProperties;
+    private final com.gullygroom.operations.CustomerReferrals referrals;
+    private final com.gullygroom.operations.SalonReferrals salonReferrals;
 
-    public AuthController(AuthService authService, AuthProperties authProperties) {
+    public AuthController(AuthService authService, AuthProperties authProperties, com.gullygroom.operations.CustomerReferrals referrals, com.gullygroom.operations.SalonReferrals salonReferrals) {
         this.authService = authService;
         this.authProperties = authProperties;
+        this.referrals = referrals;
+        this.salonReferrals=salonReferrals;
     }
 
     @GetMapping("/csrf")
@@ -54,6 +58,8 @@ public class AuthController {
             @Valid @RequestBody AuthDtos.RegisterRequest body,
             HttpServletRequest request
     ) {
+        if(body.role()==com.gullygroom.user.UserRole.CUSTOMER) referrals.validateForRegistration(body.referralCode(), body.role().name());
+        else if(body.role()==com.gullygroom.user.UserRole.OWNER) salonReferrals.validateForRegistration(body.referralCode());
         UserAccount account = authService.register(
                 body.fullName(),
                 body.email(),
@@ -62,6 +68,8 @@ public class AuthController {
                 body.role(),
                 body.termsAccepted(),
                 request);
+        if(body.role()==com.gullygroom.user.UserRole.CUSTOMER) referrals.attach(account.getId(), body.referralCode());
+        if(body.role()==com.gullygroom.user.UserRole.OWNER) salonReferrals.attachOwner(account.getId(),body.referralCode());
         return new AuthDtos.RegisterResponse(
                 account.getId(),
                 account.getEmail(),

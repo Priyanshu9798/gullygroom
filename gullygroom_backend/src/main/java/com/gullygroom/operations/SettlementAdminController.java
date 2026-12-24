@@ -43,6 +43,15 @@ class SettlementAdminController {
     @GetMapping("/settlement-policy")
     Map<String,Object> policy() { return db.queryForMap("select route_eligible,payouts_enabled,updated,updated_by from settlement_policy where singleton=true"); }
 
+    @GetMapping("/ledger")
+    List<Map<String,Object>> ledger(){return db.queryForList("""
+        select account,
+          coalesce(sum(amount_paise) filter(where side='DR'),0)::bigint debits_paise,
+          coalesce(sum(amount_paise) filter(where side='CR'),0)::bigint credits_paise,
+          (coalesce(sum(amount_paise) filter(where side='CR'),0)-coalesce(sum(amount_paise) filter(where side='DR'),0))::bigint net_credit_paise
+        from financial_entries group by account order by account
+        """);}
+
     @PostMapping("/settlements/reconcile")
     @Transactional
     Map<String,Object> reconcile() {

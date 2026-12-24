@@ -743,6 +743,11 @@ class OperationsTest {
 
     @Autowired
     VisitCheckinOtp checkinOtp;
+    @Autowired
+    CustomerReferrals referrals;
+    @Autowired
+    OfferCampaigns offers;
+    @Autowired SalonReferrals salonReferrals;
 
     @Autowired
     CancellationPolicyService cancellationPolicies;
@@ -823,6 +828,7 @@ class OperationsTest {
         assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "capture:" + pid)).isOne();
         assertThat(db.queryForObject("select coalesce(sum(e.amount_paise),0)::bigint from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=? and e.account='COMMISSION_DEFERRED' and e.side='CR'", Long.class, "capture:" + pid)).isEqualTo(500L);
         assertThat(db.queryForObject("select count(*) from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=? and e.account='COMMISSION_REVENUE'", Integer.class, "capture:" + pid)).isZero();
+        assertThat(db.queryForObject("select count(*) from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=? and e.account='SALON_PAYABLE'", Integer.class, "capture:" + pid)).isZero();
         assertThat(db.queryForObject("""
             select sum(e.amount_paise) filter(where side='DR')=sum(e.amount_paise) filter(where side='CR')
             from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=?
@@ -869,6 +875,13 @@ class OperationsTest {
             "dsp_" + shop)).isEqualTo("OPEN");
         assertThat(db.queryForObject("select count(*) from payment_dispute_events where event_id=?", Integer.class,
             "evt_dispute_" + shop)).isOne();
+        long admin=user(UUID.randomUUID()+"@example.invalid","ADMIN");
+        var jwt=Jwt.withTokenValue("admin").subject(Long.toString(admin)).header("alg","RS256").build();
+        var managed=new DisputeAdminController(db).triage("dsp_"+shop,jwt,
+            new DisputeAdminController.Triage("Review evidence and prepare provider response",true));
+        assertThat(managed).containsEntry("status","ACTION_REQUIRED");
+        assertThat(db.queryForMap("select actor_user_id,detail from payment_dispute_events where provider_id=? and actor_user_id is not null","dsp_"+shop))
+            .containsEntry("actor_user_id",admin).containsEntry("detail","Review evidence and prepare provider response");
     }
 
     @Test
@@ -881,7 +894,7 @@ class OperationsTest {
         String correct=issueCheckinCode(h.id());
         String wrong=correct.equals("000000") ? "000001" : "000000";
         var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments,
-            new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+            new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp,referrals,offers,salonReferrals);
         assertThatThrownBy(()->actions.apply(h.id(),"checkin",new Visits.Decision("checkin",null,wrong),10))
             .isInstanceOf(RuntimeException.class);
         assertThat(db.queryForObject("select attempts from visit_checkin_otps where visit=?",Integer.class,h.id())).isEqualTo(1);
@@ -915,6 +928,59 @@ class OperationsTest {
         assertThat(db.queryForMap("select pricing_customer_fee_waived,pricing_salon_commission_waived,token from gg_visits where id=?",secondHold.id()))
             .containsEntry("pricing_customer_fee_waived",false).containsEntry("pricing_salon_commission_waived",true).containsEntry("token",300);
         verify(gateway,never()).create(any(),anyInt());
+    }
+
+    @Test
+    void customerReferralCodesLinkOnlyCustomerRegistrationsAndDoNotInventRewardValues() {
+        long referrer=user(UUID.randomUUID()+"@example.invalid","CUSTOMER");
+        login(referrer);
+        var created=referrals.mine();
+        String code=(String)created.get("code");
+        assertThat(code).startsWith("GG");
+        assertThat(created.get("rewardConfigured")).isEqualTo(false);
+        assertThat(created.get("rewardAmountPaise")).isNull();
+        assertThatThrownBy(()->referrals.validateForRegistration(code,"OWNER")).isInstanceOf(RuntimeException.class);
+        long invitee=user(UUID.randomUUID()+"@example.invalid","CUSTOMER");
+        referrals.validateForRegistration(code,"CUSTOMER");
+        referrals.attach(invitee,code);
+        assertThat(db.queryForMap("select referrer,invitee,status from customer_referrals where invitee=?",invitee))
+            .containsEntry("referrer",referrer).containsEntry("invitee",invitee).containsEntry("status","REGISTERED");
+        assertThatThrownBy(()->referrals.attach(referrer,code)).isInstanceOf(RuntimeException.class);
+    }
+
+    @Test
+    void campaignReservationsAreAtomicAndReleasedUsesCanRetry() {
+        prepare();
+        long admin=user(UUID.randomUUID()+"@example.invalid","ADMIN");
+        long buyer=user(UUID.randomUUID()+"@example.invalid","CUSTOMER");
+        var campaign=offers.create(new OfferCampaigns.NewCampaign("SAVEFEE","Fee waiver","CUSTOMER_FEE_WAIVER",300,
+            Instant.now().minusSeconds(60),Instant.now().plusSeconds(3600),2,"ACTIVE"),admin);
+        long campaignId=((Number)campaign.get("id")).longValue();
+        var base=PricingEngine.calculate(new PricingEngine.Policy(1,shop,1,PricingEngine.Model.CUSTOMER_PLUS_COMMISSION,PricingEngine.PaymentMode.SPLIT,300,300,400,600,5000,0),new BigDecimal("100.00"),false);
+        var applied=offers.quote("SAVEFEE",buyer,base);
+        assertThat(applied.savingsPaise()).isEqualTo(300);
+        UUID one=UUID.randomUUID(),two=UUID.randomUUID();
+        db.update("insert into gg_visits(id,shop,customer,staff,chair,service,starts,finishes,released,price,token,notes,state,source,method,deadline) values(?,?,?,?,?,?,now()+interval '2 hours',now()+interval '3 hours',now()+interval '3 hours',100,0,'','REQUESTED','ONLINE','AUTO',now()+interval '30 minutes'),(?,?,?,?,?,?,now()+interval '4 hours',now()+interval '5 hours',now()+interval '5 hours',100,0,'','REQUESTED','ONLINE','AUTO',now()+interval '30 minutes')",
+            one,shop,buyer,staff,cid,sid,two,shop,user(UUID.randomUUID()+"@example.invalid","CUSTOMER"),staff,cid,sid);
+        offers.reserve(campaignId,buyer,one,300);
+        assertThatThrownBy(()->offers.reserve(campaignId,buyer,two,300)).isInstanceOf(RuntimeException.class);
+        offers.release(one);
+        offers.reserve(campaignId,buyer,two,300);
+        assertThat(db.queryForObject("select reserved_paise from offer_campaigns where id=?",Long.class,campaignId)).isEqualTo(300);
+    }
+
+    @Test
+    void salonReferralEligibilityCountsOnlyCapturedCompletedBookings() {
+        long referrerOwner=user(UUID.randomUUID()+"@example.invalid","OWNER");
+        login(referrerOwner);
+        long referrerShop=db.queryForObject("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Referral Studio',?,'GENTS','ACTIVE') returning id",Long.class,referrerOwner,UUID.randomUUID().toString());
+        var details=salonReferrals.mine(referrerShop);
+        String code=(String)details.get("code");
+        assertThat(code).startsWith("GS");
+        long referredOwner=user(UUID.randomUUID()+"@example.invalid","OWNER");
+        long referredShop=db.queryForObject("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Referred Studio',?,'GENTS','ACTIVE') returning id",Long.class,referredOwner,UUID.randomUUID().toString());
+        salonReferrals.attach(referredShop,code);
+        assertThat(db.queryForObject("select genuine_completed_bookings from salon_referrals where referred_shop=?",Integer.class,referredShop)).isZero();
     }
 
     @Test
@@ -1136,8 +1202,8 @@ class OperationsTest {
             long edge=switch(action){case "checkin" -> -1800; case "stop" -> 0; default -> 600;};
             for(int delta:List.of(-1,0,1)) {
                 var server=Clock.fixed(clockStart.plusSeconds(edge).plusMillis(delta),ZoneOffset.UTC);
-                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
-                String otp=action.equals("checkin") ? issueCheckinCode(id) : null;
+                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp,referrals,offers,salonReferrals);
+                String otp=action.equals("checkin") && db.queryForObject("select customer is not null from gg_visits where id=?",Boolean.class,id) ? issueCheckinCode(id) : null;
                 tx.executeWithoutResult(status->{
                     status.setRollbackOnly();
                     var decision=action.equals("checkin") ? new Visits.Decision("checkin",null,otp) : null;
@@ -2922,7 +2988,7 @@ class OperationsTest {
         var salon = ReviewService.Subject.SALON;
         var input = mapper.valueToTree(Map.of("rating",5,"text","Excellent"));
         assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
-        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp,referrals,offers,salonReferrals);
         login(owner);
         String checkinCode=issueCheckinCode(id);
         new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,"checkin",new Visits.Decision("checkin",null,checkinCode),10));
@@ -3161,7 +3227,7 @@ class OperationsTest {
         visits.action(visit,"sync",null);
         login(owner);
         var actions=new VisitActions(new SalonAccess(db),allocator,
-            Clock.fixed(bookingTime().plusSeconds(1800),ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
+            Clock.fixed(bookingTime().plusSeconds(1800),ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp,referrals,offers,salonReferrals);
         new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(visit,"noshow",null,10));
         assertThat(state(visit)).isEqualTo("NO_SHOW");
         login(buyer);
@@ -3719,7 +3785,7 @@ class OperationsTest {
         });
         assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(15);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(19);
         latest.validate();
         assertThat(legacy.queryForMap(audit)).isEqualTo(original);
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);
@@ -3998,8 +4064,8 @@ class OperationsTest {
         login(owner);
         for(UUID id:List.of(root,guest)) {
             Instant start=db.queryForObject("select starts from gg_visits where id=?",Timestamp.class,id).toInstant();
-            var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(start,ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp);
-            String checkinCode=issueCheckinCode(id);
+            var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(start,ZoneOffset.UTC),payments,new CancellationPolicyService(db),new FinancialLedger(db),checkinOtp,referrals,offers,salonReferrals);
+            String checkinCode=db.queryForObject("select customer is not null from gg_visits where id=?",Boolean.class,id) ? issueCheckinCode(id) : null;
             new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,"checkin",new Visits.Decision("checkin",null,checkinCode),10));
             for(String action:List.of("start","finish"))
                 new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));

@@ -34,7 +34,8 @@ public final class AuthDtos {
             @NotNull(message = "Role is required")
             UserRole role,
 
-            boolean termsAccepted
+            boolean termsAccepted,
+            @Size(max=24) String referralCode
     ) {
         @Override public String toString() { return "RegisterRequest[redacted]"; }
     }

@@ -18,7 +18,11 @@ class Allocation {
         ANY,
     }
 
-    record Pick(long shop, long staff, long chair, List<Long> services, Mode mode, Instant start) {}
+    record Pick(long shop, long staff, long chair, List<Long> services, Mode mode, Instant start, String offerCode) {
+        Pick(long shop,long staff,long chair,List<Long> services,Mode mode,Instant start) {
+            this(shop,staff,chair,services,mode,start,null);
+        }
+    }
 
     record Quote(
         Pick pick,
@@ -31,8 +35,15 @@ class Allocation {
         List<AssignmentService.Offer> items,
         boolean additional,
         BigDecimal atSalon,
-        PricingEngine.Breakdown pricing
-    ) {}
+        PricingEngine.Breakdown pricing,
+        long offerCampaignId,
+        long offerSavingsPaise
+    ) {
+        Quote(Pick pick,BigDecimal price,int token,Instant completion,Instant release,String barber,int seat,
+              List<AssignmentService.Offer> items,boolean additional,BigDecimal atSalon,PricingEngine.Breakdown pricing) {
+            this(pick,price,token,completion,release,barber,seat,items,additional,atSalon,pricing,0,0);
+        }
+    }
 
     record Candidate(
         long staff,
@@ -243,7 +254,7 @@ class Allocation {
                     : BigDecimal.ZERO;
                 result.add(
                     new Quote(
-                        new Pick(shop, c.staff, c.chair, p.services, p.mode, at),
+                        new Pick(shop, c.staff, c.chair, p.services, p.mode, at, p.offerCode()),
                         c.price,
                         token,
                         finish,

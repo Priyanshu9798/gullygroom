@@ -1,4 +1,6 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
 module.exports = async (browser, origin, visit) => {
   const fresh=!!process.env.TEST_MAILBOX;
@@ -6,14 +8,19 @@ module.exports = async (browser, origin, visit) => {
   async function login(role,width) {
     const p=await browser.newPage({viewport:{width,height:850}});
     p.setDefaultTimeout(12000);
-    await p.route("**/*",route=>route.request().url().startsWith(origin+"/")?route.continue():route.abort());
-    await p.goto(origin+"/login");
-    await p.locator("input[type=email]").fill((fresh?role:"gg05-"+role+"1")+"@example.invalid");
-    await p.locator("input[type=password]").fill(process.env.TEST_LOGIN);
+    const appOrigin=role==="admin"?(process.env.TEST_ADMIN_ORIGIN||origin):origin;
+    await p.route("**/*",route=>route.request().url().startsWith(appOrigin+"/")?route.continue():route.abort());
+    await p.goto(appOrigin+"/login");
+    await p.getByLabel("Email address",{exact:true}).fill((fresh?role:"gg05-"+role+"1")+"@example.invalid");
+    await p.getByLabel("Password",{exact:true}).fill(process.env.TEST_LOGIN);
     const response=p.waitForResponse(r=>r.request().method()==="POST" && r.url().endsWith("/auth/login"));
-    await p.locator("button[type=submit]").first().click();
-    assert.equal((await response).status(),200,"Review journey login for "+role);
+    await p.getByRole("button",{name:"Sign in",exact:true}).click();
+    const loginResponse=await response;
+    if(loginResponse.status()!==200) console.log("Login failure",role,loginResponse.status(),(await loginResponse.text()).slice(0,500));
+    assert.equal(loginResponse.status(),200,"Review journey login for "+role);
     await p.waitForURL(role==="customer"?"**/account/bookings":"**/"+role+"/dashboard");
+    fs.mkdirSync(path.resolve("target/phase07-browser"),{recursive:true});
+    await p.screenshot({path:path.resolve("target/phase07-browser/"+role+"-dashboard-"+width+".png"),fullPage:true});
     return p;
   }
   const click=(p,name)=>p.getByRole("button",{name,exact:true}).first().click();

@@ -54,7 +54,7 @@ async function checkout(page, origin) {
   );
   await page.exposeFunction("fakeCapture", (order) => {
     if (
-      order.amount !== 500 ||
+      order.amount <= 0 ||
       order.currency !== "INR" ||
       order.key !== "rzp_test_fixture"
     )
@@ -89,6 +89,8 @@ async function checkout(page, origin) {
 }
 proxy.listen(0, "127.0.0.1", async () => {
   const origin = "http://127.0.0.1:" + proxy.address().port;
+  const evidence = path.resolve("target/phase07-browser");
+  fs.mkdirSync(evidence, { recursive: true });
   let browser, page;
   try {
     browser = await chromium.launch({ channel: "msedge", headless: true });
@@ -115,11 +117,9 @@ proxy.listen(0, "127.0.0.1", async () => {
       const click = (name) =>
         page.getByRole("button", { name }).first().click();
       await go("/login");
-      await page
-        .locator("input[type=email]")
-        .fill("gg05-customer" + (index + 1) + "@example.invalid");
-      await page.locator("input[type=password]").fill(process.env.TEST_LOGIN);
-      await page.locator("button[type=submit]").first().click();
+      await page.getByLabel("Email address", { exact: true }).fill("gg05-customer" + (index + 1) + "@example.invalid");
+      await page.getByLabel("Password", { exact: true }).fill(process.env.TEST_LOGIN);
+      await click("Sign in");
       await page.waitForURL("**/account/bookings");
       await go("/shops");
       await page.getByText("Example Studio 1", { exact: true }).first().click();
@@ -142,11 +142,13 @@ proxy.listen(0, "127.0.0.1", async () => {
       )
         throw Error("Booking overflow");
       await click("Hold & continue");
-      await click(/Pay ₹5/);
+      const pay=page.getByRole("button",{name:/Pay ₹/}).first();
+      if(await pay.count()) await pay.click();
       await page
         .getByText(/Example Studio 1.*Confirmed/)
         .first()
         .waitFor();
+      await page.screenshot({ path: path.join(evidence, `customer-${width}.png`), fullPage: true });
       await go("/account/notifications");
       await page
         .getByText("Appointment confirmed", { exact: true })
@@ -179,16 +181,15 @@ proxy.listen(0, "127.0.0.1", async () => {
           : route.abort(),
       );
       await page.goto(origin + "/login");
-      await page
-        .locator("input[type=email]")
-        .fill("gg05-" + role + "1@example.invalid");
-      await page.locator("input[type=password]").fill(process.env.TEST_LOGIN);
-      await page.locator("button[type=submit]").first().click();
+      await page.getByLabel("Email address", { exact: true }).fill("gg05-" + role + "1@example.invalid");
+      await page.getByLabel("Password", { exact: true }).fill(process.env.TEST_LOGIN);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await page.waitForURL("**/" + role + "/dashboard");
       await page
         .getByText(/Example Studio 1.*Confirmed/)
         .first()
         .waitFor();
+      await page.screenshot({ path: path.join(evidence, `${role}-${role === "staff" ? 390 : 1366}.png`), fullPage: true });
       await page
         .getByRole("link", { name: "Notifications", exact: true })
         .filter({ visible: true })

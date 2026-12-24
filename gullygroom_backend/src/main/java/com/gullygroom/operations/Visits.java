@@ -21,12 +21,14 @@ class Visits {
     private final Allocation availability;
     private final VisitActions actions;
     private final PricingService pricing;
+    private final OfferCampaigns offers;
 
-    Visits(SalonAccess a, Allocation availability, VisitActions actions, PricingService pricing) {
+    Visits(SalonAccess a, Allocation availability, VisitActions actions, PricingService pricing, OfferCampaigns offers) {
         this.a = a;
         this.availability = availability;
         this.actions = actions;
         this.pricing = pricing;
+        this.offers=offers;
     }
 
     private void require(boolean ok) {
@@ -146,8 +148,10 @@ class Visits {
 
     private Quote promote(Quote q,long customer) {
         var b=pricing.introductoryWaivers(q.pick().shop(),customer,q.pricing());
+        var offer=offers.quote(q.pick().offerCode(),customer,b);
+        b=offer.pricing();
         return new Quote(q.pick(),q.price(),b.onlineAmount(),q.completion(),q.release(),q.barber(),q.seat(),
-            q.items(),q.additional(),b.salonAmount(),b);
+            q.items(),q.additional(),b.salonAmount(),b,offer.campaign(),offer.savingsPaise());
     }
 
     static String hash(Object value) {
@@ -289,6 +293,7 @@ class Visits {
             instant ? payMinutes : approvalMinutes
         );
         snapshot(h.id(), r);
+        offers.reserve(r.offerCampaignId(),user,h.id(),r.offerSavingsPaise());
         savePricingSnapshot(h.id(), r.pricing(), !deferPricingLock);
         return Map.of("id", h.id());
     }
