@@ -12,7 +12,8 @@ import {
 } from "@/lib/api/client";
 import { Admin } from "@/features/workspace/admin";
 import { Owner } from "@/features/workspace/owner";
-import { AuthPage, RequireRole } from "@/features/auth/auth";
+import { AuthPage } from "@/features/auth/auth";
+import { RequireRole } from "@/features/auth/RequireRole";
 import { Discovery, ShopDetail } from "@/features/public/catalog";
 vi.mock("@/config/brand", async (importOriginal) => ({
   ...(await importOriginal()),

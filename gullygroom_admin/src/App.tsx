@@ -2,12 +2,15 @@ import { Suspense, lazy, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
-import { AuthPage, RequireRole } from "@/features/auth/auth";
+import { RequireRole } from "@/features/auth/RequireRole";
 import { StatusPage } from "@/features/public/status";
 import { usePageTitle } from "@/config/head";
 
 const Admin = lazy(() =>
   import("@/features/workspace/admin").then((module) => ({ default: module.Admin })),
+);
+const Login = lazy(() =>
+  import("@/features/auth/auth").then((module) => ({ default: module.AuthPage })),
 );
 
 type TitledRouteProps = {
@@ -43,7 +46,7 @@ export function AdminRoutes() {
           path="/login"
           element={
             <TitledRoute title="Super Admin sign in">
-              <AuthPage mode="login" />
+              <Login mode="login" />
             </TitledRoute>
           }
         />

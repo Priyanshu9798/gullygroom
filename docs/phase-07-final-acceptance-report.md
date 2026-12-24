@@ -16,7 +16,7 @@
 - Added V32 for global/salon pricing policies, append-only pricing history and visit price snapshots.
 - Added a paise-based pricing calculator for the approved Model A default and optional Model B, walk-in commission waiver, split/full-online quote calculation, admin pricing configuration APIs and quote/booking snapshot wiring.
 - Full-online quote acceptance remains disabled by default until marketplace settlement eligibility is verified.
-- Added an append-only balanced financial journal. Verified captures classify platform cash, fee/commission revenue and (when enabled) salon payable; late captures create a refund liability. Refund completion records a matching journal reversal.
+- Added an append-only balanced financial journal. Captures classify platform cash, fee/commission revenue and (when enabled) salon payable; late captures create a refund liability. Verified cancellation refunds reverse the corresponding revenue journal.
 
 ## Verification
 
@@ -24,13 +24,13 @@
 - Customer ESLint: passed after pricing breakdown integration.
 - Pricing engine tests: 6 passed. The targeted pricing engine plus legacy Flyway upgrade test passed against PostgreSQL Testcontainers after the migration compatibility fixes.
 - Targeted `OperationsTest#signedPayment+lateCapture+capturedCancellationRefund` and all 6 `PricingEngineTest` cases passed against PostgreSQL Testcontainers with migrations through V34, including repeated verification idempotency, balanced capture/refund journals, late-capture handling and cancellation refund completion. The targeted legacy migration upgrade test also passed.
-- Admin production build: passed with a Vite warning for a 559.50 kB raw entry chunk.
+- Admin production build: passed without a chunk warning after lazy-loading the sign-in flow; entry JavaScript is 430.97 kB raw / 136.29 kB gzip, with a 127.95 kB auth chunk.
 - Customer full frontend tests: 144 passed across 14 files.
 - Admin full frontend tests: 140 passed across 14 files, including 2 new route access tests.
 - ESLint passed for both frontends; admin `tsc --noEmit` passed.
 - A broad OperationsTest run before the final migration fixes passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. Targeted pricing/payment tests pass, but the full suite has not been rerun after these changes.
 - Full backend, both frontend, Docker, hosted synthetic Razorpay and final post-integration regression suites: not complete.
-- Admin browser visual, responsive and axe accessibility checks: not run.
+- Headless Chrome mock-mode login visual check passed at 1440×1000 and 390×844. Mobile document/body scroll widths measured 390 px. Chrome accessibility tree exposed the main heading, labeled email/password fields and named buttons. Axe-core is not installed; no full route or axe audit is claimed.
 
 ## Security and payment status
 
@@ -41,10 +41,10 @@
 
 ## Not implemented
 
-The pricing engine/configuration/snapshot slice is implemented but not accepted pending clean integration and full regression evidence. Razorpay split/full-online collection, webhook hardening and ledger; cancellations/refunds/disputes/settlements; OTP and occupancy lifecycle; referrals/offers/campaign budgets; durable notifications; admin finance/configuration/monitoring; complete customer/owner/staff/admin redesign; browser/axe verification; complete regression, Docker and hosted acceptance all remain outstanding.
+The pricing engine/configuration/snapshot and local journal slices are implemented but not accepted pending complete regression evidence. End-to-end split/full-online collection, webhook hardening, dispute handling and settlement processing; OTP and occupancy lifecycle; referrals/offers/campaign budgets; durable notifications; admin finance/configuration/monitoring; complete customer/owner/staff/admin redesign; full route browser/axe verification; complete regression, Docker and hosted acceptance remain outstanding.
 
 ## Acceptance decision
 
-- Development GO: **NO-GO**. The pricing slice is not yet fully verified; the complete required Phase 07 modules, regression, browser accessibility/visual acceptance, Docker checks, and approved admin hosting boundary are outstanding.
+- Development GO: **NO-GO**. Pricing/payment slices have targeted evidence, while complete required Phase 07 modules, regression, browser accessibility/visual acceptance, Docker checks, and the approved admin hosting boundary remain outstanding.
 - Production GO: **NO-GO**. No production deployment or access-control review was performed.
 - Owner actions: provide approved admin hosting/access protection and provider credentials or eligibility decisions only when those deployment and payment modules are ready. No owner action is currently needed to finish the independent local implementation work.

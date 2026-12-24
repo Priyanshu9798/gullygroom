@@ -15,6 +15,7 @@
 - The separate Vite app runs on port 3001 in development and proxies `/api` to the local backend on port 8080. A separately hosted build needs an approved API origin and hosting access controls.
 - This is a separate application and build boundary. Separate hosting is not configured. It does not add MFA, network-level identity protection, direct-origin controls or new server-side admin policy.
 - The customer booking review now renders the backend pricing snapshot breakdown (service, booking fee, commission, online charge, split salon balance and total liability), with a legacy response fallback. This is one checkout surface, not completion of the requested whole-product redesign.
+- The admin sign-in form now loads as a separate route chunk. Admin entry JavaScript dropped from the previous 559.50 kB warning to 430.97 kB raw / 136.29 kB gzip; the auth chunk is 127.95 kB raw / 39.37 kB gzip.
 
 ## Build and test evidence
 
@@ -24,17 +25,17 @@
 - Customer ESLint passed after checkout pricing changes. Customer production build passed; entry JavaScript is 463.69 kB raw / 144.05 kB gzip.
 - Admin frontend full Vitest run: 140 passed across 14 files, including direct admin route checks for unauthenticated and authorized sessions.
 - ESLint passed for both frontends. Admin `tsc --noEmit` passed.
-- Axe checks and browser-driven visual checks have not been completed.
-- No updated admin build was run in this continuation; the previous 559.50 kB raw admin entry warning remains unresolved.
+- Headless Chrome rendered the mock-mode admin sign-in screen at 1440×1000 and 390×844. At the mobile viewport, document and body scroll widths both measured 390 px.
+- Chrome's accessibility tree exposed the heading, labeled email/password fields, sign-in and quick sign-in buttons. Axe-core is not installed, and complete route-by-route browser and axe checks remain outstanding.
 
 ## Visual acceptance status
 
-Baseline screenshots and performance measurements were not captured before editing. No Playwright/browser automation tool was available in the current tool environment, so desktop and mobile screenshots, viewport checks at 360/390/768/1024/1440 px, primary journey interaction, keyboard review and before/after performance comparison remain outstanding. No visual acceptance claim is made.
+Baseline screenshots and performance measurements were not captured before editing. The available local Chrome browser verified the login screen at desktop and mobile sizes. The full viewport matrix, authenticated admin journeys, keyboard review and axe-core checks remain outstanding, so no complete visual acceptance claim is made.
 
 ## Outstanding work
 
 - Complete the required redesign review across all customer, owner, staff and admin screens.
 - Build the real-data finance/configuration and settlement views after their backend modules are complete.
 - Add admin-specific modules only after their backend APIs exist; do not fill financial or operational views with sample figures.
-- Reduce or split the admin entry bundle and verify the new app with browser interaction and accessibility tooling.
+- Verify authenticated admin routes with browser interaction and complete an axe-core accessibility audit when that tool is available.
 - Configure and verify separate admin hosting with approved identity/access protection and backend origin settings before exposing it.
