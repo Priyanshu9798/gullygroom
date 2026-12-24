@@ -78,6 +78,8 @@ const blankShop = (id, ownerId) => ({
       : undefined,
 });
 
+import SalonOfferWorkspace from "./SalonOfferWorkspace";
+
 // All owner screens; `view` picks which one is showing.
 export function Owner({ view, staffId: propStaffId }) {
   const params = useParams();
@@ -142,6 +144,12 @@ export function Owner({ view, staffId: propStaffId }) {
       request("/owner/shops/" + selected.numericId + "/referrals", { signal }),
   });
   if (!s || !u) return null;
+  if (view === "offers" && dataMode === "http")
+    return (
+      <Workspace>
+        {selected ? <SalonOfferWorkspace shop={selected} /> : <p>No salon selected.</p>}
+      </Workspace>
+    );
 
   const shop = needsHours ? { ...selected, hours: businessHours.data ?? null } : selected;
   const waitingForHours = needsHours && !businessHours.data;
@@ -732,33 +740,43 @@ export function Owner({ view, staffId: propStaffId }) {
             <ReviewList shop={item.id} />
           </section>
         ))}
-        {view === "referrals" && dataMode === "http" && selected && (
-          <section className="notice-box mt-4" aria-labelledby="salon-referral-title">
-            <h2 id="salon-referral-title" className="font-semibold">
-              Salon referrals · {selected.name}
-            </h2>
-            {salonReferral.isLoading ? (
-              <p role="status">Loading referral eligibility…</p>
-            ) : salonReferral.isError ? (
-              <p role="alert">Referral details unavailable. Refresh to retry.</p>
-            ) : (
-              <div className="mt-2">
-                <p>
-                  Completed eligible bookings: {salonReferral.data.eligibleReferrals}. Referred
-                  salons qualify after 10 genuine completed bookings.
-                </p>
-                <p>
-                  Reward terms{" "}
-                  {salonReferral.data.rewardConfigured
-                    ? "are configured by the platform"
-                    : "await approved configuration"}
-                  .
-                </p>
-                <output className="font-mono font-semibold">{salonReferral.data.code}</output>
-              </div>
-            )}
-          </section>
-        )}
+      </Workspace>
+    );
+  if (view === "referrals" && dataMode === "http")
+    return (
+      <Workspace>
+        <section className="notice-box" aria-labelledby="salon-referral-title">
+          <h1 id="salon-referral-title" className="font-semibold">
+            Salon referrals · {selected?.name ?? "Your salon"}
+          </h1>
+          {salonReferral.isLoading ? (
+            <p role="status">Loading referral eligibility…</p>
+          ) : salonReferral.isError ? (
+            <p role="alert">
+              Referral details unavailable.{" "}
+              <button type="button" onClick={() => salonReferral.refetch()}>
+                Retry
+              </button>
+            </p>
+          ) : salonReferral.data ? (
+            <div className="mt-2">
+              <p>
+                Completed eligible bookings: {salonReferral.data.eligibleReferrals}. Referred salons
+                qualify after 10 genuine completed bookings.
+              </p>
+              <p>
+                Reward terms{" "}
+                {salonReferral.data.rewardConfigured
+                  ? "are configured by the platform"
+                  : "await approved configuration"}
+                .
+              </p>
+              <output className="font-mono font-semibold">{salonReferral.data.code}</output>
+            </div>
+          ) : (
+            <p>Select a salon to view its referral code.</p>
+          )}
+        </section>
       </Workspace>
     );
   if (dataMode === "http" && ["calendar", "walk-ins"].includes(view)) {

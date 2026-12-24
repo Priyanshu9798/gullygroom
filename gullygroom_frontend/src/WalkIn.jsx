@@ -128,8 +128,19 @@ function ScopedWalk({ shop, scope, refresh }) {
     <details>
       <summary>Register walk-in ({pending.length} provisional)</summary>
       <form ref={formRef} onSubmit={submit} className="grid gap-3 py-3">
-        <input name="guest" required maxLength={80} placeholder="Customer name" />
-        <input name="phone" type="tel" placeholder="Optional phone" />
+        <input
+          name="guest"
+          aria-label="Walk-in customer name"
+          required
+          maxLength={80}
+          placeholder="Customer name"
+        />
+        <input
+          name="phone"
+          aria-label="Walk-in optional phone"
+          type="tel"
+          placeholder="Optional phone"
+        />
         <select name="item" aria-label="Service and chair">
           {menu.map((x, i) => (
             <option key={i} value={i}>

@@ -26,6 +26,18 @@ function Metric({ label, value, hint, icon: Icon }) {
 
 export default function FinanceDashboard() {
   const [triageError, setTriageError] = useState("");
+  const [providerMessage, setProviderMessage] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [contest, setContest] = useState({ id: "", summary: "", billingProof: "" });
+  const [linkedAccount, setLinkedAccount] = useState({ shop: "", accountId: "" });
+  const routeAccounts = useQuery({
+    queryKey: ["admin-route-accounts"],
+    queryFn: () => request("/admin/finance/route-accounts"),
+  });
+  const providerActions = useQuery({
+    queryKey: ["admin-provider-actions"],
+    queryFn: () => request("/admin/finance/provider-actions/status"),
+  });
   const reconciliation = useQuery({
     queryKey: ["admin-finance-reconciliation"],
     queryFn: () => request("/admin/finance/reconciliation"),
@@ -46,9 +58,15 @@ export default function FinanceDashboard() {
     queryKey: ["admin-finance-ledger"],
     queryFn: () => request("/admin/finance/ledger"),
   });
-  const failed = [reconciliation, settlements, disputes, monitoring, ledger].find(
-    (query) => query.isError,
-  );
+  const failed = [
+    reconciliation,
+    settlements,
+    disputes,
+    monitoring,
+    ledger,
+    providerActions,
+    routeAccounts,
+  ].find((query) => query.isError);
   const retry = () =>
     Promise.all([
       reconciliation.refetch(),
@@ -56,6 +74,8 @@ export default function FinanceDashboard() {
       disputes.refetch(),
       monitoring.refetch(),
       ledger.refetch(),
+      providerActions.refetch(),
+      routeAccounts.refetch(),
     ]);
   const runReconcile = async () => {
     await request("/admin/finance/settlements/reconcile", { method: "POST" });
@@ -73,6 +93,86 @@ export default function FinanceDashboard() {
       await Promise.all([disputes.refetch(), reconciliation.refetch()]);
     } catch (error) {
       setTriageError(error.message);
+    }
+  };
+  const previewSettlement = async (visit) => {
+    setProviderMessage("");
+    try {
+      setPreview(await request(`/admin/finance/settlements/${visit}/preview`));
+    } catch (error) {
+      setProviderMessage(error.message);
+    }
+  };
+  const submitContest = async (event) => {
+    event.preventDefault();
+    setProviderMessage("");
+    try {
+      await request(`/admin/finance/disputes/${encodeURIComponent(contest.id)}/contest-provider`, {
+        method: "POST",
+        body: JSON.stringify({
+          summary: contest.summary,
+          billingProof: contest.billingProof
+            .split(",")
+            .map((id) => id.trim())
+            .filter(Boolean),
+        }),
+      });
+      setContest({ id: "", summary: "", billingProof: "" });
+      await disputes.refetch();
+      setProviderMessage("Provider evidence submitted. Check for the signed provider update.");
+    } catch (error) {
+      setProviderMessage(error.message);
+    }
+  };
+  const acceptDispute = async (id) => {
+    if (
+      !window.confirm(
+        `Accept dispute ${id}? This tells Razorpay the chargeback is lost and cannot be undone.`,
+      )
+    )
+      return;
+    setProviderMessage("");
+    try {
+      await request(`/admin/finance/disputes/${encodeURIComponent(id)}/accept-provider`, {
+        method: "POST",
+        body: JSON.stringify({ confirmed: true }),
+      });
+      await disputes.refetch();
+      setProviderMessage("Provider dispute accepted. Reconcile the financial outcome.");
+    } catch (error) {
+      setProviderMessage(error.message);
+    }
+  };
+  const saveLinkedAccount = async (event) => {
+    event.preventDefault();
+    setProviderMessage("");
+    try {
+      await request(`/admin/finance/route-accounts/${Number(linkedAccount.shop)}`, {
+        method: "PUT",
+        body: JSON.stringify({ accountId: linkedAccount.accountId.trim() }),
+      });
+      await routeAccounts.refetch();
+      setProviderMessage(
+        "Linked account saved as unverified. Check its provider status before any transfer.",
+      );
+    } catch (error) {
+      setProviderMessage(error.message);
+    }
+  };
+  const verifyLinkedAccount = async (shop) => {
+    setProviderMessage("");
+    try {
+      const result = await request(`/admin/finance/route-accounts/${shop}/verify`, {
+        method: "POST",
+      });
+      await routeAccounts.refetch();
+      setProviderMessage(
+        result.verified
+          ? "Linked account is activated in Razorpay test mode."
+          : "Linked account is not activated in Razorpay test mode.",
+      );
+    } catch (error) {
+      setProviderMessage(error.message);
     }
   };
   const data = reconciliation.data;
@@ -114,6 +214,11 @@ export default function FinanceDashboard() {
       )}
       {data && infra && rows && ledger.data && (
         <>
+          {providerMessage && (
+            <p role="status" className="rounded-lg border p-3">
+              {providerMessage}
+            </p>
+          )}
           <section
             className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
             aria-label="Financial reconciliation summary"
@@ -190,7 +295,12 @@ export default function FinanceDashboard() {
                 Append-only journal totals by account, sourced from posted entries.
               </p>
             </div>
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              role="region"
+              aria-label="Ledger balances table"
+              tabIndex={0}
+            >
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead>
                   <tr className="border-b bg-muted/30">
@@ -226,7 +336,12 @@ export default function FinanceDashboard() {
             {rows.length === 0 ? (
               <p className="p-6 text-muted-foreground">No settlement records are available.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div
+                className="overflow-x-auto"
+                role="region"
+                aria-label="Settlement records table"
+                tabIndex={0}
+              >
                 <table className="w-full min-w-[640px] text-left text-sm">
                   <thead>
                     <tr className="border-b bg-muted/30">
@@ -235,6 +350,7 @@ export default function FinanceDashboard() {
                       <th className="p-4">Status</th>
                       <th className="p-4">Transfer</th>
                       <th className="p-4">Updated</th>
+                      <th className="p-4">Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -251,11 +367,123 @@ export default function FinanceDashboard() {
                         <td className="p-4">
                           {row.updated ? new Date(row.updated).toLocaleString() : "—"}
                         </td>
+                        <td className="p-4">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void previewSettlement(row.visit)}
+                          >
+                            Preview
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            )}
+          </section>
+          {preview && (
+            <section className="rounded-xl border bg-card p-5" aria-label="Settlement preview">
+              <h2 className="text-lg font-semibold">Settlement preview</h2>
+              <p className="mt-2">
+                Visit {preview.visit} · {currency(preview.amountPaise)} · {preview.status}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Linked account:{" "}
+                {preview.linkedAccountConfigured
+                  ? preview.linkedAccountVerified
+                    ? "Verified"
+                    : "Unverified"
+                  : "Not configured"}
+                . Provider execution:{" "}
+                {preview.providerExecutionEnabled ? "Enabled by configuration" : "Disabled"}.
+              </p>
+              <Button
+                className="mt-3"
+                type="button"
+                disabled={
+                  !preview.providerExecutionEnabled ||
+                  !preview.linkedAccountVerified ||
+                  preview.status !== "ELIGIBLE"
+                }
+                onClick={async () => {
+                  try {
+                    await request(`/admin/finance/settlements/${preview.visit}/execute`, {
+                      method: "POST",
+                    });
+                    await settlements.refetch();
+                    setProviderMessage("Provider transfer requested; reconcile its status.");
+                  } catch (error) {
+                    setProviderMessage(error.message);
+                  }
+                }}
+              >
+                Request Route transfer
+              </Button>
+            </section>
+          )}
+          <section className="rounded-xl border bg-card p-5" aria-label="Route linked accounts">
+            <h2 className="text-lg font-semibold">Route linked accounts</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Only activated provider accounts can receive a transfer. Saving an ID resets
+              verification. Route execution remains disabled by policy.
+            </p>
+            <form
+              onSubmit={saveLinkedAccount}
+              className="provider-action-form mt-4 flex flex-wrap items-end gap-3"
+            >
+              <label className="grid gap-1 text-sm">
+                Salon ID
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  value={linkedAccount.shop}
+                  onChange={(event) =>
+                    setLinkedAccount({ ...linkedAccount, shop: event.target.value })
+                  }
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Razorpay linked account ID
+                <input
+                  required
+                  pattern="acc_[A-Za-z0-9]{10,30}"
+                  value={linkedAccount.accountId}
+                  onChange={(event) =>
+                    setLinkedAccount({ ...linkedAccount, accountId: event.target.value })
+                  }
+                />
+              </label>
+              <Button type="submit" variant="outline">
+                Save linked account
+              </Button>
+            </form>
+            {routeAccounts.data?.length ? (
+              <ul className="mt-4 space-y-2">
+                {routeAccounts.data.map((account) => (
+                  <li
+                    key={account.shop}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+                  >
+                    <span>
+                      Salon {account.shop} · {account.provider_account_id} ·{" "}
+                      {account.verified ? "Verified" : "Unverified"}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      type="button"
+                      onClick={() => void verifyLinkedAccount(account.shop)}
+                    >
+                      Verify with provider
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">No linked accounts configured.</p>
             )}
           </section>
           <section className="rounded-xl border bg-card p-5 shadow-sm">
@@ -307,6 +535,16 @@ export default function FinanceDashboard() {
                           >
                             Action required
                           </Button>
+                          {["OPEN", "UNDER_REVIEW", "ACTION_REQUIRED"].includes(dispute.status) && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={!providerActions.data?.disputeActionsEnabled}
+                              onClick={() => void acceptDispute(dispute.provider_id)}
+                            >
+                              Accept with provider
+                            </Button>
+                          )}
                         </>
                       )}
                     </div>
@@ -314,6 +552,45 @@ export default function FinanceDashboard() {
                 ))}
               </ul>
             )}
+            <form
+              onSubmit={submitContest}
+              className="provider-action-form mt-5 grid gap-3 rounded-lg border p-4"
+            >
+              <h3 className="font-semibold">Submit provider evidence</h3>
+              <p className="text-sm text-muted-foreground">
+                Requires an open dispute and Razorpay document IDs. Provider actions are{" "}
+                {providerActions.data?.disputeActionsEnabled ? "enabled" : "disabled"} in this
+                environment.
+              </p>
+              <label className="grid gap-1 text-sm">
+                Dispute ID
+                <input
+                  required
+                  value={contest.id}
+                  onChange={(event) => setContest({ ...contest, id: event.target.value })}
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Evidence summary
+                <textarea
+                  required
+                  maxLength={1000}
+                  value={contest.summary}
+                  onChange={(event) => setContest({ ...contest, summary: event.target.value })}
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                Razorpay billing proof document IDs (comma separated)
+                <input
+                  required
+                  value={contest.billingProof}
+                  onChange={(event) => setContest({ ...contest, billingProof: event.target.value })}
+                />
+              </label>
+              <Button type="submit" disabled={!providerActions.data?.disputeActionsEnabled}>
+                Submit evidence to provider
+              </Button>
+            </form>
           </section>
         </>
       )}

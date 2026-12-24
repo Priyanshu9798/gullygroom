@@ -68,7 +68,7 @@ function Editor({ path, week, root }) {
             const update = (patch) => setRows(rows.map((x) => (x === w ? { ...x, ...patch } : x)));
             return (
               <div key={i} className="flex flex-wrap gap-2 items-end">
-                <strong className="text-xs text-orange-600">{w.kind}</strong>
+                <strong className="text-xs text-primary">{w.kind}</strong>
                 {["starts", "ends"].map((key) => (
                   <label key={key} className="grid text-xs">
                     {key === "starts" ? "From" : "Until"}

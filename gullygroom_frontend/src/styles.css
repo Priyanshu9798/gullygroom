@@ -79,7 +79,7 @@
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.59 0.168 41);
+  --primary: oklch(0.48 0.15 41);
   --primary-foreground: oklch(1 0 0);
   --brand-orange: oklch(0.705 0.191 47.6);
   --secondary: oklch(0.953 0.013 80);
@@ -730,6 +730,7 @@ input[type="radio"] {
   height: 15px;
 }
 select,
+.salon-offer-form input:not([type="checkbox"]),
 .form-input {
   background: var(--card);
   border: 1px solid var(--border);

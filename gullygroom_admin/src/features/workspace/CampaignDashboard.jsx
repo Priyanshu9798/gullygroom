@@ -19,6 +19,22 @@ export default function CampaignDashboard() {
     queryKey: ["admin-offer-campaigns"],
     queryFn: () => request("/admin/offers"),
   });
+  const salonOffers = useQuery({
+    queryKey: ["admin-salon-offers"],
+    queryFn: () => request("/admin/salon-offers"),
+  });
+  async function setSalonOfferStatus(id, status) {
+    setError("");
+    try {
+      await request(`/admin/salon-offers/${id}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ status }),
+      });
+      await salonOffers.refetch();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
   const referral = useQuery({
     queryKey: ["admin-referral-policy"],
     queryFn: () => request("/admin/referrals"),
@@ -194,6 +210,75 @@ export default function CampaignDashboard() {
           </label>
           <Button variant="outline">Save approved policy</Button>
         </form>
+      </section>
+      <section className="overflow-hidden rounded-xl border bg-card">
+        <div className="p-5">
+          <h2 className="text-xl font-semibold">Salon-funded offers</h2>
+          <p className="text-sm text-muted-foreground">
+            Owner drafts require admin approval. Discounts are paid from the salon balance.
+          </p>
+        </div>
+        {salonOffers.isLoading ? (
+          <p className="p-5" role="status">
+            Loading salon offers…
+          </p>
+        ) : salonOffers.isError ? (
+          <p className="p-5" role="alert">
+            Salon offers unavailable.{" "}
+            <button type="button" onClick={() => salonOffers.refetch()}>
+              Retry
+            </button>
+          </p>
+        ) : salonOffers.data.length === 0 ? (
+          <p className="p-5">No salon offers submitted.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead>
+                <tr className="border-y bg-muted/40">
+                  <th className="p-3">Salon</th>
+                  <th className="p-3">Code</th>
+                  <th className="p-3">Type</th>
+                  <th className="p-3">Budget</th>
+                  <th className="p-3">Reserved</th>
+                  <th className="p-3">Spent</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {salonOffers.data.map((offer) => (
+                  <tr key={offer.id} className="border-b">
+                    <td className="p-3">{offer.shop}</td>
+                    <td className="p-3 font-mono">{offer.code}</td>
+                    <td className="p-3">{offer.kind}</td>
+                    <td className="p-3">₹{(Number(offer.budget_paise) / 100).toFixed(2)}</td>
+                    <td className="p-3">₹{(Number(offer.reserved_paise) / 100).toFixed(2)}</td>
+                    <td className="p-3">₹{(Number(offer.spent_paise) / 100).toFixed(2)}</td>
+                    <td className="p-3">{offer.status}</td>
+                    <td className="p-3">
+                      {offer.status !== "CLOSED" && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setSalonOfferStatus(
+                              offer.id,
+                              offer.status === "ACTIVE" ? "PAUSED" : "ACTIVE",
+                            )
+                          }
+                        >
+                          {offer.status === "ACTIVE" ? "Pause" : "Approve"}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
       <section className="overflow-hidden rounded-xl border bg-card">
         <h2 className="p-5 text-xl font-semibold">Campaigns</h2>

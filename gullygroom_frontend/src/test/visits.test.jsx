@@ -75,16 +75,18 @@ it("limits multiple services to shared staff and requests server slots", async (
     price: 80,
     duration: 15,
   };
-  request
-    .mockResolvedValueOnce({
-      missing: [],
-      offers: [
-        base,
-        { ...base, service: 3, treatment: "Wash" },
-        { ...base, service: 4, staff: 8, treatment: "Colour" },
-      ],
-    })
-    .mockResolvedValueOnce([]);
+  request.mockImplementation(async (path) =>
+    path.startsWith("/visits/options?")
+      ? {
+          missing: [],
+          offers: [
+            base,
+            { ...base, service: 3, treatment: "Wash" },
+            { ...base, service: 4, staff: 8, treatment: "Colour" },
+          ],
+        }
+      : [],
+  );
   render(
     <MemoryRouter initialEntries={["/booking/demo/services?services=3"]}>
       <Visits book />
@@ -96,8 +98,11 @@ it("limits multiple services to shared staff and requests server slots", async (
   fireEvent.change(screen.getByLabelText(/Barber preference/), { target: { value: "staff-7" } });
   fireEvent.change(screen.getByLabelText(/Date in India/), { target: { value: "2030-01-01" } });
   fireEvent.click(screen.getByText("Find times"));
-  await waitFor(() => expect(request.mock.calls[1][0]).toBe("/visits/slots"));
-  expect(JSON.parse(request.mock.calls[1][1].body).pick).toMatchObject({
+  await waitFor(() =>
+    expect(request.mock.calls.find(([path]) => path === "/visits/slots")).toBeDefined(),
+  );
+  const slotCall = request.mock.calls.find(([path]) => path === "/visits/slots");
+  expect(JSON.parse(slotCall[1].body).pick).toMatchObject({
     services: [3, 2],
     staff: 7,
     mode: "SPECIFIC",
@@ -285,5 +290,5 @@ it.each([
   fireEvent.click(screen.getByLabelText(/confirm this new/));
   if (valid) expect(find).toBeEnabled();
   else expect(find).toBeDisabled();
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls.filter(([path]) => !path.endsWith("/offers"))).toHaveLength(1);
 });

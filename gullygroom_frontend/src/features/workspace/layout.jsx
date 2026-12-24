@@ -34,6 +34,7 @@ const ownerLinks = [
     ? [
         { to: "/owner/chairs", name: "Chairs", icon: Armchair },
         { to: "/owner/readiness", name: "Readiness", icon: ShieldCheck },
+        { to: "/owner/offers", name: "Salon offers", icon: Scissors },
       ]
     : []),
   { to: "/owner/staff", name: "Staff", icon: Users },

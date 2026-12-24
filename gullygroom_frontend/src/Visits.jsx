@@ -124,6 +124,7 @@ function VisitScreen({ book, owner, staff }) {
   const [slots, setSlots] = useState(null);
   const [review, setReview] = useState(null);
   const [offerCode, setOfferCode] = useState("");
+  const [salonOfferCode, setSalonOfferCode] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     let live = true;
@@ -256,6 +257,17 @@ function VisitScreen({ book, owner, staff }) {
   const selected = choice ?? (wanted || services[0]?.service);
   const [barber, setBarber] = useState(0);
   const option = services.find((x) => x.service === selected);
+  const [availableSalonOffers, setAvailableSalonOffers] = useState([]);
+  useEffect(() => {
+    if (!book || !option?.shop) return;
+    const controller = new AbortController();
+    request(`/shops/${option.shop}/offers`, { signal: controller.signal })
+      .then((offers) => setAvailableSalonOffers(Array.isArray(offers) ? offers : []))
+      .catch(() => {
+        if (!controller.signal.aborted) setAvailableSalonOffers([]);
+      });
+    return () => controller.abort();
+  }, [book, option?.shop]);
   const team = offers.filter(
     (x) =>
       x.service === selected &&
@@ -280,6 +292,7 @@ function VisitScreen({ book, owner, staff }) {
       services: [service, ...extra],
       mode: staff ? "SPECIFIC" : mode,
       offerCode: offerCode.trim() || null,
+      salonOfferCode: salonOfferCode.trim() || null,
     };
     setReview(null);
     setSlots(null);
@@ -472,6 +485,57 @@ function VisitScreen({ book, owner, staff }) {
               }}
             />
           </label>
+          <label className="grid gap-1 text-sm">
+            Platform coupon
+            <input
+              className="form-input"
+              aria-label="Offer code"
+              autoCapitalize="characters"
+              maxLength={24}
+              value={offerCode}
+              onChange={(e) => {
+                setOfferCode(e.target.value);
+                setSlots(null);
+                setReview(null);
+              }}
+            />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Salon offer code
+            <input
+              className="form-input"
+              aria-label="Salon offer code"
+              autoCapitalize="characters"
+              maxLength={24}
+              value={salonOfferCode}
+              onChange={(e) => {
+                setSalonOfferCode(e.target.value);
+                setSlots(null);
+                setReview(null);
+              }}
+            />
+          </label>
+          {availableSalonOffers.length > 0 && (
+            <section aria-label="Available salon offers" className="rounded-xl border p-3">
+              <strong>Salon offers</strong>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {availableSalonOffers.map((offer) => (
+                  <button
+                    key={offer.code}
+                    type="button"
+                    className="rounded-lg border px-3 py-2 text-sm"
+                    onClick={() => {
+                      setSalonOfferCode(offer.code);
+                      setSlots(null);
+                      setReview(null);
+                    }}
+                  >
+                    {offer.name} · {offer.code}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {repeat && (
             <label className="block py-3">
               <input
@@ -523,18 +587,22 @@ function VisitScreen({ book, owner, staff }) {
               <p>
                 {review.barber} · Chair {review.seat}
               </p>
-              <label className="grid gap-1 text-sm">
-                Offer code
-                <input
-                  aria-label="Offer code"
-                  autoCapitalize="characters"
-                  maxLength={24}
-                  value={offerCode}
-                  onChange={(e) => setOfferCode(e.target.value)}
-                />
-              </label>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-                <dt>Services</dt>
+                {review.salonOfferSavingsPaise > 0 && (
+                  <>
+                    <dt>Service subtotal</dt>
+                    <dd>
+                      ₹
+                      {(
+                        (reviewPricing.serviceAmountPaise + review.salonOfferSavingsPaise) /
+                        100
+                      ).toFixed(2)}
+                    </dd>
+                    <dt>Salon-funded discount</dt>
+                    <dd>−₹{(review.salonOfferSavingsPaise / 100).toFixed(2)}</dd>
+                  </>
+                )}
+                <dt>Services after discount</dt>
                 <dd>₹{(reviewPricing.serviceAmountPaise / 100).toFixed(2)}</dd>
                 <dt>Customer booking fee</dt>
                 <dd>₹{(reviewPricing.customerFeePaise / 100).toFixed(2)}</dd>
@@ -735,14 +803,26 @@ function VisitScreen({ book, owner, staff }) {
         ))}
       {!book && !bookingId && (
         <section className={card}>
-          <button disabled={!page} onClick={() => setPage(page - 1)}>
-            Previous page
-          </button>{" "}
-          Page {page + 1}{" "}
-          <button disabled={!data?.hasMore} onClick={() => setPage(page + 1)}>
-            Next page
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              className="rounded-lg border px-3 py-2 disabled:opacity-40"
+              disabled={!page}
+              onClick={() => setPage(page - 1)}
+            >
+              Previous page
+            </button>
+            <span className="text-sm font-medium">Page {page + 1}</span>
+            <button
+              className="rounded-lg border px-3 py-2 disabled:opacity-40"
+              disabled={!data?.hasMore}
+              onClick={() => setPage(page + 1)}
+            >
+              Next page
+            </button>
+          </div>
           <input
+            className="form-input"
+            aria-label="Search appointments"
             maxLength={150}
             placeholder="Search service, chair, barber or reference"
             value={query}
@@ -752,6 +832,7 @@ function VisitScreen({ book, owner, staff }) {
             }}
           />
           <input
+            className="form-input"
             aria-label="Calendar date"
             type="date"
             value={day}
@@ -761,6 +842,7 @@ function VisitScreen({ book, owner, staff }) {
             }}
           />
           <button
+            className="rounded-lg border px-3 py-2"
             onClick={() => {
               setPage(0);
               setDay(dateKey(now));
