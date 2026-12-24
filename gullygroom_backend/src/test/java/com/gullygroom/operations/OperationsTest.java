@@ -740,6 +740,9 @@ class OperationsTest {
     @Autowired
     VisitPayments payments;
 
+    @Autowired
+    CancellationPolicyService cancellationPolicies;
+
     String sign(byte[] bytes) throws Exception {
         var mac = javax.crypto.Mac.getInstance("HmacSHA256");
         mac.init(new javax.crypto.spec.SecretKeySpec("fixture".getBytes(), "HmacSHA256"));
@@ -855,6 +858,34 @@ class OperationsTest {
         assertThat(
             db.queryForObject("select count(*) from visit_refunds where visit=?", Integer.class, h.id())
         ).isOne();
+    }
+
+    @Test
+    void customerLateCancellationUsesConfiguredDeduction() throws Exception {
+        var h = ordered();
+        String pid = "pay_" + shop;
+        doReturn(payment("captured", 500)).when(gateway).fetch(pid);
+        payments.verify(h.id(), new VisitPayments.Callback("order_" + shop, pid,
+            sign(("order_" + shop + "|" + pid).getBytes())));
+        cancellationPolicies.update(shop, 120, 200, owner, "Test late cancellation deduction");
+        db.update("update gg_visits set starts=now()+interval '30 minutes' where id=?", h.id());
+        visits.action(h.id(), "cancel", null);
+        assertThat(db.queryForObject("select amount from visit_refunds where payment=?", Integer.class, pid)).isEqualTo(300);
+        assertThat(db.queryForObject("select refund_basis from visit_refunds where payment=?", String.class, pid)).isEqualTo("CANCELLATION");
+    }
+
+    @Test
+    void noShowRefundsCommissionAmountOnly() throws Exception {
+        var h = ordered();
+        String pid = "pay_" + shop;
+        doReturn(payment("captured", 500)).when(gateway).fetch(pid);
+        payments.verify(h.id(), new VisitPayments.Callback("order_" + shop, pid,
+            sign(("order_" + shop + "|" + pid).getBytes())));
+        db.update("update gg_visits set starts=now()-interval '11 minutes' where id=?", h.id());
+        login(owner);
+        visits.action(h.id(), "noshow", null);
+        assertThat(db.queryForObject("select amount from visit_refunds where payment=?", Integer.class, pid)).isEqualTo(500);
+        assertThat(db.queryForObject("select refund_basis from visit_refunds where payment=?", String.class, pid)).isEqualTo("NO_SHOW_COMMISSION");
     }
 
     @Test
@@ -1002,7 +1033,7 @@ class OperationsTest {
             long edge=switch(action){case "checkin" -> -1800; case "stop" -> 0; default -> 600;};
             for(int delta:List.of(-1,0,1)) {
                 var server=Clock.fixed(clockStart.plusSeconds(edge).plusMillis(delta),ZoneOffset.UTC);
-                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments);
+                var actions=new VisitActions(new SalonAccess(db),allocator,server,payments,new CancellationPolicyService(db));
                 tx.executeWithoutResult(status->{
                     status.setRollbackOnly();
                     if(action.equals("stop") ? delta<0 : delta>=0) actions.apply(id,action,null,10);
@@ -2785,7 +2816,7 @@ class OperationsTest {
         var salon = ReviewService.Subject.SALON;
         var input = mapper.valueToTree(Map.of("rating",5,"text","Excellent"));
         assertThatThrownBy(()->reviews.publish(id,salon,input)).isInstanceOf(ResourceNotFoundException.class);
-        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments);
+        var actions = new VisitActions(new SalonAccess(db),allocator,Clock.fixed(bookingTime(),ZoneOffset.UTC),payments,new CancellationPolicyService(db));
         login(owner);
         for(String action : List.of("checkin","start","finish"))
             new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));
@@ -3020,7 +3051,7 @@ class OperationsTest {
         visits.action(visit,"sync",null);
         login(owner);
         var actions=new VisitActions(new SalonAccess(db),allocator,
-            Clock.fixed(bookingTime().plusSeconds(1800),ZoneOffset.UTC),payments);
+            Clock.fixed(bookingTime().plusSeconds(1800),ZoneOffset.UTC),payments,new CancellationPolicyService(db));
         new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(visit,"noshow",null,10));
         assertThat(state(visit)).isEqualTo("NO_SHOW");
         login(buyer);
@@ -3857,7 +3888,7 @@ class OperationsTest {
         login(owner);
         for(UUID id:List.of(root,guest)) {
             Instant start=db.queryForObject("select starts from gg_visits where id=?",Timestamp.class,id).toInstant();
-            var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(start,ZoneOffset.UTC),payments);
+            var actions=new VisitActions(new SalonAccess(db),allocator,Clock.fixed(start,ZoneOffset.UTC),payments,new CancellationPolicyService(db));
             for(String action:List.of("checkin","start","finish"))
                 new TransactionTemplate(transactions).executeWithoutResult(tx->actions.apply(id,action,null,10));
             assertThat(state(id)).isEqualTo("DONE");

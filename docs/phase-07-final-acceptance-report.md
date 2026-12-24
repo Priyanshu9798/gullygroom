@@ -17,6 +17,7 @@
 - Added a paise-based pricing calculator for the approved Model A default and optional Model B, walk-in commission waiver, split/full-online quote calculation, admin pricing configuration APIs and quote/booking snapshot wiring.
 - Full-online quote acceptance remains disabled by default until marketplace settlement eligibility is verified.
 - Added an append-only balanced financial journal. Captures classify platform cash, fee/commission revenue and (when enabled) salon payable; late captures create a refund liability. Verified cancellation refunds reverse the corresponding revenue journal.
+- Added versioned global/salon cancellation policies and admin read/update/history endpoints. Refund requests retain policy revision, basis and actor; amounts are capped by captured payments. The default late-cancellation deduction is ₹0 pending an authorized value; no-show refund is limited to the booking's commission snapshot.
 
 ## Verification
 
@@ -31,12 +32,13 @@
 - A broad OperationsTest run before the final migration fixes passed 110 tests but had 5 errors (four legacy data constraint cases and one database connection contention failure). Migration handling for legacy rows was adjusted afterward. Targeted pricing/payment tests pass, but the full suite has not been rerun after these changes.
 - Full backend, both frontend, Docker, hosted synthetic Razorpay and final post-integration regression suites: not complete.
 - Headless Chrome mock-mode login visual check passed at 1440×1000 and 390×844. Mobile document/body scroll widths measured 390 px. Chrome accessibility tree exposed the main heading, labeled email/password fields and named buttons. Axe-core is not installed; no full route or axe audit is claimed.
+- Targeted cancellation tests passed against PostgreSQL Testcontainers through V35: configured late-cancellation deduction, no-show commission-only refund and salon cancellation full refund.
 
 ## Security and payment status
 
 - Existing server-side admin role checks and backend APIs are reused by the new app.
 - Separate hosting, MFA acceptance, approved identity/access protection, direct-origin bypass protection and deployment CORS/session configuration are not verified.
-- Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots, split/full-online quote calculations, capture idempotency and a local financial journal are implemented. Full-online remains gated. Route payouts, settlement processing, reconciliation, dispute workflows and complete configured refund acceptance remain unimplemented and unverified.
+- Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots, split/full-online quote calculations, capture idempotency, local financial journal and configurable cancellation/refund rules are implemented. Full-online remains gated. Route payouts, settlement processing, reconciliation, dispute workflows and complete refund acceptance remain unimplemented and unverified.
 - No real-money payment or refund was performed.
 
 ## Not implemented

@@ -78,7 +78,7 @@ abstract class BrowserFixture {
             """,address);
         var id=(UUID)visit.get("id");
         var clock=Clock.fixed(((java.sql.Timestamp)visit.get("starts")).toInstant(),ZoneOffset.UTC);
-        var actions=new VisitActions(new SalonAccess(db),allocator,clock,payments);
+        var actions=new VisitActions(new SalonAccess(db),allocator,clock,payments,new CancellationPolicyService(db));
         var jwt=org.springframework.security.oauth2.jwt.Jwt.withTokenValue("fixture")
             .subject(visit.get("owner_user_id").toString()).header("alg","RS256").build();
         var context=org.springframework.security.core.context.SecurityContextHolder.getContext();

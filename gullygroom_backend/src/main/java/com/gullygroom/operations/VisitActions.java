@@ -19,12 +19,15 @@ class VisitActions {
     private final Allocation availability;
     private final Clock clock;
     private final VisitPayments payments;
+    private final CancellationPolicyService cancellations;
 
-    VisitActions(SalonAccess a, Allocation availability, Clock clock, VisitPayments payments) {
+    VisitActions(SalonAccess a, Allocation availability, Clock clock, VisitPayments payments,
+        CancellationPolicyService cancellations) {
         this.a = a;
         this.availability = availability;
         this.clock = clock;
         this.payments = payments;
+        this.cancellations = cancellations;
     }
 
     private static void require(boolean ok) {
@@ -220,13 +223,22 @@ class VisitActions {
             payMinutes,
             id
         );
-        if (next.equals("CANCELLED") && v.get("payment") != null) a.db.update(
-            "insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,?,'QUEUED',?) on conflict do nothing",
-            v.get("payment"),
-            id,
-            v.get("token"),
-            reason
-        );
+        if ((next.equals("CANCELLED") || next.equals("NO_SHOW")) && v.get("payment") != null) {
+            var captured = a.db.queryForList(
+                "select amount from visit_attempts where payment=? and visit=? and status='CAPTURED'",
+                v.get("payment"), id);
+            if (!captured.isEmpty()) {
+                var refundVisit = new HashMap<String, Object>(v);
+                refundVisit.put("payment_amount", captured.getFirst().get("amount"));
+                var policy = cancellations.effective(shop);
+                long refundAmount = cancellations.refundAmount(refundVisit, action, start, now);
+                if (refundAmount > 0) a.db.update("""
+                    insert into visit_refunds(payment,visit,amount,status,reason,policy_revision,refund_basis,requested_by)
+                    values(?,?,?,'QUEUED',?,?,?,?) on conflict(payment) do nothing
+                    """, v.get("payment"), id, refundAmount, reason, policy.revision(),
+                    next.equals("NO_SHOW") ? "NO_SHOW_COMMISSION" : "CANCELLATION", actor);
+            }
+        }
         return Map.of("state", next);
     }
 }

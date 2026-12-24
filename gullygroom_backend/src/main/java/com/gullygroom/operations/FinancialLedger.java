@@ -38,7 +38,7 @@ class FinancialLedger {
 
     void refundProcessed(String reference, String payment) {
         var rows = db.queryForList("""
-            select r.visit,r.amount,j.kind capture_kind,v.payment_mode,v.customer_fee_paise,
+            select r.visit,r.amount,r.refund_basis,j.kind capture_kind,v.payment_mode,v.customer_fee_paise,
               v.commission_paise,v.salon_amount_paise
             from visit_refunds r join gg_visits v on v.id=r.visit
             left join financial_journals j on j.event_key='capture:'||r.payment
@@ -53,16 +53,24 @@ class FinancialLedger {
             entries.add(new Entry("REFUND_PAYABLE", "DR", amount));
             remaining = 0;
         } else if ("CAPTURE".equals(row.get("capture_kind"))) {
-            long fee = Math.min(remaining, number(row, "customer_fee_paise"));
-            if (fee > 0) entries.add(new Entry("CUSTOMER_FEE_REVENUE", "DR", fee));
-            remaining -= fee;
-            long commission = Math.min(remaining, number(row, "commission_paise"));
-            if (commission > 0) entries.add(new Entry("COMMISSION_REVENUE", "DR", commission));
-            remaining -= commission;
-            if ("FULL_ONLINE".equals(row.get("payment_mode"))) {
-                long salon = Math.min(remaining, number(row, "salon_amount_paise"));
-                if (salon > 0) entries.add(new Entry("SALON_PAYABLE", "DR", salon));
-                remaining -= salon;
+            if ("NO_SHOW_COMMISSION".equals(row.get("refund_basis"))) {
+                long commission = Math.min(remaining, number(row, "commission_paise"));
+                if (commission > 0) entries.add(new Entry("COMMISSION_REVENUE", "DR", commission));
+                remaining -= commission;
+            } else {
+                long fee = Math.min(remaining, number(row, "customer_fee_paise"));
+                if (fee > 0) entries.add(new Entry("CUSTOMER_FEE_REVENUE", "DR", fee));
+                remaining -= fee;
+            }
+            if (!"NO_SHOW_COMMISSION".equals(row.get("refund_basis"))) {
+                long commission = Math.min(remaining, number(row, "commission_paise"));
+                if (commission > 0) entries.add(new Entry("COMMISSION_REVENUE", "DR", commission));
+                remaining -= commission;
+                if ("FULL_ONLINE".equals(row.get("payment_mode"))) {
+                    long salon = Math.min(remaining, number(row, "salon_amount_paise"));
+                    if (salon > 0) entries.add(new Entry("SALON_PAYABLE", "DR", salon));
+                    remaining -= salon;
+                }
             }
         }
         if (remaining > 0) entries.add(new Entry("REFUND_EXPENSE", "DR", remaining));
