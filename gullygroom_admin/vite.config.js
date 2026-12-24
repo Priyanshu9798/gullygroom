@@ -11,6 +11,15 @@ if (revision !== "unknown" && !/^[0-9a-f]{40}$/.test(revision)) {
 }
 const rawBase = process.env.VITE_BASE_PATH || "/";
 const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+const apiProxy = {
+  "/api": {
+    target: process.env.GG_API_PROXY_TARGET || "http://localhost:8080",
+    changeOrigin: true,
+    configure(proxy) {
+      proxy.on("proxyReq", (request) => request.removeHeader("origin"));
+    },
+  },
+};
 
 export default defineConfig({
   base,
@@ -37,8 +46,7 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 3001,
     allowedHosts: true,
-    proxy: {
-      "/api": "http://localhost:8080",
-    },
+    proxy: apiProxy,
   },
+  preview: { host: "0.0.0.0", proxy: apiProxy },
 });

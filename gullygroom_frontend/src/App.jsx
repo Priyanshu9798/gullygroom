@@ -361,6 +361,16 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/owner/referrals"
+          element={
+            <RequireRole role="OWNER">
+              <TitledRoute title="Salon referrals">
+                <Owner view="referrals" />
+              </TitledRoute>
+            </RequireRole>
+          }
+        />
+        <Route
           path="/owner/settings"
           element={
             <RequireRole role="OWNER">

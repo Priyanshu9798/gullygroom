@@ -228,7 +228,7 @@ export function Shell({ children }) {
                   ? "Connecting to backend API…"
                   : state?.workspaceStatus === "unavailable"
                     ? "Backend API is unavailable."
-                    : "Connected to Spring Boot &amp; MySQL backend API."}
+                    : "Connected to the GullyGroom API."}
               </span>
               {state?.workspaceStatus === "unavailable" && (
                 <Button
@@ -245,7 +245,13 @@ export function Shell({ children }) {
           </div>
         </div>
       )}
-      {/^\/shops\/[^/]+\/?$/.test(path) ? <div className="min-h-screen">{children}</div> : children}
+      <div className={workspace ? "workspace-content" : undefined}>
+        {/^\/shops\/[^/]+\/?$/.test(path) ? (
+          <div className="min-h-screen">{children}</div>
+        ) : (
+          children
+        )}
+      </div>
       {!workspace && (
         <footer className="site-footer">
           <div className="container-page">
@@ -272,7 +278,7 @@ export function Shell({ children }) {
               </p>
               <p>
                 {dataMode === "http"
-                  ? "Spring Boot API mode · Pay at shop"
+                  ? "Connected booking · Online advance may apply"
                   : "Fictional demo · Pay at shop only · No real booking or payment"}
               </p>
             </div>

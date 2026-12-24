@@ -112,7 +112,7 @@ export function AuthPage({ mode = "login", owner = false, staff = false }) {
   };
 
   // Screen: email verification (simulated in mock mode).
-  if (dataMode === "http" && workspace?.workspaceStatus !== "ready") {
+  if (dataMode === "http" && mode !== "login" && workspace?.workspaceStatus !== "ready") {
     return (
       <div className="container-page section" role="status">
         {workspace?.workspaceStatus === "loading" ? (
@@ -407,6 +407,7 @@ export function AuthPage({ mode = "login", owner = false, staff = false }) {
                 email,
                 password: value.password,
                 role: staff ? "STAFF" : owner ? "OWNER" : "CUSTOMER",
+                referralCode: !staff && !owner ? value.referralCode?.trim() || null : null,
               });
               nav("/verify-email", { state: { email } });
             } else {
@@ -437,6 +438,21 @@ export function AuthPage({ mode = "login", owner = false, staff = false }) {
             {form.formState.errors.name && (
               <span className="text-xs text-destructive">{form.formState.errors.name.message}</span>
             )}
+          </Field>
+        )}
+        {mode === "register" && dataMode === "http" && !staff && !owner && (
+          <Field label="Referral code (optional)">
+            <input
+              className="form-input"
+              autoCapitalize="characters"
+              autoComplete="off"
+              maxLength={24}
+              aria-describedby="referral-code-help"
+              {...form.register("referralCode")}
+            />
+            <span id="referral-code-help" className="text-xs text-muted-foreground">
+              A friend’s code links your first completed booking.
+            </span>
           </Field>
         )}
         <Field label="Email address">

@@ -123,6 +123,7 @@ function VisitScreen({ book, owner, staff }) {
   const [extra, setExtra] = useState([]);
   const [slots, setSlots] = useState(null);
   const [review, setReview] = useState(null);
+  const [offerCode, setOfferCode] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     let live = true;
@@ -278,6 +279,7 @@ function VisitScreen({ book, owner, staff }) {
       shop,
       services: [service, ...extra],
       mode: staff ? "SPECIFIC" : mode,
+      offerCode: offerCode.trim() || null,
     };
     setReview(null);
     setSlots(null);
@@ -521,6 +523,16 @@ function VisitScreen({ book, owner, staff }) {
               <p>
                 {review.barber} · Chair {review.seat}
               </p>
+              <label className="grid gap-1 text-sm">
+                Offer code
+                <input
+                  aria-label="Offer code"
+                  autoCapitalize="characters"
+                  maxLength={24}
+                  value={offerCode}
+                  onChange={(e) => setOfferCode(e.target.value)}
+                />
+              </label>
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
                 <dt>Services</dt>
                 <dd>₹{(reviewPricing.serviceAmountPaise / 100).toFixed(2)}</dd>

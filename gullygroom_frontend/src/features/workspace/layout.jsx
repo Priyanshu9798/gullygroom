@@ -39,6 +39,9 @@ const ownerLinks = [
   { to: "/owner/staff", name: "Staff", icon: Users },
   { to: "/owner/holidays", name: "Holidays & leave", icon: CalendarOff },
   { to: "/owner/reviews", name: "Reviews", icon: Star },
+  ...(dataMode === "http"
+    ? [{ to: "/owner/referrals", name: "Salon referrals", icon: Users }]
+    : []),
   { to: "/owner/settings", name: "Shop settings", icon: Settings },
   { to: "/owner/approval", name: "Approval", icon: ShieldCheck },
   { to: "/owner/onboarding", name: "Add a salon", icon: Store },

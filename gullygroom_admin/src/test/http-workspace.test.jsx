@@ -65,14 +65,15 @@ afterEach(async () => {
   await api.command({ kind: "logout" });
   vi.unstubAllGlobals();
 });
-it("gates login while initializing and accepts anonymous refresh 401", async () => {
+it("keeps sign-in available when anonymous session refresh fails", async () => {
   fetchMock
     .mockResolvedValueOnce(json({}, 503))
     .mockResolvedValueOnce(json({ status: "UP" }))
     .mockResolvedValueOnce(json(csrf))
     .mockResolvedValueOnce(json({}, 401));
   show(<AuthPage />);
-  expect(screen.queryByLabelText(/password/i)).toBeNull();
+  expect(screen.getByLabelText("Email address", { exact: true })).toBeVisible();
+  expect(screen.getByLabelText("Password", { exact: true })).toBeVisible();
   expect(await screen.findByPlaceholderText("you@example.com")).toBeVisible();
   expect(snapshot().sessionId).toBeNull();
 });

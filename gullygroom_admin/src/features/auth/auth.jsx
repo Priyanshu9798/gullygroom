@@ -56,7 +56,7 @@ export function AuthPage({ mode = "login", owner = false, staff = false }) {
   };
 
   // Screen: email verification (simulated in mock mode).
-  if (dataMode === "http" && workspace?.workspaceStatus !== "ready") {
+  if (dataMode === "http" && mode !== "login" && workspace?.workspaceStatus !== "ready") {
     return (
       <div className="container-page section" role="status">
         {workspace?.workspaceStatus === "loading" ? (

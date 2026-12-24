@@ -1624,6 +1624,9 @@ select,
   .site-footer {
     padding-bottom: calc(92px + env(safe-area-inset-bottom));
   }
+  .workspace-content {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
   .mobile-nav {
     position: fixed;
     z-index: 40;

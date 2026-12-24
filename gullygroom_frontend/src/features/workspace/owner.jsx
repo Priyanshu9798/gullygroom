@@ -24,7 +24,7 @@ import {
   Star,
 } from "lucide-react";
 import { Field, Empty, StatusBadge, Confirm, Modal, Photo } from "@/components/shared/ui";
-import { loadOwnerBusinessHours, snapshot } from "@/lib/api/client";
+import { loadOwnerBusinessHours, snapshot, request } from "@/lib/api/client";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import {
   currentUser,
@@ -135,6 +135,12 @@ export function Owner({ view, staffId: propStaffId }) {
     enabled: needsHours,
     staleTime: 30_000,
   });
+  const salonReferral = useQuery({
+    queryKey: ["salon-referral", selected?.numericId],
+    enabled: dataMode === "http" && !!selected?.numericId && view === "referrals",
+    queryFn: ({ signal }) =>
+      request("/owner/shops/" + selected.numericId + "/referrals", { signal }),
+  });
   if (!s || !u) return null;
 
   const shop = needsHours ? { ...selected, hours: businessHours.data ?? null } : selected;
@@ -158,7 +164,6 @@ export function Owner({ view, staffId: propStaffId }) {
       )}
     </div>
   ) : null;
-
   const titles = {
     dashboard: "Your salon, at a glance",
     calendar: "The appointment book",
@@ -169,6 +174,7 @@ export function Owner({ view, staffId: propStaffId }) {
     holidays: "Holidays & leave",
     settings: "Make it your salon",
     reviews: "From your customers",
+    referrals: "Grow your salon through referrals",
     approval: "Your application",
     onboarding: "Bring your salon online",
   };
@@ -726,6 +732,33 @@ export function Owner({ view, staffId: propStaffId }) {
             <ReviewList shop={item.id} />
           </section>
         ))}
+        {view === "referrals" && dataMode === "http" && selected && (
+          <section className="notice-box mt-4" aria-labelledby="salon-referral-title">
+            <h2 id="salon-referral-title" className="font-semibold">
+              Salon referrals · {selected.name}
+            </h2>
+            {salonReferral.isLoading ? (
+              <p role="status">Loading referral eligibility…</p>
+            ) : salonReferral.isError ? (
+              <p role="alert">Referral details unavailable. Refresh to retry.</p>
+            ) : (
+              <div className="mt-2">
+                <p>
+                  Completed eligible bookings: {salonReferral.data.eligibleReferrals}. Referred
+                  salons qualify after 10 genuine completed bookings.
+                </p>
+                <p>
+                  Reward terms{" "}
+                  {salonReferral.data.rewardConfigured
+                    ? "are configured by the platform"
+                    : "await approved configuration"}
+                  .
+                </p>
+                <output className="font-mono font-semibold">{salonReferral.data.code}</output>
+              </div>
+            )}
+          </section>
+        )}
       </Workspace>
     );
   if (dataMode === "http" && ["calendar", "walk-ins"].includes(view)) {

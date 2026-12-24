@@ -35,4 +35,11 @@ describe("dedicated admin routes", () => {
       await screen.findByRole("heading", { name: "The marketplace, at a glance" }),
     ).toBeVisible();
   });
+
+  it("keeps live finance and campaign controls inside the dedicated admin application", async () => {
+    await api.command({ kind: "demoLogin", role: "ADMIN" });
+    renderRoutes("/admin/campaigns");
+    expect(await screen.findByRole("heading", { name: "Offers & referrals" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Create offer campaign" })).toBeVisible();
+  });
 });

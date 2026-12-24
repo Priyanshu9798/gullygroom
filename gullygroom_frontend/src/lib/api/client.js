@@ -709,6 +709,7 @@ async function dispatchHttpCommand(command) {
           mobile: command.mobile || null,
           role: command.role,
           termsAccepted: command.termsAccepted !== false,
+          referralCode: command.referralCode || null,
         }),
       });
     case "verifyEmail":

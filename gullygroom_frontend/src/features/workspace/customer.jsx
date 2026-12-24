@@ -3,6 +3,8 @@ import { Sessions } from "./AccessControls";
 // The customer's area: quick re-book, appointments, saved favorites, profile, notifications and support.
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { request } from "@/lib/api/client";
 import MediaEditor from "@/features/media/MediaEditor";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -584,6 +586,22 @@ export function Account({ view }) {
   const [related, setRelated] = useState("");
 
   const u = s ? currentUser(s) : null;
+  const referral = useQuery({
+    queryKey: ["customer-referral"],
+    enabled: dataMode === "http" && view === "profile" && u?.role === "CUSTOMER",
+    queryFn: () => request("/referrals/me"),
+  });
+  const notices = useQuery({
+    queryKey: ["http-notifications"],
+    enabled: dataMode === "http" && view === "notifications" && u?.role === "CUSTOMER",
+    queryFn: () => request("/notifications"),
+  });
+  const markRead = async (id) => {
+    await request(id === "all" ? "/notifications/read-all" : `/notifications/${id}/read`, {
+      method: "POST",
+    });
+    await notices.refetch();
+  };
   if (!s || !u) return null;
 
   const titles = {
@@ -594,7 +612,7 @@ export function Account({ view }) {
     support: "How can we help?",
   };
 
-  if (dataMode === "http" && ["bookings", "notifications", "support"].includes(view)) {
+  if (dataMode === "http" && ["bookings", "support"].includes(view)) {
     const unavailable = {
       bookings:
         "Appointment booking and customer booking history are not available in the connected backend API yet.",
@@ -932,6 +950,44 @@ export function Account({ view }) {
           {dataMode === "http" && u.role === "CUSTOMER" && (
             <MediaEditor key={u.id} title="Profile photo" kind="AVATAR" target={u.id} />
           )}
+          {dataMode === "http" && u.role === "CUSTOMER" && (
+            <section className="notice-box mb-5" aria-labelledby="referral-title">
+              <h2 id="referral-title" className="text-lg font-semibold">
+                Invite a friend
+              </h2>
+              {referral.isLoading ? (
+                <p role="status">Loading your referral code…</p>
+              ) : referral.isError ? (
+                <p role="alert">
+                  Your referral code is unavailable right now. Retry by refreshing this page.
+                </p>
+              ) : (
+                <>
+                  <p className="mt-1">
+                    Share your code. A referral becomes eligible only after your friend completes a
+                    genuine booking and the dispute window passes.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    <output className="rounded-lg border bg-card px-4 py-2 font-mono text-lg font-semibold tracking-wider">
+                      {referral.data.code}
+                    </output>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void navigator.clipboard?.writeText(referral.data.code)}
+                    >
+                      Copy code
+                    </Button>
+                  </div>
+                  {!referral.data.rewardConfigured && (
+                    <p className="mt-2 text-sm">
+                      Referral reward terms are awaiting approved configuration.
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          )}
           <div className="two-col">
             <form
               className="form-grid"
@@ -1220,48 +1276,99 @@ export function Account({ view }) {
       {/* ===== Screen: Notifications ===== */}
       {view === "notifications" && (
         <>
-          <div className="flex justify-between mb-5 text-sm">
-            <span>{s.notices.filter((n) => n.userId === u.id && !n.read).length} unread</span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => cmd.mutate({ kind: "readNotice", id: "all" })}
-            >
-              Mark all read
-            </Button>
-          </div>
-          <div className="record-list">
-            {s.notices
-              .filter((n) => n.userId === u.id)
-              .map((n) => (
-                <div className="record-row" key={n.id}>
-                  <div>
-                    <h3>{n.text}</h3>
-                    <p>
-                      {formatDate(n.date)} · {n.read ? "Read" : "Unread"}
-                    </p>
-                  </div>
-                  <div className="record-actions">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={n.read}
-                      onClick={() => cmd.mutate({ kind: "readNotice", id: n.id })}
-                    >
-                      Mark read
-                    </Button>
-                    <Button asChild variant="link">
-                      <Link to={`/account/bookings/${n.bookingId}`}>View booking</Link>
+          {dataMode === "http" && (
+            <section className="notice-box mb-5" aria-live="polite">
+              {notices.isLoading ? (
+                <p role="status">Loading notifications…</p>
+              ) : notices.isError ? (
+                <p role="alert">Notifications are unavailable. Refresh to retry.</p>
+              ) : (
+                <>
+                  <div className="mb-3 flex items-center justify-between text-sm">
+                    <span>{notices.data?.unread ?? 0} unread</span>
+                    <Button variant="outline" size="sm" onClick={() => markRead("all")}>
+                      Mark all read
                     </Button>
                   </div>
-                </div>
-              ))}
-          </div>
-          {!s.notices.some((n) => n.userId === u.id) && (
-            <Empty
-              title="All quiet for now"
-              description="Your appointment updates will appear here."
-            />
+                  <div className="grid gap-3">
+                    {(notices.data?.rows ?? []).map((n) => (
+                      <article className="record-row" key={n.id}>
+                        <div>
+                          <h3 className="font-semibold">{n.title}</h3>
+                          <p>{n.message}</p>
+                          <p className="text-xs">
+                            {formatDate(n.created)} · {n.read_at ? "Read" : "Unread"}
+                          </p>
+                        </div>
+                        <div className="record-actions">
+                          {!n.read_at && (
+                            <Button variant="outline" size="sm" onClick={() => markRead(n.id)}>
+                              Mark read
+                            </Button>
+                          )}
+                          <Button asChild variant="link">
+                            <Link to={n.link}>View booking</Link>
+                          </Button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  {!notices.data?.rows?.length && (
+                    <Empty
+                      title="All quiet for now"
+                      description="Your appointment updates will appear here."
+                    />
+                  )}
+                </>
+              )}
+            </section>
+          )}
+          {dataMode !== "http" && (
+            <>
+              <div className="flex justify-between mb-5 text-sm">
+                <span>{s.notices.filter((n) => n.userId === u.id && !n.read).length} unread</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => cmd.mutate({ kind: "readNotice", id: "all" })}
+                >
+                  Mark all read
+                </Button>
+              </div>
+              <div className="record-list">
+                {s.notices
+                  .filter((n) => n.userId === u.id)
+                  .map((n) => (
+                    <div className="record-row" key={n.id}>
+                      <div>
+                        <h3>{n.text}</h3>
+                        <p>
+                          {formatDate(n.date)} · {n.read ? "Read" : "Unread"}
+                        </p>
+                      </div>
+                      <div className="record-actions">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={n.read}
+                          onClick={() => cmd.mutate({ kind: "readNotice", id: n.id })}
+                        >
+                          Mark read
+                        </Button>
+                        <Button asChild variant="link">
+                          <Link to={`/account/bookings/${n.bookingId}`}>View booking</Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+              {!s.notices.some((n) => n.userId === u.id) && (
+                <Empty
+                  title="All quiet for now"
+                  description="Your appointment updates will appear here."
+                />
+              )}
+            </>
           )}
         </>
       )}
