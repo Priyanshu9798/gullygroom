@@ -61,6 +61,7 @@
 
 - Existing server-side admin role checks and backend APIs are reused by the new app.
 - Phase 06.2 identifies the approved Development Catalyst project `75931000000070001`, AppSail service `gullygroom-backend` and Slate site `gullygroom-frontend`. Phase 07 needs a separate admin Slate application and approved access protection; its name, MFA enforcement, direct-origin bypass protection and deployment CORS/session configuration are not verified. The existing Development targets need environment and access checks before a new deployment, not a fresh selection request.
+- The separate admin hosting boundary and release checks are prepared in [phase-07-development-admin-hosting.md](phase-07-development-admin-hosting.md). No new admin Slate target or MFA gate was provisioned.
 - Razorpay key ID, secret and webhook secret are absent from the local environment; no test-mode hosted acceptance can run until those are configured. Development hosting URLs/access details are also unavailable in this worktree.
 - Existing Razorpay test-payment support remains in the shared backend. Pricing snapshots, deferred platform revenue, split/full-online quote calculations, capture idempotency, signed webhook validation, provider event deduplication, dispute ingestion and settlement eligibility/reconciliation records are implemented locally. Route payouts remain disabled pending provider eligibility and live acceptance; settlement payout execution is not implemented.
 - No real-money payment or refund was performed.
