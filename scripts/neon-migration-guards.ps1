@@ -52,8 +52,10 @@ function Assert-FlywayPreMigrationState {
     param([Parameter(Mandatory = $true)][string]$FlywayInfoOutput)
 
     $versions = @{}
-    foreach ($line in ($FlywayInfoOutput -split "`r?`n")) {
-        if ($line -match '^\|\s*Versioned\s*\|\s*(\d+)\s*\|.*\|\s*(Success|Pending|Failed|Outdated|Future|Missing)\s*\|$') {
+    foreach ($rawLine in ($FlywayInfoOutput -split "`r?`n")) {
+        $line = ($rawLine -replace "`e\[[0-9;]*[mK]", "") -replace '^\s*\[INFO\]\s*', ''
+        $line = $line.Trim()
+        if ($line -match '^\|\s*Versioned\s*\|\s*(\d+)\s*\|.*\|\s*(Success|Pending|Failed|Outdated|Future|Missing)\s*\|\s*(?:Yes|No)?\s*\|?$') {
             $versions[[int]$Matches[1]] = $Matches[2]
         }
     }

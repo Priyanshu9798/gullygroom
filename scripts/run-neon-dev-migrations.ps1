@@ -21,7 +21,7 @@ $ExpectedHost = Read-Host "Enter independently verified Neon Development hostnam
 $ExpectedDb = Read-Host "Enter expected Development database name (default: neondb)"
 if ([string]::IsNullOrWhiteSpace($ExpectedDb)) { $ExpectedDb = "neondb" }
 
-$JdbcSec = Read-Host "Enter Neon Development JDBC URL (must match $ExpectedHost`:5432/$ExpectedDb?sslmode=require)" -AsSecureString
+$JdbcSec = Read-Host "Enter Neon Development JDBC URL (must match ${ExpectedHost}:5432/${ExpectedDb}?sslmode=require)" -AsSecureString
 $JdbcBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($JdbcSec)
 $PlainJdbc = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($JdbcBstr)
 

@@ -37,12 +37,12 @@ Assert-Throws {
 Assert-NeonDevJdbcEndpoint -JdbcUrl "jdbc:postgresql://ep-dev-123.neon.tech:5432/neondb?sslmode=require" -ExpectedHost "ep-dev-123.neon.tech"
 Write-Host "[PASS] Exact Neon Development endpoint accepted" -ForegroundColor Green
 
-# 4. Flyway state parsing
-$validInfo = ((1..49 | ForEach-Object { "| Versioned | $_ | desc | SQL | V$_.sql | 123 | 2026-12-25 | Success |" }) + "| Versioned | 50 | admin mfa | SQL | V50.sql | 456 | | Pending |") -join "`n"
+# 4. Flyway 12.11.0 [INFO] table state parsing (7 columns with Undoable)
+$validInfo = ((1..49 | ForEach-Object { "[INFO] | Versioned | $_ | desc | SQL | 2026-12-25 07:45:57 | Success | No |" }) + "[INFO] | Versioned | 50 | admin mfa security | SQL | | Pending | No |") -join "`n"
 Assert-FlywayPreMigrationState -FlywayInfoOutput $validInfo
-Write-Host "[PASS] V1-V49 Success + V50 Pending accepted" -ForegroundColor Green
+Write-Host "[PASS] Flyway 12.11.0 [INFO] V1-V49 Success + V50 Pending accepted" -ForegroundColor Green
 
-$unexpectedPending = $validInfo + "`n| Versioned | 51 | extra | SQL | V51.sql | 789 | | Pending |"
+$unexpectedPending = $validInfo + "`n[INFO] | Versioned | 51 | extra | SQL | | Pending | No |"
 Assert-Throws { Assert-FlywayPreMigrationState -FlywayInfoOutput $unexpectedPending } "Unexpected V51 Pending rejected"
 
 # 5. PreflightOnly safety check
