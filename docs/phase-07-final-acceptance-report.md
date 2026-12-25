@@ -141,3 +141,7 @@ Cloudflare Zero Trust is no longer a mandatory deployment dependency. Applicatio
 - `gullygroom_admin`: **141/141** Vitest tests passed, `tsc --noEmit` passed, `vite build` passed.
 - `gullygroom_frontend`: `vite build` passed.
 - Remaining hosted gates: Neon Development `V50` migration, Catalyst Development deployment, and Razorpay Test Mode synthetic acceptance.
+
+### Hosted Razorpay Test Mode Acceptance Status
+- **Verified in script (`scripts/run-razorpay-test-acceptance.ps1`)**: `rzp_test_*` key prefix check, backend readiness (`200`), invalid webhook signature rejection (`4xx`).
+- **Pending hosted execution (after Catalyst Development deployment)**: Full and split payment flows, payment signature verification, duplicate webhook idempotency, full/partial refunds, balanced ledger reconciliation, and settlement/dispute safeguards.
