@@ -1,5 +1,9 @@
-# User-Operated Neon Development Migration Script (V32-V50)
-# Never prints or logs decrypted credentials.
+# User-Operated Neon Development Migration Script (V50)
+# Uses process-scoped Flyway environment variables (never command-line credentials).
+param(
+    [switch]$PreflightOnly
+)
+
 $ErrorActionPreference = "Stop"
 
 $VaultPath = Join-Path $env:LOCALAPPDATA "GullyGroom\phase07-secrets.clixml"
@@ -10,36 +14,61 @@ if (-not (Test-Path $VaultPath)) {
 
 Write-Host "=== Preflight: Neon Development Recovery & Flyway Check ===" -ForegroundColor Cyan
 Write-Host "Expected recovery branch: backup-before-phase07-20261225 (br-floral-block-awi6z6ff)"
-Write-Host "Pending migrations: V32 through V50"
+Write-Host "Target migration: V50 (Admin MFA Security)"
 
-$JdbcUrl = Read-Host "Enter Neon Development JDBC URL (e.g. jdbc:postgresql://.../neondb?sslmode=require)" -AsSecureString
-$Bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($JdbcUrl)
-$PlainJdbc = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($Bstr)
+$JdbcSec = Read-Host "Enter Neon Development JDBC URL (must include sslmode=require)" -AsSecureString
+$JdbcBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($JdbcSec)
+$PlainJdbc = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($JdbcBstr)
+
+if ($PlainJdbc -match "prod" -or $PlainJdbc -notmatch "sslmode=require") {
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($JdbcBstr)
+    throw "SAFETY ABORT: JDBC URL must target Development with sslmode=require and must not contain 'prod'."
+}
 
 $DbUser = Read-Host "Enter Neon Development DB username"
-$DbPass = Read-Host "Enter Neon Development DB password" -AsSecureString
-$PassBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($DbPass)
+$PassSec = Read-Host "Enter Neon Development DB password" -AsSecureString
+$PassBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($PassSec)
 $PlainPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($PassBstr)
 
 try {
-    Push-Location (Join-Path $PSScriptRoot "..\gullygroom_backend")
-    Write-Host "Running Flyway info..." -ForegroundColor Yellow
-    mvn flyway:info "-Dflyway.url=$PlainJdbc" "-Dflyway.user=$DbUser" "-Dflyway.password=$PlainPass"
-    if ($LASTEXITCODE -ne 0) { throw "flyway:info failed." }
+    $env:FLYWAY_URL = $PlainJdbc
+    $env:FLYWAY_USER = $DbUser
+    $env:FLYWAY_PASSWORD = $PlainPass
 
-    $Confirm = Read-Host "Type YES to apply pending migrations V32-V50 to Neon Development"
+    Push-Location (Join-Path $PSScriptRoot "..\gullygroom_backend")
+
+    Write-Host "Running Flyway validate..." -ForegroundColor Yellow
+    mvn flyway:validate "-Dflyway.target=50"
+    if ($LASTEXITCODE -ne 0) { throw "flyway:validate failed (exit $LASTEXITCODE)." }
+
+    Write-Host "Running Flyway info..." -ForegroundColor Yellow
+    mvn flyway:info "-Dflyway.target=50"
+    if ($LASTEXITCODE -ne 0) { throw "flyway:info failed (exit $LASTEXITCODE)." }
+
+    if ($PreflightOnly) {
+        Write-Host "Preflight-only mode complete. No migrations applied." -ForegroundColor Green
+        exit 0
+    }
+
+    $Confirm = Read-Host "Type YES to apply pending migration V50 to Neon Development"
     if ($Confirm -ne "YES") {
         Write-Host "Migration cancelled by operator." -ForegroundColor Yellow
         exit 0
     }
 
-    mvn flyway:migrate "-Dflyway.url=$PlainJdbc" "-Dflyway.user=$DbUser" "-Dflyway.password=$PlainPass"
-    if ($LASTEXITCODE -ne 0) { throw "flyway:migrate failed. Restore from Neon branch backup-before-phase07-20261225 if needed." }
+    mvn flyway:migrate "-Dflyway.target=50"
+    if ($LASTEXITCODE -ne 0) {
+        throw "flyway:migrate failed (exit $LASTEXITCODE). Restore from Neon branch backup-before-phase07-20261225 if needed."
+    }
 
     Write-Host "Verifying final Flyway state..." -ForegroundColor Green
-    mvn flyway:info "-Dflyway.url=$PlainJdbc" "-Dflyway.user=$DbUser" "-Dflyway.password=$PlainPass"
+    mvn flyway:info "-Dflyway.target=50"
+    if ($LASTEXITCODE -ne 0) { throw "Post-migration flyway:info failed (exit $LASTEXITCODE)." }
 } finally {
     Pop-Location
-    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($Bstr)
+    Remove-Item Env:FLYWAY_URL -ErrorAction SilentlyContinue
+    Remove-Item Env:FLYWAY_USER -ErrorAction SilentlyContinue
+    Remove-Item Env:FLYWAY_PASSWORD -ErrorAction SilentlyContinue
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($JdbcBstr)
     [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($PassBstr)
 }

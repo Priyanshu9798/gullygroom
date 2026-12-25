@@ -124,3 +124,12 @@ Cloudflare Zero Trust is no longer a mandatory deployment dependency. Applicatio
   - Deploy backend to Catalyst AppSail and frontends to Catalyst Slate / separate admin hosting using `%LOCALAPPDATA%\GullyGroom\phase07-secrets.clixml`.
   - Execute hosted Razorpay Test Mode synthetic acceptance.
   - Development GO: **NO-GO** (pending hosted migration, deployment, and Razorpay Test Mode acceptance). Production GO: **NO-GO**.
+
+
+## V50 Migration Fix & PostgreSQL Verification — 25 December 2026
+
+- **Observed Hosted Failure**: Neon Development migration reached `V50__admin_mfa_security.sql` after applying `V32`–`V49`, and failed with SQL State `42P01` (`ERROR: relation "user_accounts" does not exist`). Flyway rolled back V50 cleanly.
+- **Root Cause**: `UserAccount` (`V2__auth_and_users.sql`) maps to table `users`, not `user_accounts`.
+- **Correction**: Updated `V50__admin_mfa_security.sql` foreign keys (`admin_mfa_credentials.user_id`, `admin_mfa_recovery_codes.user_id`, `admin_allowlist.added_by_user_id`) to reference `users(id)`.
+- **Script Hardening**: Updated `scripts/run-neon-dev-migrations.ps1` to use process-scoped `FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_PASSWORD` environment variables (never command-line credentials), added `-PreflightOnly`, `flyway:validate`, Development URL safety check, and `-Dflyway.target=50`.
+- **PostgreSQL Verification**: `FlywayV50MigrationTest` (Testcontainers PostgreSQL 16) verified `V1`–`V49` followed by `V49 -> V50` upgrade and presence of all V50 tables and `refresh_sessions` columns.
