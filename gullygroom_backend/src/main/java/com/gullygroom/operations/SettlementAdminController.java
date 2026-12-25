@@ -14,7 +14,17 @@ import org.springframework.web.bind.annotation.*;
 @PreAuthorize("hasRole('ADMIN')")
 class SettlementAdminController {
     private final JdbcTemplate db;
-    SettlementAdminController(JdbcTemplate db) { this.db = db; }
+    private final com.gullygroom.auth.mfa.AdminMfaService adminMfaService;
+
+    SettlementAdminController(JdbcTemplate db) {
+        this(db, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    SettlementAdminController(JdbcTemplate db, com.gullygroom.auth.mfa.AdminMfaService adminMfaService) {
+        this.db = db;
+        this.adminMfaService = adminMfaService;
+    }
 
     @GetMapping("/settlements")
     List<Map<String,Object>> settlements(@RequestParam(defaultValue="100") int limit) {
@@ -54,7 +64,10 @@ class SettlementAdminController {
 
     @PostMapping("/settlements/reconcile")
     @Transactional
-    Map<String,Object> reconcile() {
+    Map<String,Object> reconcile(@AuthenticationPrincipal Jwt jwt) {
+        if (adminMfaService != null) {
+            adminMfaService.requireFreshMfa(jwt);
+        }
         int added = db.update("""
             insert into settlement_items(visit,payment,amount_paise,idempotency_key,status)
             select v.id,v.payment,v.salon_amount_paise,'visit-settlement-'||v.id::text,'ELIGIBLE'
@@ -69,6 +82,9 @@ class SettlementAdminController {
 
     @PutMapping("/settlement-policy")
     Map<String,Object> updatePolicy(@AuthenticationPrincipal Jwt jwt, @RequestBody PolicyUpdate update) {
+        if (adminMfaService != null) {
+            adminMfaService.requireFreshMfa(jwt);
+        }
         long actor = Long.parseLong(jwt.getSubject());
         // Route payouts remain fail-closed until the live eligibility and acceptance gate is recorded externally.
         db.update("update settlement_policy set route_eligible=?,payouts_enabled=false,updated=now(),updated_by=? where singleton=true", update.routeEligible(), actor);

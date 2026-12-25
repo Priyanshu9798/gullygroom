@@ -34,9 +34,9 @@ public class TotpService {
     public TotpService(
             @Value("${app.auth.mfa.encryption-key:}") String encryptionKey
     ) {
-        if (encryptionKey == null || encryptionKey.isBlank() || encryptionKey.length() < 16) {
+        if (encryptionKey == null || encryptionKey.isBlank() || encryptionKey.length() < 32) {
             throw new IllegalStateException(
-                    "app.auth.mfa.encryption-key (MFA_ENCRYPTION_KEY) must be configured with at least 16 characters.");
+                    "app.auth.mfa.encryption-key (MFA_ENCRYPTION_KEY) must be configured with at least 32 characters of high-entropy key material.");
         }
         this.encryptionKeyBytes = deriveAes256Key(encryptionKey);
     }
