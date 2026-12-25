@@ -32,8 +32,12 @@ public class TotpService {
     private final byte[] encryptionKeyBytes;
 
     public TotpService(
-            @Value("${app.auth.mfa.encryption-key:dev-only-mfa-aes-256-key-change-me!}") String encryptionKey
+            @Value("${app.auth.mfa.encryption-key:}") String encryptionKey
     ) {
+        if (encryptionKey == null || encryptionKey.isBlank() || encryptionKey.length() < 16) {
+            throw new IllegalStateException(
+                    "app.auth.mfa.encryption-key (MFA_ENCRYPTION_KEY) must be configured with at least 16 characters.");
+        }
         this.encryptionKeyBytes = deriveAes256Key(encryptionKey);
     }
 

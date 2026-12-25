@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/api/hooks";
-import { refreshHttpWorkspace } from "@/lib/api/client";
+import { refreshHttpWorkspace, apiRequest, setAccessToken, logoutHttpSession } from "@/lib/api/client";
+import { AdminMfaGate } from "@/features/auth/AdminMfaGate";
 import { currentUser } from "@/mocks/engine";
 import { dataMode } from "@/config/brand";
 
@@ -56,6 +57,19 @@ export function RequireRole({ role, children }) {
 
   if (role !== "AUTHENTICATED" && user.role !== role) {
     return <Navigate to="/403" replace />;
+  }
+
+  if (role === "ADMIN" && dataMode === "http") {
+    return (
+      <AdminMfaGate
+        apiRequest={apiRequest}
+        onTokenUpdated={(token) => setAccessToken(token)}
+        onLogout={() => logoutHttpSession()}
+        dataMode={dataMode}
+      >
+        {children}
+      </AdminMfaGate>
+    );
   }
 
   return children;

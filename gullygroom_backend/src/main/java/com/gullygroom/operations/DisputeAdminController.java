@@ -17,12 +17,23 @@ import org.springframework.web.bind.annotation.*;
 class DisputeAdminController {
     record Triage(@NotBlank @Size(max=2000) String note, boolean actionRequired) {}
     private final JdbcTemplate db;
-    DisputeAdminController(JdbcTemplate db) { this.db=db; }
+    private final com.gullygroom.auth.mfa.AdminMfaService adminMfaService;
+    DisputeAdminController(JdbcTemplate db) {
+        this(db, null);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
+    DisputeAdminController(JdbcTemplate db, com.gullygroom.auth.mfa.AdminMfaService adminMfaService) {
+        this.db = db;
+        this.adminMfaService = adminMfaService;
+    }
 
     @PostMapping("/{providerId}/triage")
     @Transactional
     Map<String,Object> triage(@PathVariable String providerId, @AuthenticationPrincipal Jwt jwt,
                               @Valid @RequestBody Triage triage) {
+        if (adminMfaService != null) {
+            adminMfaService.requireFreshMfa(jwt);
+        }
         long actor=Long.parseLong(jwt.getSubject());
         String status=triage.actionRequired()?"ACTION_REQUIRED":"UNDER_REVIEW";
         var rows=db.queryForList("select provider_id from payment_disputes where provider_id=? for update",providerId);

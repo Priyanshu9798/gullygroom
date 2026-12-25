@@ -148,7 +148,7 @@ public class AdminMfaService {
         rateLimiter.checkDualLimit("admin-mfa", ip, String.valueOf(userId));
 
         UserAccount admin = requireAllowlistedAdmin(userId);
-        AdminMfaCredential cred = credentialRepository.findById(userId)
+        AdminMfaCredential cred = credentialRepository.findByUserIdForUpdate(userId)
                 .filter(AdminMfaCredential::isEnabled)
                 .orElseThrow(() -> new IllegalStateException("Administrator MFA is not enrolled."));
 
@@ -198,8 +198,12 @@ public class AdminMfaService {
         }
 
         Instant now = clock.instant();
-        matched.setUsedAt(now);
-        recoveryCodeRepository.save(matched);
+        int updated = recoveryCodeRepository.markUsedAtomically(matched.getId(), now);
+        if (updated != 1) {
+            auditService.recordDetached(userId, "ADMIN_MFA_RECOVERY", AuditOutcome.FAILURE,
+                    admin.getEmail(), request, "Recovery code already used concurrently");
+            throw new BadCredentialsException("Invalid or already used recovery code.");
+        }
         refreshSessionService.revokeAllForUser(userId, "MFA_RECOVERY_USED");
 
         RefreshSessionService.IssuedTokens tokens = refreshSessionService.createMfaVerifiedSession(admin, request, now);

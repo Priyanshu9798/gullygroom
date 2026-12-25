@@ -40,3 +40,8 @@ logging:
     org.flywaydb: INFO
   pattern:
     console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [cid=%X{correlationId:-none}] %logger{36} : %msg%n"
+
+app:
+  auth:
+    mfa:
+      encryption-key: "test-only-mfa-encryption-key-32-bytes!"
