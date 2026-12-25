@@ -34,3 +34,9 @@
 - [ ] **8. Finalize Phase 07**:
   - [ ] Update acceptance reports with all evidence, GO/NO-GO decisions, rollback procedure.
   - [ ] Commit and push to `feature/phase-07-payments-settlements`.
+
+## Blockers & Script Hardening — 25 December 2026
+- **Blocker**: Docker Desktop engine unavailable (`503` on `npipe://localhost:2375`); no native `psql`/`postgres` installed locally. `FlywayV50MigrationTest` cannot run locally until Docker Desktop is restored.
+- **Completed**:
+  - Updated `scripts/run-neon-dev-migrations.ps1` with `-Dflyway.ignoreMigrationPatterns=*:pending` for preflight `flyway:validate`, strict post-migration `flyway:validate`, and empty-credential/prod-URL guards.
+  - Updated `scripts/run-razorpay-test-acceptance.ps1` with `rzp_test_*` verification, readiness check, and invalid webhook signature rejection check.

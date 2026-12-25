@@ -20,15 +20,24 @@ $JdbcSec = Read-Host "Enter Neon Development JDBC URL (must include sslmode=requ
 $JdbcBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($JdbcSec)
 $PlainJdbc = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($JdbcBstr)
 
-if ($PlainJdbc -match "prod" -or $PlainJdbc -notmatch "sslmode=require") {
+if ([string]::IsNullOrWhiteSpace($PlainJdbc) -or $PlainJdbc -match "prod" -or $PlainJdbc -notmatch "sslmode=require") {
     [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($JdbcBstr)
-    throw "SAFETY ABORT: JDBC URL must target Development with sslmode=require and must not contain 'prod'."
+    throw "SAFETY ABORT: JDBC URL must be non-empty, target Development with sslmode=require, and must not contain 'prod'."
 }
 
 $DbUser = Read-Host "Enter Neon Development DB username"
+if ([string]::IsNullOrWhiteSpace($DbUser)) {
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($JdbcBstr)
+    throw "SAFETY ABORT: DB username cannot be empty."
+}
 $PassSec = Read-Host "Enter Neon Development DB password" -AsSecureString
 $PassBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($PassSec)
 $PlainPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($PassBstr)
+if ([string]::IsNullOrWhiteSpace($PlainPass)) {
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($JdbcBstr)
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($PassBstr)
+    throw "SAFETY ABORT: DB password cannot be empty."
+}
 
 try {
     $env:FLYWAY_URL = $PlainJdbc
@@ -37,8 +46,8 @@ try {
 
     Push-Location (Join-Path $PSScriptRoot "..\gullygroom_backend")
 
-    Write-Host "Running Flyway validate..." -ForegroundColor Yellow
-    mvn flyway:validate "-Dflyway.target=50"
+    Write-Host "Running Flyway preflight validate (allowing pending V50)..." -ForegroundColor Yellow
+    mvn flyway:validate "-Dflyway.target=50" "-Dflyway.ignoreMigrationPatterns=*:pending"
     if ($LASTEXITCODE -ne 0) { throw "flyway:validate failed (exit $LASTEXITCODE)." }
 
     Write-Host "Running Flyway info..." -ForegroundColor Yellow
@@ -61,7 +70,9 @@ try {
         throw "flyway:migrate failed (exit $LASTEXITCODE). Restore from Neon branch backup-before-phase07-20261225 if needed."
     }
 
-    Write-Host "Verifying final Flyway state..." -ForegroundColor Green
+    Write-Host "Verifying final Flyway state (strict validate)..." -ForegroundColor Green
+    mvn flyway:validate "-Dflyway.target=50"
+    if ($LASTEXITCODE -ne 0) { throw "Post-migration strict flyway:validate failed (exit $LASTEXITCODE)." }
     mvn flyway:info "-Dflyway.target=50"
     if ($LASTEXITCODE -ne 0) { throw "Post-migration flyway:info failed (exit $LASTEXITCODE)." }
 } finally {
