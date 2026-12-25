@@ -21,6 +21,9 @@ public class JwtTokenService {
 
     public static final String CLAIM_ROLE = "role";
     public static final String CLAIM_PWD_AT = "pwd_at";
+    public static final String CLAIM_MFA_VERIFIED = "mfa_verified";
+    public static final String CLAIM_MFA_AUTH_TIME = "mfa_auth_time";
+    private static final long ADMIN_MAX_ACCESS_TTL_SECONDS = 900L;
 
     private final JwtEncoder jwtEncoder;
     private final AuthProperties authProperties;
@@ -37,8 +40,20 @@ public class JwtTokenService {
     }
 
     public String issueAccessToken(UserAccount user, java.util.UUID sessionId) {
+        return issueAccessToken(user, sessionId, false, null);
+    }
+
+    public String issueAccessToken(
+            UserAccount user,
+            java.util.UUID sessionId,
+            boolean mfaVerified,
+            Instant mfaAuthTime
+    ) {
         Instant now = clock.instant();
-        Instant expiresAt = now.plusSeconds(authProperties.jwt().accessTtlSeconds());
+        long ttlSeconds = user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                ? Math.min(authProperties.jwt().accessTtlSeconds(), ADMIN_MAX_ACCESS_TTL_SECONDS)
+                : authProperties.jwt().accessTtlSeconds();
+        Instant expiresAt = now.plusSeconds(ttlSeconds);
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(authProperties.jwt().issuer())
@@ -47,7 +62,17 @@ public class JwtTokenService {
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .id(UUID.randomUUID().toString())
-                .claims(values -> { if (sessionId != null) values.put("sid", sessionId.toString()); })
+                .claims(values -> {
+                    if (sessionId != null) {
+                        values.put("sid", sessionId.toString());
+                    }
+                    if (user.getRole() == com.gullygroom.user.UserRole.ADMIN) {
+                        values.put(CLAIM_MFA_VERIFIED, mfaVerified);
+                        if (mfaAuthTime != null) {
+                            values.put(CLAIM_MFA_AUTH_TIME, mfaAuthTime.toEpochMilli());
+                        }
+                    }
+                })
                 .claim(CLAIM_ROLE, user.getRole().name())
                 .claim(CLAIM_PWD_AT, user.getPasswordChangedAt().toEpochMilli())
                 .build();

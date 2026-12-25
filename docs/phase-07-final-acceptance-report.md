@@ -102,3 +102,25 @@ Local artifact identities from source revision `d3a633e`: backend JAR SHA-256 `4
 The connected Neon organization is on the Free plan. Before this checkpoint, project `lively-surf-17058201` had nine branches and the Development branch `phase05-staging` had 31 successful Flyway migrations, through V31. A no-compute child branch `backup-before-phase07-20261225` (`br-floral-block-awi6z6ff`) was created from Development at parent LSN `0/37265A0`, timestamp `2026-12-25T03:59:15Z`. Neon subsequently reported the branch `ready`, with the expected Development parent and zero compute usage. This verifies the recovery-point metadata, not an exercised restore or SQL-level copy. The project now uses all ten Free-plan branch slots; no existing branch was deleted and production was untouched.
 
 No `AGENTS.md` was found in the workspace or its parent directories. The six named Razorpay/Cloudflare variables remain absent from this workspace process, so Test Mode authentication cannot be verified without using the previously exposed credentials. Cloudflare Access still reports activation required. Manual Access activation, an approved admin hostname, and an authorized email/MFA policy are outstanding; no admin application or DNS change was made. Deployment and hosted acceptance remain blocked. Prior local passing suites were not rerun.
+
+
+## Application-Level Administrator MFA & Security Continuation — 25 December 2026
+
+Cloudflare Zero Trust is no longer a mandatory deployment dependency. Application-level administrator security has been implemented using Spring Boot, PostgreSQL, Redis, and React:
+
+- **Database (`V50__admin_mfa_security.sql`)**: Added `admin_mfa_credentials` (AES-256-GCM encrypted TOTP secrets, `enabled`, `last_used_step` for replay protection), `admin_mfa_recovery_codes` (BCrypt-hashed, single-use recovery codes), `admin_allowlist` (email allowlisting), and `refresh_sessions.mfa_verified` / `mfa_verified_at`.
+- **Backend (`com.gullygroom.auth.mfa.*`, `JwtTokenService`, `JwtUserStatusConverter`, `RefreshSessionService`)**:
+  - Mandatory RFC 6238 TOTP MFA (`TotpService`) compatible with Google Authenticator and standard authenticator apps.
+  - Password-only `ADMIN` logins receive `ROLE_ADMIN_MFA_PENDING` and cannot access `/api/v1/admin/**` (including direct-origin requests) until TOTP or recovery code verification completes.
+  - Short-lived admin sessions (access JWT capped at 900s, refresh session capped at 14400s), `RedisRateLimiter` on MFA attempts, TOTP replay protection (`last_used_step`), single-use recovery codes, and step-up fresh MFA reauthentication (`POST /api/v1/admin/mfa/reauth`, 300s window).
+  - **Security Limitation**: Application-level MFA does not provide the same network-level isolation as Cloudflare Zero Trust.
+- **Admin Frontend (`gullygroom_admin/src/features/auth/AdminMfaGate.jsx`)**: Added MFA enrollment with QR code (`qrcode`), manual setup key copy, TOTP verification, single-use recovery code handling, and `AdminReauthDialog` for sensitive operations.
+- **Verification**:
+  - `AdminMfaSecurityTest`: 3/3 passed (AES-256-GCM round-trip, `otpauth://` URI, TOTP invalid/replay rejection).
+  - `gullygroom_admin`: 141/141 Vitest tests passed, `tsc --noEmit` passed, `vite build` passed.
+  - `gullygroom_frontend`: `vite build` passed.
+- **Remaining Hosted Gates**:
+  - Apply Neon Development migrations `V32`–`V50` (recovery branch `backup-before-phase07-20261225` is already in place).
+  - Deploy backend to Catalyst AppSail and frontends to Catalyst Slate / separate admin hosting using `%LOCALAPPDATA%\GullyGroom\phase07-secrets.clixml`.
+  - Execute hosted Razorpay Test Mode synthetic acceptance.
+  - Development GO: **NO-GO** (pending hosted migration, deployment, and Razorpay Test Mode acceptance). Production GO: **NO-GO**.

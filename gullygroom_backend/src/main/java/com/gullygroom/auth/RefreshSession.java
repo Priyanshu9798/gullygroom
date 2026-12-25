@@ -52,6 +52,12 @@ public class RefreshSession {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "mfa_verified", nullable = false)
+    private boolean mfaVerified;
+
+    @Column(name = "mfa_verified_at")
+    private Instant mfaVerifiedAt;
+
     protected RefreshSession() {
         // Required by JPA
     }
@@ -83,6 +89,11 @@ public class RefreshSession {
 
     public boolean isExpired(Instant now) {
         return !now.isBefore(expiresAt);
+    }
+
+    public void markMfaVerified(Instant now) {
+        this.mfaVerified = true;
+        this.mfaVerifiedAt = now;
     }
 
     public void markRotated(UUID replacementSessionId, Instant now) {

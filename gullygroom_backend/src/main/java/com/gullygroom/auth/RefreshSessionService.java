@@ -84,6 +84,40 @@ public class RefreshSessionService {
         return new IssuedTokens(accessToken, jwtTokenService.accessTokenTtlSeconds(), rawRefresh, session);
     }
 
+    @Transactional
+    public IssuedTokens createMfaVerifiedSession(
+            UserAccount user,
+            HttpServletRequest request,
+            Instant mfaAuthTime
+    ) {
+        Instant now = clock.instant();
+        UUID sessionId = UUID.randomUUID();
+        UUID familyId = UUID.randomUUID();
+        String rawRefresh = tokenCryptoService.generateOpaqueToken();
+        String tokenHash = tokenCryptoService.sha256Hex(rawRefresh);
+        long refreshTtl = user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                ? Math.min(authProperties.refresh().ttlSeconds(), 14400L)
+                : authProperties.refresh().ttlSeconds();
+
+        RefreshSession session = new RefreshSession(
+                sessionId,
+                user.getId(),
+                familyId,
+                tokenHash,
+                extractDeviceLabel(request),
+                ipResolver.resolveClientIp(request),
+                now.plusSeconds(refreshTtl),
+                now);
+        session.markMfaVerified(mfaAuthTime);
+        sessionRepository.save(session);
+
+        String accessToken = jwtTokenService.issueAccessToken(user, session.getId(), true, mfaAuthTime);
+        long accessTtl = user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                ? Math.min(jwtTokenService.accessTokenTtlSeconds(), 900L)
+                : jwtTokenService.accessTokenTtlSeconds();
+        return new IssuedTokens(accessToken, accessTtl, rawRefresh, session);
+    }
+
     /**
      * Rotates a refresh token transactionally under pessimistic locking.
      * Reuse of an already-revoked token revokes the entire token family.
@@ -140,12 +174,16 @@ public class RefreshSessionService {
                 ipResolver.resolveClientIp(request),
                 existing.getExpiresAt(),
                 now);
+        if (existing.isMfaVerified()) {
+            replacement.markMfaVerified(existing.getMfaVerifiedAt());
+        }
 
         existing.markRotated(replacementId, now);
         sessionRepository.save(existing);
         sessionRepository.save(replacement);
 
-        String accessToken = jwtTokenService.issueAccessToken(user, replacement.getId());
+        String accessToken = jwtTokenService.issueAccessToken(
+                user, replacement.getId(), replacement.isMfaVerified(), replacement.getMfaVerifiedAt());
         return new IssuedTokens(
                 accessToken, jwtTokenService.accessTokenTtlSeconds(), newRawRefresh, replacement);
     }

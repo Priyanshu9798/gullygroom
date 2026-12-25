@@ -50,8 +50,13 @@ public class JwtUserStatusConverter implements Converter<Jwt, AbstractAuthentica
             throw new InsufficientAuthenticationException("Token role mismatch.");
         }
 
+        String grantedRole = "ROLE_" + user.getRole().name();
+        if (user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                && !Boolean.TRUE.equals(jwt.getClaim(JwtTokenService.CLAIM_MFA_VERIFIED))) {
+            grantedRole = "ROLE_ADMIN_MFA_PENDING";
+        }
         List<SimpleGrantedAuthority> authorities = List.of(
-                new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+                new SimpleGrantedAuthority(grantedRole));
         return new JwtAuthenticationToken(jwt, authorities, String.valueOf(user.getId()));
     }
 }
