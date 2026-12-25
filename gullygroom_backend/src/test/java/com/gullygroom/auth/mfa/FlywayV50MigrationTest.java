@@ -18,7 +18,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class FlywayV50MigrationTest {
 
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17.12-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:18-alpine");
 
     @Test
     void cleanV1ToV50AndV49UpgradeToV50Succeed() throws Exception {

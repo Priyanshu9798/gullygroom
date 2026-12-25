@@ -20,9 +20,9 @@ $JdbcSec = Read-Host "Enter Neon Development JDBC URL (must include sslmode=requ
 $JdbcBstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($JdbcSec)
 $PlainJdbc = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($JdbcBstr)
 
-if ([string]::IsNullOrWhiteSpace($PlainJdbc) -or $PlainJdbc -match "prod" -or $PlainJdbc -notmatch "sslmode=require") {
+if ([string]::IsNullOrWhiteSpace($PlainJdbc) -or $PlainJdbc -match "prod" -or $PlainJdbc -notmatch "sslmode=require" -or $PlainJdbc -notmatch "^jdbc:postgresql://ep-[a-z0-9-]+\..*\.neon\.tech/") {
     [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($JdbcBstr)
-    throw "SAFETY ABORT: JDBC URL must be non-empty, target Development with sslmode=require, and must not contain 'prod'."
+    throw "SAFETY ABORT: JDBC URL must target a Neon Development endpoint (ep-*.neon.tech) with sslmode=require and must not contain 'prod'."
 }
 
 $DbUser = Read-Host "Enter Neon Development DB username"
@@ -51,8 +51,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "flyway:validate failed (exit $LASTEXITCODE)." }
 
     Write-Host "Running Flyway info..." -ForegroundColor Yellow
-    mvn flyway:info "-Dflyway.target=50"
+    $InfoOut = mvn flyway:info "-Dflyway.target=50" | Out-String
+    Write-Host $InfoOut
     if ($LASTEXITCODE -ne 0) { throw "flyway:info failed (exit $LASTEXITCODE)." }
+    if ($InfoOut -notmatch "Schema version:\s*49" -or $InfoOut -notmatch "\|\s*50\s*\|.*\|\s*Pending\s*\|") {
+        throw "SAFETY ABORT: Expected current schema version 49 with V50 as Pending."
+    }
 
     if ($PreflightOnly) {
         Write-Host "Preflight-only mode complete. No migrations applied." -ForegroundColor Green
