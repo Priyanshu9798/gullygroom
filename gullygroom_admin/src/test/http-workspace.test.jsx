@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -305,4 +305,59 @@ it("keeps the authenticated user after a temporary refresh failure", async () =>
   );
   await expect(request("/users/me")).rejects.toMatchObject({ status: 503 });
   expect(snapshot().sessionId).toBe(1);
+});
+
+function fixtureMfaToken(verified) {
+  return [
+    btoa(JSON.stringify({ alg: "RS256", typ: "JWT" })),
+    btoa(JSON.stringify({
+      sub: "1",
+      role: "ADMIN",
+      mfa_verified: verified
+    })),
+    "fixture-signature"
+  ].join(".");
+}
+
+it("MFA pending admin cannot hydrate privileged workspace", async () => {
+  role = "ADMIN";
+  fetchMock.mockImplementation(async (url) => {
+    if (url.endsWith("/login") || url.endsWith("/refresh")) {
+      return json({ accessToken: fixtureMfaToken(false) });
+    }
+    return route(url);
+  });
+
+  await api.command({
+    kind: "login",
+    email: "admin@example.test",
+    password: "fixture"
+  });
+
+  expect(snapshot().mfaPending).toBe(true);
+  expect(snapshot().shops).toEqual([]);
+  expect(fetchMock.mock.calls.some(
+    ([url]) => url.includes("/admin/shops")
+  )).toBe(false);
+});
+
+it("MFA verified admin can hydrate privileged workspace", async () => {
+  role = "ADMIN";
+  fetchMock.mockImplementation(async (url) => {
+    if (url.endsWith("/login") || url.endsWith("/refresh")) {
+      return json({ accessToken: fixtureMfaToken(true) });
+    }
+    return route(url);
+  });
+
+  await api.command({
+    kind: "login",
+    email: "admin@example.test",
+    password: "fixture"
+  });
+
+  expect(snapshot().mfaPending).toBe(false);
+  expect(fetchMock.mock.calls.some(
+    ([url]) => url.includes("/admin/shops")
+  )).toBe(true);
 });

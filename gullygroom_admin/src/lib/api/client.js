@@ -629,6 +629,18 @@ export async function refreshHttpWorkspace() {
         return state;
       }
       const next = emptyHttpState(me, "ready");
+
+      if (me.role === "ADMIN") {
+        const claims = readAccessTokenClaims();
+        if (claims?.mfa_verified !== true) {
+          next.mfaPending = true;
+          state = next;
+          emit();
+          return state;
+        }
+      }
+
+      next.mfaPending = false;
       if (me.role === "OWNER") {
         const shops = await request("/owner/shops");
         next.shops = Array.isArray(shops)
@@ -1039,3 +1051,27 @@ export const api = {
     return state;
   },
 };
+
+export const apiRequest = request;
+
+export function setAccessToken(token) {
+  if (typeof token !== "string" || !token.trim()) {
+    throw new DomainError("INVALID_RESPONSE", "Session token is missing.");
+  }
+  accessToken = token;
+  clearCsrf();
+}
+
+export async function logoutHttpSession() {
+  return runHttpCommand({ kind: "logout" });
+}
+
+function readAccessTokenClaims() {
+  try {
+    const payload = accessToken.split(".")[1];
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")));
+  } catch {
+    return null;
+  }
+}

@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button";
 export function AdminMfaGate({
   apiRequest,
   onTokenUpdated,
+  onVerified,
   onLogout,
   children,
   dataMode = "http",
@@ -108,9 +109,10 @@ export function AdminMfaGate({
         method: "POST",
         body: JSON.stringify({ code: code.trim() }),
       });
-      if (res?.token?.accessToken) {
-        onTokenUpdated?.(res.token.accessToken);
+      if (!res?.token?.accessToken) {
+        throw new Error("Enrollment session token is missing.");
       }
+      onTokenUpdated(res.token.accessToken);
       setRecoveryCodes(res?.recoveryCodes || []);
     } catch (err) {
       setError(err?.message || "Invalid authenticator code.");
@@ -132,10 +134,11 @@ export function AdminMfaGate({
         method: "POST",
         body: JSON.stringify(payload),
       });
-      if (res?.accessToken) {
-        onTokenUpdated?.(res.accessToken);
+      if (!res?.accessToken) {
+        throw new Error("Verified session token is missing.");
       }
-      setMfaVerified(true);
+      onTokenUpdated(res.accessToken);
+      await onVerified();
     } catch (err) {
       setError(err?.message || "Verification failed. Check your code and try again.");
     } finally {
@@ -161,7 +164,14 @@ export function AdminMfaGate({
               </div>
             ))}
           </div>
-          <Button onClick={() => setMfaVerified(true)} className="w-full">
+          <Button onClick={async () => {
+              setError("");
+              try {
+                await onVerified();
+              } catch (err) {
+                setError(err?.message || "Unable to load workspace.");
+              }
+            }} className="w-full">
             I have saved these codes — Continue
           </Button>
         </div>

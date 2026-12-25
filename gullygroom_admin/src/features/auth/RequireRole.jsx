@@ -59,11 +59,12 @@ export function RequireRole({ role, children }) {
     return <Navigate to="/403" replace />;
   }
 
-  if (role === "ADMIN" && dataMode === "http") {
+  if (role === "ADMIN" && dataMode === "http" && activeState?.mfaPending !== false) {
     return (
       <AdminMfaGate
         apiRequest={apiRequest}
         onTokenUpdated={(token) => setAccessToken(token)}
+        onVerified={() => refreshHttpWorkspace()}
         onLogout={() => logoutHttpSession()}
         dataMode={dataMode}
       >
