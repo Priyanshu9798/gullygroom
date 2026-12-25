@@ -1,0 +1,49 @@
+FROM maven:3.9-eclipse-temurin-21 AS observer
+WORKDIR /observer
+COPY StartupDiagnostics.java .
+RUN javac --release 21 StartupDiagnostics.java \
+    && echo 'Premain-Class: StartupDiagnostics' > manifest \
+    && jar cfm observer.jar manifest StartupDiagnostics.class
+
+FROM eclipse-temurin:21-jre-noble@sha256:24993b031606539deb2743c4623a63285995177fcabbf8f99378a241dddab5f7
+
+USER root
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+       nginx-light netcat-openbsd wget ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system gullygroom \
+    && useradd --system --gid gullygroom --no-create-home --shell /usr/sbin/nologin gullygroom
+
+WORKDIR /app
+
+ARG APP_SHA256
+COPY --chmod=0444 target/gullygroom-backend-*.jar /app/app.jar
+
+RUN test -n "$APP_SHA256" \
+    && echo "$APP_SHA256  /app/app.jar" | sha256sum -c -
+
+COPY --from=observer /observer/observer.jar /app/
+COPY nginx-zoho.conf /etc/nginx/nginx-zoho.conf
+COPY start-zoho.sh diagnostics/metrics.awk /app/
+
+RUN sed -i 's/\r$//' /app/start-zoho.sh /app/metrics.awk /etc/nginx/nginx-zoho.conf \
+    && sed -i 's/wget -Y off/wget --no-proxy/g' /app/start-zoho.sh \
+    && chmod 0555 /app/start-zoho.sh \
+    && sh -n /app/start-zoho.sh \
+    && command -v nc
+
+ARG GG_BUILD_REVISION=unknown
+
+RUN case "$GG_BUILD_REVISION" in unknown) ;; *[!0-9a-f]*) exit 2 ;; *) test "${#GG_BUILD_REVISION}" = 40 || exit 2 ;; esac \
+    && echo "$GG_BUILD_REVISION" > /app/build-revision
+
+LABEL com.gullygroom.jar.sha256=$APP_SHA256 org.opencontainers.image.revision=$GG_BUILD_REVISION
+
+USER gullygroom
+ENV SPRING_PROFILES_ACTIVE=prod
+EXPOSE 9000
+ENTRYPOINT ["/bin/sh", "/app/start-zoho.sh"]

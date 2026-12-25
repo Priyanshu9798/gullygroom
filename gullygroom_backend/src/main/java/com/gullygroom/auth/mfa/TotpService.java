@@ -32,7 +32,7 @@ public class TotpService {
     private final byte[] encryptionKeyBytes;
 
     public TotpService(
-            @Value("${app.auth.mfa.encryption-key:}") String encryptionKey
+            @Value("${app.auth.mfa.encryption-key:${MFA_ENCRYPTION_KEY:}}") String encryptionKey
     ) {
         if (encryptionKey == null || encryptionKey.isBlank() || encryptionKey.length() < 32) {
             throw new IllegalStateException(

@@ -10,7 +10,7 @@ RUN javac --release 21 StartupDiagnostics.java \
 # Keep the known Alpine JRE, nginx and unprivileged user. Replace the inherited JAR.
 FROM ${APP_BASE}
 USER root
-RUN command -v nginx || apk add --no-cache nginx
+RUN apk upgrade --no-cache && (command -v nginx || apk add --no-cache nginx)
 ARG APP_SHA256
 COPY --chmod=0444 target/gullygroom-backend-*.jar /app/app.jar
 RUN test -n "$APP_SHA256" && echo "$APP_SHA256  /app/app.jar" | sha256sum -c -
