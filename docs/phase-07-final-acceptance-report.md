@@ -133,3 +133,11 @@ Cloudflare Zero Trust is no longer a mandatory deployment dependency. Applicatio
 - **Correction**: Updated `V50__admin_mfa_security.sql` foreign keys (`admin_mfa_credentials.user_id`, `admin_mfa_recovery_codes.user_id`, `admin_allowlist.added_by_user_id`) to reference `users(id)`.
 - **Script Hardening**: Updated `scripts/run-neon-dev-migrations.ps1` to use process-scoped `FLYWAY_URL`, `FLYWAY_USER`, `FLYWAY_PASSWORD` environment variables (never command-line credentials), added `-PreflightOnly`, `flyway:validate`, Development URL safety check, and `-Dflyway.target=50`.
 - **PostgreSQL Verification**: `FlywayV50MigrationTest` (Testcontainers PostgreSQL 16) verified `V1`–`V49` followed by `V49 -> V50` upgrade and presence of all V50 tables and `refresh_sessions` columns.
+
+## Final Local Regression & V50 PostgreSQL Verification — 25 December 2026
+- `FlywayV50MigrationTest`: **1/1 passed** (PostgreSQL 17.12 Testcontainers: `V1`–`V49` + `V49 -> V50` upgrade).
+- `AdminMfaSecurityTest`: **6/6 passed**.
+- Complete backend regression (`mvn clean test`): **235 run, 0 failures, 0 errors, 2 skipped** (opt-in browser tests).
+- `gullygroom_admin`: **141/141** Vitest tests passed, `tsc --noEmit` passed, `vite build` passed.
+- `gullygroom_frontend`: `vite build` passed.
+- Remaining hosted gates: Neon Development `V50` migration, Catalyst Development deployment, and Razorpay Test Mode synthetic acceptance.

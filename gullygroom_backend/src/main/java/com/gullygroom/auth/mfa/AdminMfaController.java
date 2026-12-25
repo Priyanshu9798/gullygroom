@@ -78,7 +78,7 @@ public class AdminMfaController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(result.tokens().rawRefreshToken()).toString())
                 .body(new EnrollmentConfirmResponse(
-                        new AuthDtos.TokenResponse("Bearer", result.tokens().accessToken(), result.tokens().accessTokenTtlSeconds()),
+                        new AuthDtos.TokenResponse("Bearer", result.tokens().accessToken(), result.tokens().expiresInSeconds()),
                         result.recoveryCodes()));
     }
 
@@ -94,7 +94,7 @@ public class AdminMfaController {
         RefreshSessionService.IssuedTokens tokens = mfaService.verifyTotp(userId, body.code(), request);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(tokens.rawRefreshToken()).toString())
-                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.accessTokenTtlSeconds()));
+                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.expiresInSeconds()));
     }
 
     @PostMapping("/recovery")
@@ -109,7 +109,7 @@ public class AdminMfaController {
         RefreshSessionService.IssuedTokens tokens = mfaService.verifyRecoveryCode(userId, body.recoveryCode(), request);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(tokens.rawRefreshToken()).toString())
-                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.accessTokenTtlSeconds()));
+                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.expiresInSeconds()));
     }
 
     @PostMapping("/reauth")
@@ -124,7 +124,7 @@ public class AdminMfaController {
         RefreshSessionService.IssuedTokens tokens = mfaService.reauthenticate(userId, body.code(), request);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(tokens.rawRefreshToken()).toString())
-                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.accessTokenTtlSeconds()));
+                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.expiresInSeconds()));
     }
 
     @PostMapping("/recovery-codes/regenerate")
