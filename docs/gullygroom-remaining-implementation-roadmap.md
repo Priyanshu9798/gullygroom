@@ -4,6 +4,10 @@
 
 This roadmap is based on the static gap audit and preserves the current Phase 07 checkpoint.
 
+## Phase 08A local security hardening
+
+The focused API abuse protection changes and evidence are in [phase-08a-api-abuse-protection.md](phase-08a-api-abuse-protection.md). Local acceptance requires the new quota, proxy and body-limit tests, affected auth/MFA regressions, backend compile, `git diff --check` and sensitive-file scan. Catalyst/Slate edge and WAF configuration remains a hosted handoff; no hosted protection is asserted from repository code alone. Phase 08B should use the verified ingress topology and production-like load observations to choose concurrency limits and add edge configuration evidence. This does not change Phase 07 hosted financial acceptance or cleanup status.
+
 ## Batch 1 — Finish Phase 07 hosted acceptance
 
 **Gap:** GG-P07-01, GG-P07-02. Confirm exclusively synthetic fixtures, then extend or use the existing acceptance harness for real Development Razorpay Test Mode booking/order/checkout, signature validation, duplicate events, refunds, ledger/commission reconciliation, settlement eligibility and dispute safeguards. Keep provider transfers disabled. Run operator MFA and checkout interactions only when required. Acceptance is actual evidence, not simulated PASS. Complexity: Medium.

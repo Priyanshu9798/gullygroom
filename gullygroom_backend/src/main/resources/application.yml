@@ -19,6 +19,11 @@ spring:
     problemdetails:
       enabled: true
 
+  servlet:
+    multipart:
+      max-file-size: ${MAX_MULTIPART_FILE_SIZE:6MB}
+      max-request-size: ${MAX_MULTIPART_REQUEST_SIZE:7MB}
+
   jpa:
     open-in-view: false
     properties:
@@ -41,7 +46,11 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
-  forward-headers-strategy: framework
+  # Forwarded metadata is ignored until the exact ingress proxy topology is verified.
+  forward-headers-strategy: none
+  max-http-request-header-size: ${MAX_HTTP_REQUEST_HEADER_SIZE:16KB}
+  tomcat:
+    max-http-form-post-size: ${MAX_HTTP_FORM_POST_SIZE:1MB}
 
 management:
   endpoints:
@@ -61,6 +70,10 @@ management:
           include: readinessState,db
 
 app:
+  request-limits:
+    json-bytes: ${MAX_JSON_BODY_BYTES:1048576}
+    binary-bytes: ${MAX_BINARY_BODY_BYTES:6000000}
+    max-visit-page: ${MAX_VISIT_PAGE:1000}
   admin-provision:
     enabled: ${GG_ADMIN_PROVISION_ENABLED:false}
   name: GullyGroom API
@@ -149,6 +162,24 @@ app:
       refresh:
         max-requests: ${RATE_LIMIT_REFRESH_MAX:30}
         window-seconds: ${RATE_LIMIT_REFRESH_WINDOW:60}
+      public-catalog:
+        max-requests: ${RATE_LIMIT_PUBLIC_CATALOG_MAX:120}
+        window-seconds: ${RATE_LIMIT_PUBLIC_CATALOG_WINDOW:60}
+      password-reset:
+        max-requests: ${RATE_LIMIT_PASSWORD_RESET_MAX:10}
+        window-seconds: ${RATE_LIMIT_PASSWORD_RESET_WINDOW:300}
+      slot-lookup:
+        max-requests: ${RATE_LIMIT_SLOT_LOOKUP_MAX:30}
+        window-seconds: ${RATE_LIMIT_SLOT_LOOKUP_WINDOW:60}
+      payment-verify:
+        max-requests: ${RATE_LIMIT_PAYMENT_VERIFY_MAX:15}
+        window-seconds: ${RATE_LIMIT_PAYMENT_VERIFY_WINDOW:300}
+      finance-admin:
+        max-requests: ${RATE_LIMIT_FINANCE_ADMIN_MAX:20}
+        window-seconds: ${RATE_LIMIT_FINANCE_ADMIN_WINDOW:60}
+      media-upload:
+        max-requests: ${RATE_LIMIT_MEDIA_UPLOAD_MAX:10}
+        window-seconds: ${RATE_LIMIT_MEDIA_UPLOAD_WINDOW:300}
 
 springdoc:
   api-docs:

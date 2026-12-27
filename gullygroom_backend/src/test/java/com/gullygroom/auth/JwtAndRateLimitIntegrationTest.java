@@ -25,6 +25,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Callable;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +51,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -60,7 +64,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Import(CapturingNotificationTestConfig.class)
 @TestPropertySource(properties = {
         "app.rate-limit.rules.login.max-requests=3",
-        "app.rate-limit.rules.login.window-seconds=60"
+        "app.rate-limit.rules.login.window-seconds=60",
+        "app.rate-limit.rules.public-catalog.max-requests=2",
+        "app.rate-limit.rules.public-catalog.window-seconds=60"
 })
 class JwtAndRateLimitIntegrationTest {
 
@@ -87,6 +93,75 @@ class JwtAndRateLimitIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private RedisRateLimiter liveRateLimiter;
+
+    @Test
+    void concurrentCatalogChecksAdmitOnlyQuota() throws Exception {
+        String key = "concurrent-" + UUID.randomUUID();
+        var tasks = new java.util.ArrayList<Callable<Boolean>>();
+        for (int i = 0; i < 8; i++) {
+            tasks.add(() -> {
+                try {
+                    liveRateLimiter.checkLimit("public-catalog", key);
+                    return true;
+                } catch (com.gullygroom.common.exception.RateLimitExceededException ex) {
+                    return false;
+                }
+            });
+        }
+        var executor = Executors.newFixedThreadPool(8);
+        try {
+            long admitted = 0;
+            for (var result : executor.invokeAll(tasks)) if (result.get()) admitted++;
+            assertEquals(2, admitted);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void redisDisconnectionFailsClosedAndRecovers() {
+        String key = "redis-pause-" + UUID.randomUUID();
+        var docker = DockerClientFactory.instance().client();
+        docker.pauseContainerCmd(redis.getContainerId()).exec();
+        try {
+            org.junit.jupiter.api.Assertions.assertThrows(ServiceUnavailableException.class,
+                    () -> liveRateLimiter.checkLimit("public-catalog", key));
+        } finally {
+            docker.unpauseContainerCmd(redis.getContainerId()).exec();
+        }
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> liveRateLimiter.checkLimit("public-catalog", key));
+    }
+
+    @Test
+    void publicCatalogRejectsSpoofedForwardingAndReturnsRetryAfter() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            int attempt = i;
+            mockMvc.perform(get("/api/v1/shops").with(request -> {
+                request.setRemoteAddr("198.51.100.77");
+                request.addHeader("X-Forwarded-For", "203.0.113." + (attempt + 1));
+                return request;
+            })).andExpect(status().isOk());
+        }
+        mockMvc.perform(get("/api/v1/shops").with(request -> {
+            request.setRemoteAddr("198.51.100.77");
+            request.addHeader("X-Forwarded-For", "203.0.113.200");
+            return request;
+        })).andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER,
+                        org.hamcrest.Matchers.matchesPattern("[1-9][0-9]*")));
+    }
+
+    @Test
+    void oversizedJsonIsRejectedBeforeAuthenticationWork() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(new byte[1048577]))
+                .andExpect(status().isPayloadTooLarge());
+    }
 
     @Autowired
     private JwtEncoder jwtEncoder;

@@ -36,7 +36,10 @@ class VisitLimits implements WebMvcConfigurer {
                         HttpServletResponse response,
                         Object handler
                     ) {
-                        if ("POST".equals(request.getMethod())) limiter
+                        String path = request.getRequestURI();
+                        if ("POST".equals(request.getMethod())
+                            && !path.endsWith("/slots") && !path.endsWith("/quote")
+                            && !path.endsWith("/verify")) limiter
                             .getObject()
                             .checkLimit("booking", "user-" + a.getObject().actor());
                         return true;

@@ -122,6 +122,9 @@ class Visits {
     @Value("${BOOKING_APPROVAL_MINUTES:10}")
     int approvalMinutes;
 
+    @Value("${app.request-limits.max-visit-page:1000}")
+    int maxVisitPage = 1000;
+
     record Hold(
         UUID id,
         Pick pick,
@@ -441,7 +444,8 @@ class Visits {
         @RequestParam(defaultValue = "") String status,
         @RequestParam(required = false) LocalDate day
     ) {
-        require(page >= 0 && search.length() <= 150);
+        if (page < 0 || page > maxVisitPage) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page out of range");
+        require(search.length() <= 150);
         long id = owner || staff ? a.actor() : a.customer();
         String scope = staff
             ? "t.user_id=? and t.status='ACTIVE' and exists(select 1 from users where id=t.user_id and account_status='ACTIVE')"
