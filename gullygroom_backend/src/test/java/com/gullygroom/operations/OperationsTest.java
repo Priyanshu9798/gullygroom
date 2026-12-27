@@ -927,6 +927,39 @@ class OperationsTest {
     }
 
     @Test
+    void webhookAndCustomerVerificationPostOneCaptureJournal() throws Exception {
+        var hold = ordered();
+        long buyer = db.queryForObject("select customer from gg_visits where id=?", Long.class, hold.id());
+        String paymentId = "pay_" + shop, order = "order_" + shop;
+        var callback = new VisitPayments.Callback(order, paymentId,
+            sign((order + "|" + paymentId).getBytes()));
+        doReturn(payment("captured", 500)).when(gateway).fetch(paymentId);
+        byte[] raw = new tools.jackson.databind.ObjectMapper().writeValueAsBytes(Map.of(
+            "event", "payment.captured", "payload", Map.of("payment", Map.of("entity", payment("captured", 500)))));
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var customer = pool.submit(() -> {
+                login(buyer);
+                try {
+                    start.await(10, TimeUnit.SECONDS);
+                    return payments.verify(hold.id(), callback);
+                } finally { clear(); }
+            });
+            var webhook = pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return payments.webhook(raw, sign(raw));
+            });
+            assertThat(customer.get(20, TimeUnit.SECONDS)).isEqualTo(Map.of("received", true));
+            assertThat(webhook.get(20, TimeUnit.SECONDS)).isEqualTo(Map.of("ok", true));
+        }
+        assertThat(state(hold.id())).isEqualTo("CONFIRMED");
+        assertThat(db.queryForObject("select count(*) from visit_attempts where payment=? and status='CAPTURED'",
+            Integer.class, paymentId)).isOne();
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?",
+            Integer.class, "capture:" + paymentId)).isOne();
+    }
+
+    @Test
     void journalPersistenceFailureRollsBackPaymentCapture() throws Exception {
         var h = ordered();
         String pid = "pay_" + shop, order = "order_" + shop;
@@ -1228,6 +1261,39 @@ class OperationsTest {
         assertThat(
             db.queryForObject("select count(*) from visit_refunds where visit=?", Integer.class, h.id())
         ).isOne();
+    }
+
+    @Test
+    void expiryAndPaymentVerificationLeaveOneLateRefund() throws Exception {
+        var hold = ordered();
+        long buyer = db.queryForObject("select customer from gg_visits where id=?", Long.class, hold.id());
+        String paymentId = "pay_" + shop, order = "order_" + shop;
+        db.update("update gg_visits set deadline=now()-interval '1 minute' where id=?", hold.id());
+        doReturn(payment("captured", 500)).when(gateway).fetch(paymentId);
+        var callback = new VisitPayments.Callback(order, paymentId,
+            sign((order + "|" + paymentId).getBytes()));
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var expiry = pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                new VisitExpiry(new SalonAccess(db)).release();
+                return true;
+            });
+            var verification = pool.submit(() -> {
+                login(buyer);
+                try {
+                    start.await(10, TimeUnit.SECONDS);
+                    return payments.verify(hold.id(), callback);
+                } finally { clear(); }
+            });
+            assertThat(expiry.get(20, TimeUnit.SECONDS)).isTrue();
+            assertThat(verification.get(20, TimeUnit.SECONDS)).isEqualTo(Map.of("received", false));
+        }
+        assertThat(state(hold.id())).isEqualTo("EXPIRED");
+        assertThat(db.queryForObject("select count(*) from visit_refunds where payment=?", Integer.class,
+            paymentId)).isOne();
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class,
+            "capture:" + paymentId)).isOne();
     }
 
     @Test
@@ -1661,6 +1727,56 @@ class OperationsTest {
         }
     }
 
+    boolean raceAction(long actor, UUID visit, String action, Visits.Decision decision,
+                       CyclicBarrier barrier) throws Exception {
+        login(actor);
+        try {
+            barrier.await(10, TimeUnit.SECONDS);
+            visits.action(visit, action, decision);
+            return true;
+        } catch (ConflictException rejected) {
+            return false;
+        } finally {
+            clear();
+        }
+    }
+
+    @Test
+    void ownerConfirmationAndCustomerCancellationSerialize() throws Exception {
+        prepare();
+        long buyer = user(slug + "-race-buyer@example.invalid", "CUSTOMER");
+        login(buyer);
+        var hold = request(false);
+        visits.hold(hold);
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var approval = pool.submit(() -> raceAction(owner, hold.id(), "approve", null, barrier));
+            var cancellation = pool.submit(() -> raceAction(buyer, hold.id(), "cancel", null, barrier));
+            assertThat(cancellation.get(20, TimeUnit.SECONDS)).isTrue();
+            approval.get(20, TimeUnit.SECONDS);
+        }
+        assertThat(state(hold.id())).isEqualTo("CANCELLED");
+        assertThat(db.queryForObject("select count(*) from gg_visits where id=?", Integer.class, hold.id())).isOne();
+    }
+
+    @Test
+    void customerCancellationAndRescheduleSerialize() throws Exception {
+        var hold = ordered();
+        long buyer = db.queryForObject("select customer from gg_visits where id=?", Long.class, hold.id());
+        doReturn(List.of(payment("captured", 500))).when(gateway).payments("order_" + shop);
+        visits.action(hold.id(), "sync", null);
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var move = pool.submit(() -> raceAction(buyer, hold.id(), "reschedule",
+                new Visits.Decision("move", bookingTime().plusSeconds(3600)), barrier));
+            var cancellation = pool.submit(() -> raceAction(buyer, hold.id(), "cancel", null, barrier));
+            assertThat(cancellation.get(20, TimeUnit.SECONDS)).isTrue();
+            move.get(20, TimeUnit.SECONDS);
+        }
+        assertThat(state(hold.id())).isEqualTo("CANCELLED");
+        assertThat(db.queryForObject("select count(*) from visit_refunds where visit=?", Integer.class, hold.id())).isOne();
+    }
+
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {1, 5, 10, 25, 50})
     void singleSlotContention(int buyers) throws Exception {
@@ -1737,6 +1853,20 @@ class OperationsTest {
 
     @Autowired
     PlatformTransactionManager transactions;
+
+    @Test
+    void lostDatabaseConnectionRollsBackWriteAndPoolRecovers() {
+        prepare();
+        String original = db.queryForObject("select name from shops where id=?", String.class, shop);
+        assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            db.update("update shops set name='Transient write' where id=?", shop);
+            db.queryForObject("select pg_terminate_backend(pg_backend_pid())", Boolean.class);
+        })).isInstanceOf(RuntimeException.class);
+        assertThat(db.queryForObject("select name from shops where id=?", String.class, shop)).isEqualTo(original);
+        db.update("update shops set name='Recovered write' where id=?", shop);
+        assertThat(db.queryForObject("select name from shops where id=?", String.class, shop))
+            .isEqualTo("Recovered write");
+    }
 
     @Test
     void holdDoesNotWaitForAnotherSalonsExpiredRow() throws Exception {
@@ -1869,7 +1999,7 @@ class OperationsTest {
         doReturn(Map.of("payment_id", pid, "id", "rfnd_" + shop, "amount", 500, "status", "processed"))
             .when(gateway)
             .refund(pid, 500);
-        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db));
+        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db), transactions);
         queue.enabled = true;
         db.update("update visit_refunds set updated=now()-interval '1 year' where payment=?", pid);
         new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
@@ -1877,7 +2007,8 @@ class OperationsTest {
             db.queryForObject("select status from visit_refunds where payment=?", String.class, pid)
         ).isEqualTo("PROCESSED");
         assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "refund:rfnd_" + shop)).isOne();
-        assertThat(db.queryForObject("select count(*) from visit_refund_events where payment=?", Integer.class, pid)).isEqualTo(2);
+        assertThat(db.queryForList("select new_status from visit_refund_events where payment=? order by id", String.class, pid))
+            .containsExactly("QUEUED", "REVIEW", "PROCESSED");
         assertThat(db.queryForObject("""
             select sum(e.amount_paise) filter(where e.side='DR')=sum(e.amount_paise) filter(where e.side='CR')
             from financial_entries e join financial_journals j on j.id=e.journal_id where j.event_key=?
@@ -1906,22 +2037,84 @@ class OperationsTest {
         doReturn(Map.of("payment_id", second, "id", "rfnd_next_" + shop, "amount", 500, "status", "processed"))
             .when(gateway)
             .refund(second, 500);
-        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db));
+        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db), transactions);
         queue.enabled = true;
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
         assertThat(db.queryForMap(
             "select status,attempts,retry_at>now() as waiting from visit_refunds where payment=?", first
-        )).containsEntry("status", "QUEUED").containsEntry("attempts", 1).containsEntry("waiting", true);
+        )).containsEntry("status", "REVIEW").containsEntry("attempts", 1);
         new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
         assertThat(db.queryForObject("select status from visit_refunds where payment=?", String.class, second))
             .isEqualTo("PROCESSED");
         verify(gateway, times(1)).refund(first, 500);
+    }
 
-        db.update("update visit_refunds set retry_at=now(),attempts=2,updated=now()-interval '101 years' where payment=?", first);
+    @Test
+    void uncertainRefundTimeoutRequiresReviewBeforeAnotherProviderPost() {
+        var hold = ordered();
+        String payment = "pay_uncertain_" + shop;
+        db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,500,'QUEUED','fixture')",
+            payment, hold.id());
+        when(gateway.refund(payment, 500)).thenThrow(
+            new org.springframework.web.client.ResourceAccessException("synthetic timeout"));
+        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db), transactions);
+        queue.enabled = true;
+
         new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
-        assertThat(db.queryForMap("select status,attempts from visit_refunds where payment=?", first))
-            .containsEntry("status", "REVIEW").containsEntry("attempts", 3);
+        assertThat(db.queryForMap("select status,attempts from visit_refunds where payment=?", payment))
+            .containsEntry("status", "REVIEW").containsEntry("attempts", 1);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch());
+        verify(gateway, times(1)).refund(payment, 500);
+    }
+
+    @Test
+    void interruptedRefundRemainsReviewBeforeAnotherWorkerRuns() {
+        var hold = ordered();
+        String payment = "pay_interrupted_" + shop;
+        db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,500,'QUEUED','fixture')",
+            payment, hold.id());
+        doThrow(new AssertionError("synthetic worker interruption")).when(gateway).refund(payment, 500);
+        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db), transactions);
+        queue.enabled = true;
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactions)
+            .executeWithoutResult(status -> queue.dispatch())).isInstanceOf(AssertionError.class);
+        assertThat(db.queryForObject("select status from visit_refunds where payment=?", String.class, payment))
+            .isEqualTo("REVIEW");
+        queue.dispatch();
+        verify(gateway, times(1)).refund(payment, 500);
+    }
+
+    @Test
+    void competingRefundWorkersClaimQueuedPaymentOnce() throws Exception {
+        var hold = ordered();
+        String payment = "pay_workers_" + shop;
+        db.update("insert into visit_refunds(payment,visit,amount,status,reason,updated) values(?,?,500,'QUEUED','fixture',now()-interval '101 years')",
+            payment, hold.id());
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            entered.countDown();
+            if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Refund worker was not released");
+            return Map.of("payment_id", payment, "id", "rfnd_workers_" + shop, "amount", 500, "status", "pending");
+        }).when(gateway).refund(payment, 500);
+        var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db), transactions);
+        queue.enabled = true;
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch()));
+            try {
+                assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+                var second = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> queue.dispatch()));
+                second.get(10, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+            first.get(10, TimeUnit.SECONDS);
+        }
+        verify(gateway, times(1)).refund(payment, 500);
+        assertThat(db.queryForMap("select status,attempts from visit_refunds where payment=?", payment))
+            .containsEntry("status", "PENDING").containsEntry("attempts", 1);
     }
 
     @Test
@@ -2194,6 +2387,46 @@ class OperationsTest {
                 h.id()
             )
         ).containsExactlyInAnyOrder(2, 1, 1);
+    }
+
+    @Test
+    void competingNotificationWorkersClaimOneDelivery() throws Exception {
+        var hold = ordered();
+        var previouslyDue = db.queryForList("select id,retry_at from booking_inbox where delivery in ('PENDING','SENDING') and retry_at<=now()");
+        db.update("update booking_inbox set retry_at=now()+interval '1 day' where delivery in ('PENDING','SENDING') and retry_at<=now()");
+        long id = db.queryForObject("""
+            insert into booking_inbox(recipient,shop,visit,audience,event,occurrence,title,message,metadata,retry_at)
+            values(?,?,?,'OWNER','CONFIRMED',?,'Fixture','One delivery','{}'::jsonb,now()-interval '1 day') returning id
+            """, Long.class, owner, shop, hold.id(), "phase08c-" + UUID.randomUUID());
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        doAnswer(call -> {
+            entered.countDown();
+            if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Notification worker was not released");
+            return new DeliveryResult(true, "fixture", "fixture");
+        }).when(mail).send(any());
+        var worker = new VisitNotifications(new SalonAccess(db), mail);
+        worker.site = "https://example.invalid";
+        try {
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var first = pool.submit(worker::deliver);
+                try {
+                    assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+                    var second = pool.submit(worker::deliver);
+                    assertThat(second.get(10, TimeUnit.SECONDS)).isFalse();
+                } finally {
+                    release.countDown();
+                }
+                assertThat(first.get(10, TimeUnit.SECONDS)).isTrue();
+            }
+            verify(mail, times(1)).send(any());
+            assertThat(db.queryForMap("select delivery,attempts from booking_inbox where id=?", id))
+                .containsEntry("delivery", "ACCEPTED").containsEntry("attempts", 1);
+        } finally {
+            release.countDown();
+            for (var row : previouslyDue)
+                db.update("update booking_inbox set retry_at=? where id=?", row.get("retry_at"), row.get("id"));
+        }
     }
 
     @Test

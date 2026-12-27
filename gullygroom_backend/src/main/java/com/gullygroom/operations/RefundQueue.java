@@ -4,7 +4,9 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,94 +18,117 @@ class RefundQueue {
     final SalonAccess a;
     final RazorpayGateway gateway;
     final FinancialLedger ledger;
+    final TransactionTemplate tx;
 
     @Value("${BOOKING_TEST_REFUNDS:false}")
     boolean enabled;
 
-    RefundQueue(SalonAccess a, RazorpayGateway gateway, FinancialLedger ledger) {
+    RefundQueue(SalonAccess a, RazorpayGateway gateway, FinancialLedger ledger,
+                PlatformTransactionManager transactions) {
         this.a = a;
         this.gateway = gateway;
         this.ledger = ledger;
+        this.tx = new TransactionTemplate(transactions);
+        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Scheduled(fixedDelay = 60000)
-    @Transactional
     public void dispatch() {
         if (!enabled) return;
-        for (var row : a.db.queryForList(
-            """
-            select payment,amount,attempts from visit_refunds
-            where status='QUEUED' and retry_at<=clock_timestamp()
-            order by updated,payment limit 1 for update skip locked
-            """
-        )) {
+        Claim claim = tx.execute(status -> {
+            var rows = a.db.queryForList(
+                """
+                select payment,amount,attempts from visit_refunds
+                where status='QUEUED' and retry_at<=clock_timestamp()
+                order by updated,payment limit 1 for update skip locked
+                """
+            );
+            if (rows.isEmpty()) return null;
+            var row = rows.getFirst();
             String payment = (String) row.get("payment");
-            int amount = (int) row.get("amount");
             int attempts = (int) row.get("attempts") + 1;
-            Map<?, ?> refund;
-            try {
-                // RazorpayGateway keeps the same idempotency key for the same payment.
-                refund = gateway.refund(payment, amount);
-            } catch (RestClientResponseException rejected) {
-                int code = rejected.getStatusCode().value();
-                boolean retryable = code == 408 || code == 429 || code >= 500;
-                failure(payment, attempts, retryable, "HTTP_" + code);
-                continue;
-            } catch (ResponseStatusException unavailable) {
-                // The gateway may reject dispatch locally when test credentials are not configured.
-                int code = unavailable.getStatusCode().value();
-                failure(payment, attempts, code == 408 || code == 429 || code >= 500, "GATEWAY_HTTP_" + code);
-                continue;
-            } catch (RestClientException unavailable) {
-                failure(payment, attempts, true, "PROVIDER_UNAVAILABLE");
-                continue;
-            }
+            // Commit the uncertain state before the external POST. An interrupted worker
+            // cannot expose this payment as QUEUED to another worker.
+            a.db.update("update visit_refunds set status='REVIEW',attempts=?,last_error='PROVIDER_OUTCOME_UNCERTAIN',updated=clock_timestamp() where payment=?",
+                attempts, payment);
+            return new Claim(payment, (int) row.get("amount"), attempts);
+        });
+        if (claim == null) return;
+        String payment = claim.payment();
+        int amount = claim.amount();
+        int attempts = claim.attempts();
+        Map<?, ?> refund;
+        try {
+            // A stable header is sent, but provider idempotency is not assumed.
+            refund = gateway.refund(payment, amount);
+        } catch (RestClientResponseException rejected) {
+            int code = rejected.getStatusCode().value();
+            // A timeout or server error can follow a successful provider write.
+            // Only an explicit throttling rejection is safe to retry automatically.
+            failure(payment, attempts, code == 429, "HTTP_" + code);
+            return;
+        } catch (ResponseStatusException unavailable) {
+            // The gateway may reject dispatch locally when test credentials are not configured.
+            int code = unavailable.getStatusCode().value();
+            failure(payment, attempts, code == 408 || code == 429 || code >= 500, "GATEWAY_HTTP_" + code);
+            return;
+        } catch (RestClientException unavailable) {
+            // The provider may have accepted the refund before the connection failed.
+            failure(payment, attempts, false, "PROVIDER_OUTCOME_UNCERTAIN");
+            return;
+        }
 
-            if (
-                refund == null ||
-                    !payment.equals(refund.get("payment_id")) ||
-                    !String.valueOf(amount).equals(String.valueOf(refund.get("amount"))) ||
-                    !(refund.get("id") instanceof String reference) ||
-                    !reference.startsWith("rfnd_")
-            ) {
-                failure(payment, attempts, false, "INVALID_PROVIDER_RESPONSE");
-                continue;
-            }
-            String status = switch (String.valueOf(refund.get("status"))) {
-                case "processed" -> "PROCESSED";
-                case "pending" -> "PENDING";
-                case "failed" -> "FAILED";
-                default -> "REVIEW";
-            };
-            a.db.update(
+        if (
+            refund == null ||
+                !payment.equals(refund.get("payment_id")) ||
+                !String.valueOf(amount).equals(String.valueOf(refund.get("amount"))) ||
+                !(refund.get("id") instanceof String reference) ||
+                !reference.startsWith("rfnd_")
+        ) {
+            failure(payment, attempts, false, "INVALID_PROVIDER_RESPONSE");
+            return;
+        }
+        String status = switch (String.valueOf(refund.get("status"))) {
+            case "processed" -> "PROCESSED";
+            case "pending" -> "PENDING";
+            case "failed" -> "FAILED";
+            default -> "REVIEW";
+        };
+        tx.executeWithoutResult(ignored -> {
+            int updated = a.db.update(
                 """
                 update visit_refunds set reference=?,status=?,attempts=?,last_error=?,updated=clock_timestamp()
-                where payment=?
+                where payment=? and status='REVIEW' and attempts=?
                 """,
                 reference,
                 status,
                 attempts,
                 status.equals("REVIEW") ? "UNKNOWN_PROVIDER_STATUS" : null,
-                payment
+                payment,
+                attempts
             );
+            if (updated != 1) throw new IllegalStateException("Refund claim changed during completion");
             if (status.equals("PROCESSED")) ledger.refundProcessed(reference, payment);
-        }
+        });
     }
 
     private void failure(String payment, int attempts, boolean retryable, String error) {
         boolean willRetry = retryable && attempts < MAX_ATTEMPTS;
         int waitMinutes = willRetry ? 1 << (attempts - 1) : 0;
-        a.db.update(
+        tx.executeWithoutResult(ignored -> a.db.update(
             """
             update visit_refunds set status=?,attempts=?,last_error=?,updated=clock_timestamp(),
                 retry_at=clock_timestamp()+? * interval '1 minute'
-            where payment=?
+            where payment=? and status='REVIEW' and attempts=?
             """,
             willRetry ? "QUEUED" : "REVIEW",
             attempts,
             error,
             waitMinutes,
-            payment
-        );
+            payment,
+            attempts
+        ));
     }
+
+    private record Claim(String payment, int amount, int attempts) {}
 }

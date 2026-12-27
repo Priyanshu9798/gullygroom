@@ -1,0 +1,25 @@
+# Future booking service extraction assessment
+
+Phase 08C assessment only. Keep the current modular monolith; no service split is authorized or needed for local reliability work.
+
+## Current boundary
+
+`operations/Visits`, `Allocation`, `VisitActions`, `VisitExpiry`, and `VisitPayments` implement quotes, holds, state changes, expiry, orders, verification, and payment webhooks. `RefundQueue`, `VisitNotifications`, `OfferCampaigns`, `SalonOffers`, and `Retention` consume booking state. Controllers and services share `SalonAccess`, `JdbcTemplate`, the PostgreSQL schema, and Spring transactions. Booking holds lock shop rows and rely on PostgreSQL overlap and uniqueness constraints; state changes lock visit rows. The current database is the transaction and coordination boundary.
+
+Authentication is via JWT with a live refresh-session lookup. Salon and staff authorization is read from current users, shops, and staff rows. Redis supports session and rate-limit security; booking transactions themselves use PostgreSQL. A future booking service must retain live revocation, actor identity, tenant checks, and fail-closed security decisions across its boundary.
+
+## Coupling that limits extraction
+
+- Booking quotes and holds directly read salon hours, staff, chairs, services, prices, and offers. These are currently owned in shared tables, without versioned internal contracts.
+- Payment verification, capture journal, booking confirmation, refund creation, and offer release occur in shared database transactions. Splitting them would remove atomic commit and require idempotent messages, reconciliation, and explicit failure states.
+- Expiry and notification jobs read booking and recipient tables directly. Refund and settlement eligibility also depend on booking state and payment records.
+- Existing HTTP endpoints serve customers and owners directly; extracting them without a stable contract would affect callers and authorization.
+
+## Incremental path if later approved
+
+1. Document booking-owned data and internal service contracts inside the monolith, including tenant and actor context, availability versioning, and idempotency keys. Keep current PostgreSQL constraints and transactions.
+2. Make cross-module writes explicit behind interfaces. Add durable outbox and inbox semantics only when a separately deployed consumer is actually planned. Define event order, replay, deduplication, and retention.
+3. Define payment and refund reconciliation contracts before separating transactions. A booking event cannot by itself prove provider capture or refund success.
+4. Move a read-only consumer first, then a narrowly scoped write path with dual-run comparison and rollback. Prove cross-service authorization, stale availability handling, independent scaling, and recovery under instance loss before moving more writes.
+
+This is a design direction, not an implementation or an acceptance claim. Independent hosting, scaling, network security, distributed transaction behavior, and operational ownership require a separate decision and tests.

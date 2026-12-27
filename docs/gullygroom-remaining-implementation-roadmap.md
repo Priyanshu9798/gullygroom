@@ -1,5 +1,9 @@
 # GullyGroom Remaining Implementation Roadmap
 
+## Phase 08C local reliability checkpoint
+
+The [backend reliability report](phase-08c-backend-reliability.md), [finding register](phase-08c-reliability-findings.csv), and [future booking extraction assessment](future-booking-service-extraction.md) record focused booking, payment, refund, scheduled job and failure checks. **Phase 08C LOCAL COMPLETE:** 28 unique test methods passed across 35 successful executions; backend package and local workspace checks passed. The approved policy sends uncertain refund outcomes to REVIEW, with a durable claim before the provider POST. Hosted financial, ingress, provider and production gates remain open. No service split was made.
+
 **27 December checkpoint:** Phase 07A's confirmed MFA replacement implementation gap has been addressed. Docker was restored and Phase 07B local replacement verification passed 17/17, with affected security regression 6/6. Phase 07 financial local checks include the earlier 10/10 payment set plus three new focused PostgreSQL tests 3/3. Hosted Razorpay acceptance and synthetic administrator cleanup remain separately deferred. The batches below preserve the earlier roadmap and are not evidence of unfinished product endpoints.
 
 This roadmap is based on the static gap audit and preserves the current Phase 07 checkpoint.
@@ -10,7 +14,7 @@ The focused API abuse protection changes and evidence are in [phase-08a-api-abus
 
 ## Phase 08B local application security
 
-The focused authorization review, session revocation and staff-role fixes, role/tenant matrix, Customer A/B and Owner A/B HTTP tests, DTO abuse, private media and financial authorization evidence are in [phase-08b-application-security.md](phase-08b-application-security.md) and [phase-08b-security-findings.csv](phase-08b-security-findings.csv). **Phase 08B LOCAL COMPLETE:** 27 unique test methods passed across 32 green executions, with the backend package and workspace checks passed. The remaining exhaustive route/DTO matrix is recorded as partial coverage, and hosted provider, media/ingress, TLS, WAF and DDoS verification remains deferred. Phase 07 hosted financial and administrator cleanup gates remain pending. Phase 08C reliability work is separate and has not started.
+The focused authorization review, session revocation and staff-role fixes, role/tenant matrix, Customer A/B and Owner A/B HTTP tests, DTO abuse, private media and financial authorization evidence are in [phase-08b-application-security.md](phase-08b-application-security.md) and [phase-08b-security-findings.csv](phase-08b-security-findings.csv). **Phase 08B LOCAL COMPLETE:** 27 unique test methods passed across 32 green executions, with the backend package and workspace checks passed. The remaining exhaustive route/DTO matrix is recorded as partial coverage, and hosted provider, media/ingress, TLS, WAF and DDoS verification remains deferred. Phase 07 hosted financial and administrator cleanup gates remain pending. Phase 08C local reliability evidence is linked above.
 
 ## Batch 1 — Finish Phase 07 hosted acceptance
 
