@@ -60,27 +60,24 @@ public class JwtUserStatusConverter implements Converter<Jwt, AbstractAuthentica
             throw new InsufficientAuthenticationException("Token role mismatch.");
         }
 
+        java.util.UUID sessionId;
+        try {
+            sessionId = java.util.UUID.fromString(jwt.getClaimAsString("sid"));
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            throw new InsufficientAuthenticationException("Invalid session.");
+        }
+        var session = sessionRepository.findByIdAndUserId(sessionId, userId)
+                .orElseThrow(() -> new InsufficientAuthenticationException("Session not found."));
+        if (session.isRevoked() || session.isExpired(clock.instant())) {
+            throw new InsufficientAuthenticationException("Session is no longer active.");
+        }
+
         if (user.getRole() == com.gullygroom.user.UserRole.ADMIN) {
             if (allowlistRepository
                     .findByEmailIgnoreCaseAndActiveTrue(user.getEmail())
                     .isEmpty()) {
                 throw new InsufficientAuthenticationException("Admin access is not allowed.");
             }
-
-            java.util.UUID sessionId;
-            try {
-                sessionId = java.util.UUID.fromString(jwt.getClaimAsString("sid"));
-            } catch (IllegalArgumentException | NullPointerException ex) {
-                throw new InsufficientAuthenticationException("Invalid admin session.");
-            }
-
-            var session = sessionRepository.findByIdAndUserId(sessionId, userId)
-                    .orElseThrow(() -> new InsufficientAuthenticationException("Admin session not found."));
-
-            if (session.isRevoked() || session.isExpired(clock.instant())) {
-                throw new InsufficientAuthenticationException("Admin session is no longer active.");
-            }
-
             if (Boolean.TRUE.equals(jwt.getClaim(JwtTokenService.CLAIM_MFA_VERIFIED))
                     && !session.isMfaVerified()) {
                 throw new InsufficientAuthenticationException("Admin MFA session mismatch.");

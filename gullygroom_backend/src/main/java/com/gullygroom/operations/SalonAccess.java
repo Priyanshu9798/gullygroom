@@ -54,7 +54,10 @@ class SalonAccess {
     void member(long shop, long staff) {
         if (
             !exists(
-                "select 1 from shop_staff where shop_id=? and id=? and user_id=? and status='ACTIVE'",
+                """
+                   select 1 from shop_staff t join users u on u.id=t.user_id
+                   where t.shop_id=? and t.id=? and t.user_id=? and t.status='ACTIVE'
+                   and u.role in ('STAFF','OWNER') and u.account_status='ACTIVE'""",
                 shop,
                 staff,
                 actor()

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -124,6 +125,95 @@ class AuthIntegrationTest {
 
     @Autowired
     private VerificationChallengeRepository challengeRepository;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void ownerCannotReadOrChangeAnotherSalonsStaffOverHttp() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        UserAccount ownerA = userAccountRepository.save(new UserAccount("owner-a-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.OWNER, AccountStatus.ACTIVE, true, now, now, now));
+        UserAccount ownerB = userAccountRepository.save(new UserAccount("owner-b-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.OWNER, AccountStatus.ACTIVE, true, now, now, now));
+        long shopA = jdbc.queryForObject("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'A',?,'GENTS','ACTIVE') returning id",
+                Long.class, ownerA.getId(), "owner-a-" + suffix);
+        long shopB = jdbc.queryForObject("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'B',?,'GENTS','ACTIVE') returning id",
+                Long.class, ownerB.getId(), "owner-b-" + suffix);
+        long staffB = jdbc.queryForObject("insert into shop_staff(shop_id,user_id,display_name,level,status) values(?,?,'Owner B','SENIOR','ACTIVE') returning id",
+                Long.class, shopB, ownerB.getId());
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setRemoteAddr("127.0.0.1");
+        String bearerA = "Bearer " + adminSessionService.createInitialSession(ownerA, request).accessToken();
+        String bearerB = "Bearer " + adminSessionService.createInitialSession(ownerB, request).accessToken();
+
+        mockMvc.perform(get("/api/v1/owner/shops/" + shopA + "/staff").header(HttpHeaders.AUTHORIZATION, bearerA))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/owner/shops/" + shopB + "/staff/" + staffB)
+                        .header(HttpHeaders.AUTHORIZATION, bearerA))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/v1/owner/shops/" + shopB + "/staff/" + staffB + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, bearerA).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"INACTIVE\",\"version\":0}"))
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("select status from shop_staff where id=?", String.class, staffB)).isEqualTo("ACTIVE");
+        mockMvc.perform(get("/api/v1/owner/shops/" + shopB + "/staff/" + staffB)
+                        .header(HttpHeaders.AUTHORIZATION, bearerB))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void customerCannotReadOrDeleteAnotherCustomersFavourite() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        UserAccount owner = userAccountRepository.save(new UserAccount("fav-owner-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.OWNER, AccountStatus.ACTIVE, true, now, now, now));
+        String slug = "fav-" + suffix;
+        jdbc.update("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Studio',?,'GENTS','ACTIVE')",
+                owner.getId(), slug);
+        UserAccount first = userAccountRepository.save(new UserAccount("fav-a-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.CUSTOMER, AccountStatus.ACTIVE, true, now, now, now));
+        UserAccount second = userAccountRepository.save(new UserAccount("fav-b-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.CUSTOMER, AccountStatus.ACTIVE, true, now, now, now));
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setRemoteAddr("127.0.0.1");
+        String firstBearer = "Bearer " + adminSessionService.createInitialSession(first, request).accessToken();
+        String secondBearer = "Bearer " + adminSessionService.createInitialSession(second, request).accessToken();
+
+        mockMvc.perform(put("/api/v1/favourites/" + slug).header(HttpHeaders.AUTHORIZATION, firstBearer).with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/favourites").header(HttpHeaders.AUTHORIZATION, secondBearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+        mockMvc.perform(delete("/api/v1/favourites/" + slug).header(HttpHeaders.AUTHORIZATION, secondBearer).with(csrf()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/favourites").header(HttpHeaders.AUTHORIZATION, firstBearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
+    void logoutAllInvalidatesCustomerAccessTokenImmediately() throws Exception {
+        String email = "session-revocation-" + UUID.randomUUID() + "@example.invalid";
+        Instant now = Instant.now();
+        UserAccount customer = userAccountRepository.save(new UserAccount(email, null,
+                "unused-test-password-hash", UserRole.CUSTOMER, AccountStatus.ACTIVE, true,
+                now, now, now));
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setRemoteAddr("127.0.0.1");
+        var tokens = adminSessionService.createInitialSession(customer, request);
+        String bearer = "Bearer " + tokens.accessToken();
+
+        mockMvc.perform(get("/api/v1/users/me/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/logout-all")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/users/me/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnauthorized());
+    }
 
     @Test
     void repairedAdministratorAuthenticatesThroughMfaAndReadsProfile() throws Exception {
@@ -731,5 +821,136 @@ class AuthIntegrationTest {
         mockMvc.perform(get("/api/v1/admin/mfa/status")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshedJwt))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void phase08bCustomerAbAndDtoAbuseMatrix() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Instant now = Instant.now();
+        UserAccount owner = userAccountRepository.save(new UserAccount("m-owner-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.OWNER, AccountStatus.ACTIVE, true, now, now, now));
+        UserAccount staff = userAccountRepository.save(new UserAccount("m-staff-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.STAFF, AccountStatus.ACTIVE, true, now, now, now));
+        UserAccount customerA = userAccountRepository.save(new UserAccount("m-a-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.CUSTOMER, AccountStatus.ACTIVE, true, now, now, now));
+        UserAccount customerB = userAccountRepository.save(new UserAccount("m-b-" + suffix + "@example.invalid", null,
+                "unused-test-password-hash", UserRole.CUSTOMER, AccountStatus.ACTIVE, true, now, now, now));
+
+        jdbc.update("insert into user_profiles(user_id,full_name) values(?,?),(?,?),(?,?),(?,?)",
+                owner.getId(), "Owner", staff.getId(), "Staff", customerA.getId(), "Customer A", customerB.getId(), "Customer B");
+
+        var req = new org.springframework.mock.web.MockHttpServletRequest();
+        req.setRemoteAddr("127.0.0.1");
+        String ownerBearer = "Bearer " + adminSessionService.createInitialSession(owner, req).accessToken();
+        String staffBearer = "Bearer " + adminSessionService.createInitialSession(staff, req).accessToken();
+        String bearerA = "Bearer " + adminSessionService.createInitialSession(customerA, req).accessToken();
+        String bearerB = "Bearer " + adminSessionService.createInitialSession(customerB, req).accessToken();
+
+        // Active sessions work for all three roles
+        mockMvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, bearerA)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, ownerBearer)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, staffBearer)).andExpect(status().isOk());
+
+        // Create shop, staff, chair, service, visit for A, notification for A
+        Long shopId = jdbc.queryForObject(
+                "insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Matrix Studio',?,'GENTS','ACTIVE') returning id",
+                Long.class, owner.getId(), "matrix-" + suffix);
+        Long staffId = jdbc.queryForObject(
+                "insert into shop_staff(shop_id,user_id,display_name,status) values(?,?,'Staff','ACTIVE') returning id",
+                Long.class, shopId, staff.getId());
+        Long chairId = jdbc.queryForObject(
+                "insert into shop_chairs(shop_id,number,name,status) values(?,1,'Chair 1','ACTIVE') returning id",
+                Long.class, shopId);
+        Long serviceId = jdbc.queryForObject(
+                "insert into shop_services(shop_id,name,category,price,duration,buffer,status) values(?,'Haircut','HAIR',500.00,30,5,'ACTIVE') returning id",
+                Long.class, shopId);
+        UUID visitId = UUID.randomUUID();
+        jdbc.update(
+                "insert into gg_visits(id,customer,shop,staff,chair,service,starts,finishes,released,price,token,notes,state,deadline) values(?,?,?,?,?,?,now() + interval '1 day',now() + interval '25 hours',now() + interval '25 hours',500.00,100,'','PAY',now() + interval '1 hour')",
+                visitId, customerA.getId(), shopId, staffId, chairId, serviceId);
+        Long notifId = jdbc.queryForObject(
+                "insert into booking_inbox(recipient,shop,visit,audience,event,occurrence,title,message,metadata) values(?,?,?,'CUSTOMER','CONFIRMED','1','Test','Body','{}'::jsonb) returning id",
+                Long.class, customerA.getId(), shopId, visitId);
+        UUID mediaId = UUID.randomUUID();
+        jdbc.update("insert into media_assets(id,provider,object_key,actor,kind,target,state,expires) values(?,'fixture',?,?,'AVATAR',?,'PENDING',now()+interval '5 minutes')",
+                mediaId, "fixture-" + mediaId, customerA.getId(), customerA.getId());
+
+        String sessionIdA = jdbc.queryForObject(
+                "select id::text from refresh_sessions where user_id=? and revoked_at is null limit 1",
+                String.class, customerA.getId());
+
+        // 1. Customer B cannot delete Customer A's session
+        mockMvc.perform(delete("/api/v1/users/me/sessions/" + sessionIdA)
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf()))
+                .andExpect(status().is4xxClientError());
+        assertThat(jdbc.queryForObject("select revoked_at is null from refresh_sessions where id=?::uuid", Boolean.class, sessionIdA)).isTrue();
+
+        // 2. Customer B cannot cancel or reschedule Customer A's visit
+        mockMvc.perform(post("/api/v1/visits/" + visitId + "/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf()))
+                .andExpect(status().is4xxClientError());
+        mockMvc.perform(post("/api/v1/visits/" + visitId + "/reschedule")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"time\":\"2027-01-01T10:00:00Z\"}"))
+                .andExpect(status().is4xxClientError());
+        assertThat(jdbc.queryForObject("select state from gg_visits where id=?", String.class, visitId)).isEqualTo("PAY");
+
+        // 3. Customer B cannot verify Customer A's payment
+        mockMvc.perform(post("/api/v1/visits/" + visitId + "/verify")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"razorpay_order_id\":\"order_123\",\"razorpay_payment_id\":\"pay_123\",\"razorpay_signature\":\"bad\"}"))
+                .andExpect(status().is4xxClientError());
+        assertThat(jdbc.queryForObject("select state from gg_visits where id=?", String.class, visitId)).isEqualTo("PAY");
+
+        // 4. Customer B cannot mark Customer A's notification as read
+        mockMvc.perform(post("/api/v1/notifications/" + notifId + "/read")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf()))
+                .andExpect(status().isForbidden());
+        assertThat(jdbc.queryForObject("select read_at is null from booking_inbox where id=?", Boolean.class, notifId)).isTrue();
+
+        // 5. Customer B cannot access or create review for Customer A's visit
+        mockMvc.perform(get("/api/v1/reviews/visits/" + visitId)
+                        .header(HttpHeaders.AUTHORIZATION, bearerB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false));
+        mockMvc.perform(post("/api/v1/reviews/visits/" + visitId + "/SHOP")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rating\":5,\"comment\":\"hack\"}"))
+                .andExpect(status().is4xxClientError());
+
+        // 6. Customer B cannot finish or delete Customer A's private media
+        mockMvc.perform(post("/api/v1/media/" + mediaId + "/finish")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf())
+                        .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                        .content(new byte[]{1, 2, 3}))
+                .andExpect(status().is4xxClientError());
+        mockMvc.perform(delete("/api/v1/media/" + mediaId)
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf()))
+                .andExpect(status().is4xxClientError());
+        assertThat(jdbc.queryForObject("select state from media_assets where id=?", String.class, mediaId)).isEqualTo("PENDING");
+
+        // 7. Customer & Staff cannot invoke admin dispute triage or owner-only shop documents
+        mockMvc.perform(post("/api/v1/admin/finance/disputes/disp_123/triage")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"RESOLVE\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/owner/shops/" + shopId + "/documents")
+                        .header(HttpHeaders.AUTHORIZATION, staffBearer))
+                .andExpect(status().isForbidden());
+
+        // 8. Mass-assignment / DTO abuse on PATCH /api/v1/users/me
+        mockMvc.perform(patch("/api/v1/users/me")
+                        .header(HttpHeaders.AUTHORIZATION, bearerB).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Updated B\",\"role\":\"ADMIN\",\"status\":\"SUSPENDED\",\"emailVerified\":false,\"id\":999999}"))
+                .andExpect(status().isOk());
+        UserAccount reloadedB = userAccountRepository.findById(customerB.getId()).orElseThrow();
+        assertThat(reloadedB.getRole()).isEqualTo(UserRole.CUSTOMER);
+        assertThat(reloadedB.getAccountStatus()).isEqualTo(AccountStatus.ACTIVE);
+        assertThat(reloadedB.isEmailVerified()).isTrue();
     }
 }

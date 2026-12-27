@@ -143,6 +143,51 @@ class OperationsTest {
         mvc.perform(get("/api/v1/owner/shops/" + shop + "/staff")).andExpect(status().isUnauthorized());
     }
 
+    @Autowired
+    SalonAccess salonAccess;
+
+    @Test
+    void independentSalonsRejectForeignOwnerStaffAndRevokedMembership() {
+        long otherOwner = user(slug + "-owner-b@example.org", "OWNER");
+        long otherShop = db.queryForObject(
+            "insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Second',?,'GENTS','ACTIVE') returning id",
+            Long.class, otherOwner, slug + "-independent"
+        );
+        login(otherOwner);
+        long otherStaff = (Long) team.save(otherShop, null, profile()).get("id");
+        long staffUser = user(slug + "-staff-b@example.org", "STAFF");
+        long membership = db.queryForObject(
+            "insert into shop_staff(shop_id,user_id,display_name,level,status) values(?,?,'Staff B','JUNIOR','ACTIVE') returning id",
+            Long.class, otherShop, staffUser
+        );
+
+        login(owner);
+        assertThatThrownBy(() -> team.detail(otherShop, otherStaff)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> team.status(otherShop, otherStaff, new TeamService.Status("INACTIVE", 0L)))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThat(db.queryForObject("select status from shop_staff where id=?", String.class, otherStaff)).isEqualTo("ACTIVE");
+
+        login(staffUser);
+        salonAccess.member(otherShop, membership);
+        assertThatThrownBy(() -> salonAccess.member(shop, membership)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> team.detail(otherShop, otherStaff)).isInstanceOf(AccessDeniedException.class);
+        db.update("update shop_staff set status='INACTIVE' where id=?", membership);
+        assertThatThrownBy(() -> salonAccess.member(otherShop, membership)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void formerStaffWithCustomerRoleCannotUseActiveStaffMembership() {
+        long staffUser = user(slug + "-former-staff@example.org", "STAFF");
+        long membership = db.queryForObject(
+            "insert into shop_staff(shop_id,user_id,display_name,level,status) values(?,?,'Former Staff','JUNIOR','ACTIVE') returning id",
+            Long.class, shop, staffUser
+        );
+        login(staffUser);
+        salonAccess.member(shop, membership);
+        db.update("update users set role='CUSTOMER' where id=?", staffUser);
+        assertThatThrownBy(() -> salonAccess.member(shop, membership)).isInstanceOf(AccessDeniedException.class);
+    }
+
     InvitationService.Answer answer() {
         return new InvitationService.Answer(code, "Stylist");
     }
