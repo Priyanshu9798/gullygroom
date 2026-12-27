@@ -1,0 +1,10 @@
+id,area,status,evidence,limit_or_risk,next_action
+GG-P09D-01,browser profiling,BLOCKED,"Chrome and Edge fresh temp profiles exited 2147483651; Chrome GPU process unusable; prior Crashpad access denied",No route or Core Web Vital measurements,Resolve isolated headless runtime before browser acceptance
+GG-P09D-02,static assets,PASS,"16 assets per app byte-identical; 12 WebP variants 522298 bytes; 4 JPEG sources 3324483 bytes",JPEG source references not found but disposal safety unproved,Retain until asset ownership and build references audited
+GG-P09D-03,responsive loading,PASS,"OptimizedImage has srcSet sizes dimensions lazy default priority override async decoding JPEG fallback",Actual chosen source and LCP unmeasured,Trace local production routes
+GG-P09D-04,photo ingestion,PASS,"5 MB 6000px 20MP still-image limits; isolated decoder; normalized JPEG; upload claim and cleanup",Provider operations unmeasured,Keep current security policy
+GG-P09D-05,private documents,PASS,"Server-only Stratus AES-GCM ciphertext; owner/reviewer checks; private no-store responses",Hosted configuration unverified,Verify under authorized hosted acceptance
+GG-P09D-06,synthetic codecs,PARTIAL,"Single-run 1280px drawing JPEG 204429 B WebP 124448 B AVIF 55435 B",Unequal perceptual quality and nonphotographic fixture,No format policy change
+GG-P09D-07,storage model,ESTIMATE,"100/1000/5000 salon scenarios with five images each and explicit bytes/visit assumptions",Not traffic forecast or account quota,Validate with account metrics after authorization
+GG-P09D-08,media recovery,DEFERRED,"DB backups contain metadata but not provider objects",Need provider object/version reconciliation before cleanup or reopening,Keep recovery gate open
+GG-P09D-09,application tests,NOT APPLICABLE,"No production code or configuration changed",0 unique methods and 0 repeated executions,Test on implementation phase

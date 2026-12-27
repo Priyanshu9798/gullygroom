@@ -41,3 +41,7 @@ The owner selected React Query and optimized PostgreSQL as the Phase 09B archite
 ## Phase 09C frontend API boundary
 
 The customer frontend still uses one public API client for booking and other workspace calls. The auth-form route split does not change that contract. If booking is separated later, preserve the existing public API path and actor/session semantics through a stable routing boundary; identify booking-owned calls explicitly before any gateway or deployment decision. Do not let client-side query reuse stand in for live availability, price, tenant or session validation. No extraction or API routing change occurred in Phase 09C.
+
+## Phase 09D media boundary
+
+The media library and verification-document controllers use their own PostgreSQL metadata and provider adapters; booking operations should not depend on image transformation or media delivery success. Cloudinary public-photo URLs and encrypted Stratus private-document bytes must retain actor, tenant, visibility and recovery controls if any booking extraction is later approved. The Phase 09D local assessment found no measured performance case for a separate media service, message broker or gateway. Reconcile provider objects and versions with database metadata after restore before restarting cleanup; do not infer external object state from booking events.
