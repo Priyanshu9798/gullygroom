@@ -41,3 +41,9 @@ The [focused frontend assessment](phase-09c-frontend-performance.md) measured Vi
 ## Phase 09D media addendum
 
 The [Phase 09D assessment](phase-09d-media-storage-performance.md) measured static image file sizes and a single-run in-memory synthetic codec experiment, not browser transfer or Core Web Vitals. Both frontends contain the same 12 WebP variants totaling 522,298 bytes and four JPEG source files totaling 3,324,483 bytes. Chrome and Edge headless runs with isolated temporary profiles failed before route profiling, so image requests, cold/warm navigation bytes, LCP, CLS and decode timing in the actual application remain unmeasured. No production code or cache policy changed. See the [planning resource model](phase-09d-media-resource-budget.md); its traffic and storage figures are estimates.
+
+## Phase 09E.1 browser profiling status
+
+The [Phase 09E.1 diagnostic](phase-09e1-browser-profiling.md) confirmed that fresh isolated Chrome and Edge headless profiles failed to render even a minimal local data URL. Both exited `2147483651` with zero DOM output and GPU-process failure. Production builds still passed: customer entry **336.17/105.22 kB** raw/gzip and administrator entry **436.55/138.67 kB**. These remain emitted bundle sizes. Successful route profiles: **zero**; initial JavaScript transfer, API/image requests, image selection, navigation bytes, LCP, CLS and main-thread work remain **not measured**. No Phase 09C historical browser improvement is claimed.
+
+Subsequent user-supplied Windows PowerShell observations reported 5.86 GB usable physical RAM from one detected 8 GB module, with 0.58–0.63 GB available. This establishes constrained local memory during those samples, but does not prove why browser GPU processes failed. Interpret subsequent laptop backend benchmarks with this resource limit; the independent Phase 09E.2 backend track can proceed while browser measurement remains a separate acceptance gate.

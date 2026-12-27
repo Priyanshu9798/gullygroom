@@ -1,0 +1,11 @@
+id,area,status,evidence,implication,next_step
+GG-P09E1-01,temp profile,PASS,"Fresh Python temporary profile accepted a file write",Profile root itself writable,Keep profiles isolated
+GG-P09E1-02,Chrome launch,BLOCKED,"159.0.8154.113; exit 2147483651; zero DOM bytes; GPU process unusable",No page or CDP trace,Run minimal diagnostic outside Codex context
+GG-P09E1-03,Edge launch,BLOCKED,"159.0.4402.78; exit 2147483651; zero DOM bytes; GPU process unusable",No alternate browser measurement,Seek approved alternative only if needed
+GG-P09E1-04,Crashpad cause,UNVERIFIED,"Phase09C access denied; not reproduced in fresh Phase09E1 profiles",Cannot attribute current GPU failure to Crashpad,Do not modify normal profile
+GG-P09E1-05,customer build,PASS,"npm.cmd run build; entry 336.17 kB raw 105.22 kB gzip",Bundle output not navigation transfer,Measure in browser when available
+GG-P09E1-06,admin build,PASS,"npm.cmd run build; entry 436.55 kB raw 138.67 kB gzip",Bundle output not navigation transfer,Measure in browser when available
+GG-P09E1-07,route network and Web Vitals,BLOCKED,"0 successful launches; 0 route profiles",API/image counts bytes LCP CLS unknown,Defer Phase09E2 browser profiling
+GG-P09E1-08,application tests,NOT APPLICABLE,"No application source change",0 unique methods and 0 repeated executions,Run focused tests only after source changes
+GG-P09E1-09,user memory evidence,USER-SUPPLIED,"Lenovo 82K2; one detected 8 GB module; 5.86 GB usable; 0.58-0.63 GB available",Memory pressure established but GPU failure cause unproven,Use sequential bounded local workloads
+GG-P09E1-10,backend sequence,READY,"Phase09E2 JVM/database/Redis/jobs/HTTP independent of browser",Browser performance acceptance still open,Proceed only under separate Phase09E2 scope

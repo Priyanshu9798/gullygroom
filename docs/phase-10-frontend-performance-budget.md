@@ -12,3 +12,9 @@ Phase 09C measured a customer entry chunk of **336.17 kB raw / 105.22 kB gzip** 
 | Optional video/image sequence/3D | Zero bytes on initial navigation unless justified by a measured user task | Explicit interaction or visibility-gated loading; separate approval for substantial dependencies/assets. |
 
 Before Phase 10 sign-off, measure cold and warm production-build routes on desktop and mobile with synthetic local data: transfer bytes, image requests, LCP element/time, CLS, long tasks, decoding and reduced-motion behavior. Compare before and after under the same conditions. Do not claim INP from a simple synthetic navigation. Retain current colors, layout, accessibility and booking/security behavior until Phase 10 design approval. The browser launch failure described in [Phase 09D](phase-09d-media-storage-performance.md) is the first measurement blocker to resolve.
+
+## Phase 09E.1 measurement gate
+
+The [isolated-browser diagnostic](phase-09e1-browser-profiling.md) did not produce a working browser or any route samples. Thus the proposed hero, card, illustration and animation budgets above cannot yet be compared with measured navigation transfer, LCP, CLS or rendering. Keep them as candidates for Phase 10 design review; first establish a safe local browser trace with synthetic data, then validate desktop/mobile and cold/warm cache separately.
+
+Phase 10 design and animation implementation may be planned after independent backend performance work, but **frontend performance acceptance still requires browser measurements**. The user's reported low available physical memory is a local benchmark constraint, not a waiver or a production performance estimate.
