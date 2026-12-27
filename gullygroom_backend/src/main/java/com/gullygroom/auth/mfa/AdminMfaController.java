@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +47,10 @@ public class AdminMfaController {
     public record RecoveryCodesResponse(List<String> recoveryCodes) {
     }
 
+    public record ReplacementStartRequest(@NotBlank String currentPassword, String currentCode, String recoveryCode) {}
+    public record ReplacementConfirmRequest(@NotBlank String challengeId, @NotBlank String code) {}
+    public record ReplacementCancelRequest(@NotBlank String challengeId) {}
+
     @GetMapping("/status")
     @PreAuthorize("hasAnyRole('ADMIN', 'ADMIN_MFA_PENDING')")
     @Operation(summary = "Check administrator MFA enrollment and allowlist status")
@@ -78,7 +83,7 @@ public class AdminMfaController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(result.tokens().rawRefreshToken()).toString())
                 .body(new EnrollmentConfirmResponse(
-                        new AuthDtos.TokenResponse("Bearer", result.tokens().accessToken(), result.tokens().expiresInSeconds()),
+                        new AuthDtos.TokenResponse(result.tokens().accessToken(), "Bearer", result.tokens().expiresInSeconds()),
                         result.recoveryCodes()));
     }
 
@@ -94,7 +99,7 @@ public class AdminMfaController {
         RefreshSessionService.IssuedTokens tokens = mfaService.verifyTotp(userId, body.code(), request);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(tokens.rawRefreshToken()).toString())
-                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.expiresInSeconds()));
+                .body(new AuthDtos.TokenResponse(tokens.accessToken(), "Bearer", tokens.expiresInSeconds()));
     }
 
     @PostMapping("/recovery")
@@ -109,7 +114,7 @@ public class AdminMfaController {
         RefreshSessionService.IssuedTokens tokens = mfaService.verifyRecoveryCode(userId, body.recoveryCode(), request);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(tokens.rawRefreshToken()).toString())
-                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.expiresInSeconds()));
+                .body(new AuthDtos.TokenResponse(tokens.accessToken(), "Bearer", tokens.expiresInSeconds()));
     }
 
     @PostMapping("/reauth")
@@ -124,7 +129,7 @@ public class AdminMfaController {
         RefreshSessionService.IssuedTokens tokens = mfaService.reauthenticate(userId, body.code(), request);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, buildRefreshCookie(tokens.rawRefreshToken()).toString())
-                .body(new AuthDtos.TokenResponse("Bearer", tokens.accessToken(), tokens.expiresInSeconds()));
+                .body(new AuthDtos.TokenResponse(tokens.accessToken(), "Bearer", tokens.expiresInSeconds()));
     }
 
     @PostMapping("/recovery-codes/regenerate")
@@ -136,6 +141,34 @@ public class AdminMfaController {
     ) {
         Long userId = Long.parseLong(jwt.getSubject());
         return new RecoveryCodesResponse(mfaService.regenerateRecoveryCodes(userId, jwt, request));
+    }
+
+    @PostMapping("/replacement/start")
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminMfaService.ReplacementStart startReplacement(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ReplacementStartRequest body, HttpServletRequest request) {
+        return mfaService.startReplacement(Long.parseLong(jwt.getSubject()), sessionId(jwt), body.currentPassword(), body.currentCode(), body.recoveryCode(), request);
+    }
+
+    @PostMapping("/replacement/confirm")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<EnrollmentConfirmResponse> confirmReplacement(
+            @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ReplacementConfirmRequest body, HttpServletRequest request) {
+        var result = mfaService.confirmReplacement(Long.parseLong(jwt.getSubject()), sessionId(jwt), UUID.fromString(body.challengeId()), body.code(), request);
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, buildRefreshCookie(result.tokens().rawRefreshToken()).toString())
+                .body(new EnrollmentConfirmResponse(new AuthDtos.TokenResponse(result.tokens().accessToken(), "Bearer", result.tokens().expiresInSeconds()), result.recoveryCodes()));
+    }
+
+    @PostMapping("/replacement/cancel")
+    @PreAuthorize("hasRole('ADMIN')")
+    public void cancelReplacement(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ReplacementCancelRequest body, HttpServletRequest request) {
+        mfaService.cancelReplacement(Long.parseLong(jwt.getSubject()), sessionId(jwt), UUID.fromString(body.challengeId()), request);
+    }
+
+    private UUID sessionId(Jwt jwt) {
+        String sid = jwt.getClaimAsString("sid");
+        if (sid == null) throw new org.springframework.security.access.AccessDeniedException("Session binding required.");
+        return UUID.fromString(sid);
     }
 
     private ResponseCookie buildRefreshCookie(String rawToken) {

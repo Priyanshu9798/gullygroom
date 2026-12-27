@@ -1,34 +1,50 @@
 
 # Phase 07 Remaining Work — Progress Checklist
 
+## Latest local closure checkpoint — 27 December 2026
+
+- **Phase 07A: PASS** — targeted investigation is complete; its one confirmed administrator MFA replacement product gap was implemented. The original static findings remain historical.
+- **Phase 07B local verification: PASS** — Docker Linux engine restored; the complete `AdminMfaReplacementIntegrationTest` passed 17/17 with non-forked Maven, PostgreSQL and Redis. `AdminMfaSecurityTest` passed 6/6 after the service changes. Previously verified `SecuritySettings.test.jsx` remains 4/4 PASS. PostgreSQL rollback, bounded concurrent confirmation, old privileged access/refresh-token rejection, failed-attempt persistence/lockout, repeated-challenge rate limiting, persisted audit redaction, security notification and valid-challenge cleanup all have targeted evidence. Normal forked/CI execution remains unverified after the earlier native memory crash.
+- **Phase 07 financial local verification: PASS for implemented scope** — previously recorded `OperationsTest` payment set passed 10/10. Three new PostgreSQL methods passed 3/3: full-online settlement eligibility/holds/idempotency with payout execution disabled, concurrent payment verification with one capture journal, and capture transaction rollback on journal failure. The full-online feature flag was enabled only within its isolated test and restored afterward; production stays default-off. Hosted Test Mode financial acceptance and synthetic administrator cleanup remain DEFERRED.
+- **Local implementation and targeted verification: PASS** — no hosted or production operation occurred in this continuation. See `phase-07-local-closure-report.md` for commands, counts and limitations. Production readiness is not claimed.
+
 - [x] **1. Recover current project state**: Inspected Git (`feature/phase-07-payments-settlements` at `6f081d7`), `docs/phase-07-final-acceptance-report.md`, `docs/phase-07-frontend-design-and-acceptance.md`, and verified `%LOCALAPPDATA%\GullyGroom\phase07-secrets.clixml` exists.
-- [ ] **2. Complete remaining administrator security (Backend)**:
-  - [ ] Inspect existing auth, session, and RBAC implementation.
-  - [ ] Mandatory administrator TOTP MFA (Google Authenticator / standard TOTP).
-  - [ ] Encrypted TOTP secrets using securely managed encryption key.
-  - [ ] Hashed, single-use recovery codes + controlled account recovery.
-  - [ ] Short-lived admin sessions, secure cookie config, CSRF protection where applicable.
-  - [ ] Login & MFA rate limiting, TOTP replay protection.
-  - [ ] Session revocation & logout.
-  - [ ] Fresh MFA verification for sensitive financial/security operations.
-  - [ ] Admin auth & financial audit logs.
-  - [ ] Secure first-admin provisioning (no default passwords / public registration) & allowlisting.
-  - [ ] Document application-level MFA vs Cloudflare Zero Trust network isolation.
-- [ ] **3. Finish administrator frontend integration (`gullygroom_admin`)**:
-  - [ ] Admin login, MFA enrollment (QR code), MFA verification.
-  - [ ] Recovery code handling, session expiry & logout.
-  - [ ] Sensitive-operation reauthentication.
-  - [ ] Unauthorized & forbidden states, secure admin onboarding.
+- [x] **2. Complete remaining administrator security (Backend)**:
+  - [x] Inspect existing auth, session, and RBAC implementation.
+  - [x] Mandatory administrator TOTP MFA (Google Authenticator / standard TOTP).
+  - [x] Encrypted TOTP secrets using securely managed encryption key.
+  - [x] Hashed, single-use recovery codes + controlled account recovery.
+  - [x] Short-lived admin sessions, secure cookie config, CSRF protection where applicable.
+  - [x] Login & MFA rate limiting, TOTP replay protection.
+  - [x] Session revocation & logout.
+  - [x] Fresh MFA verification for sensitive financial/security operations.
+  - [x] Admin auth & financial audit logs.
+  - [x] Secure first-admin provisioning (no default passwords / public registration) & allowlisting.
+  - [x] Document application-level MFA vs Cloudflare Zero Trust network isolation.
+  - **Latest local checkpoint:** complete replacement integration 17/17 and affected MFA security regression 6/6 PASS with non-forked Maven; normal forked/CI execution remains unverified.
+- [x] **3. Finish administrator frontend integration (`gullygroom_admin`)**:
+  - [x] Admin login, MFA enrollment (QR code), MFA verification.
+  - [x] Recovery code handling, session expiry & logout.
+  - [x] Sensitive-operation reauthentication.
+  - [x] Unauthorized & forbidden states, secure admin onboarding.
+  - **Checkpoint:** focused admin routing/auth tests passed (5/5); Vite production build passed.
 - [ ] **4. Local security & regression acceptance**:
-  - [ ] Targeted backend security/MFA/RBAC tests.
+  - [x] Targeted backend security/MFA/RBAC tests: 15/15 passed (`AuthIntegrationTest` 8, `AdminMfaSecurityTest` 6, `FlywayV50MigrationTest` 1).
+  - [x] Targeted payment regression: `OperationsTest` payment set 10/10 passed (signatures, split/full pricing, webhooks, duplicate events, refunds, ledger, disputes).
   - [ ] Admin & customer frontend tests, lint, typecheck, production builds.
   - [ ] Browser verification on desktop and mobile.
 - [ ] **5. Database release readiness (Neon Development)**:
   - [ ] Verify current Development DB state & recovery point (`backup-before-phase07-20261225`).
-  - [ ] Apply pending validated migrations (V32+) and verify integrity.
+  - [x] Local migration validation: Testcontainers PostgreSQL applied migrations through V51; earlier PostgreSQL 17/18 validation through V50 remains recorded.
+  - [x] Verified Neon Development identity: project `lively-surf-17058201`, branch `phase05-staging` (`br-fancy-fire-aw8htf3l`), PostgreSQL 18; Flyway V50 is applied successfully with checksum `-168352972`.
+  - [x] Verified recovery branch metadata: `backup-before-phase07-20261225` (`br-floral-block-awi6z6ff`) is `ready`, no-compute, parent LSN `0/37265A0`.
+  - [x] No pending Neon migrations remain through V50.
 - [ ] **6. Development deployment**:
-  - [ ] Backend (Catalyst AppSail), Customer frontend (Catalyst Slate), Admin frontend.
-  - [ ] HTTPS, CORS, health/readiness, deployed commit/build verification.
+  - [x] Backend (Catalyst AppSail): earlier Development deployment succeeded and liveness/readiness returned HTTP 200 after wake-up. The newer Phase 07B local changes in this checkpoint have not been deployed.
+  - [x] Customer frontend deployed to `https://gullygroom-frontend-ambthhjm.onslate.in` (HTTP 200).
+  - [x] Admin frontend deployed to `https://gullygroom-admin-dzbtlozh.onslate.in` (HTTP 200).
+  - [x] HTTPS, CORS, health/readiness, and authorization recheck: custom-domain API proxy returned 200 with exact origin-specific CORS headers; CSRF cookies were Secure; unauthenticated admin returned 401; liveness/readiness returned 200.
+  - [ ] Deployed Git revision verification: BLOCKED — AppSail response exposes no revision identifier in the bounded probe.
 - [ ] **7. Hosted Razorpay Test Mode acceptance**:
   - [ ] Synthetic booking, split/full payments, signatures, webhooks, refunds, journals, settlements, disputes, OTP, offers.
 - [ ] **8. Finalize Phase 07**:
@@ -37,6 +53,30 @@
 
 ## Blockers & Script Hardening — 25 December 2026
 - **Blocker**: Docker Desktop engine unavailable (`503` on `npipe://localhost:2375`); no native `psql`/`postgres` installed locally. `FlywayV50MigrationTest` cannot run locally until Docker Desktop is restored.
+- **Resolved 26 December 2026**: Maven Central access was approved and existing Spring Boot 4.2.0 dependencies were resolved; Docker Desktop/Testcontainers connected successfully. Targeted backend tests passed 15/15.
+- **Current blocker**: Neon Development migration, Catalyst deployment and Razorpay hosted acceptance require explicit hosted-environment approval and credentials/configuration already held outside the repository.
+- **Hosted gate result 26 December 2026: BLOCKED**: Neon credentials were not available in the approved local secret vault; Catalyst CLI target/authentication could not be verified; no separate approved admin Slate target/access boundary exists. No hosted database mutation, deployment, or Razorpay acceptance was performed.
+- **Hosted continuation result 26 December 2026: BLOCKED**: Neon identity/history and Catalyst Development authentication/targets verified; customer/admin Slate deployments succeeded, but backend liveness/readiness returned HTTP 503. Backend deployment verification, API security checks, and Razorpay hosted acceptance were stopped.
+- **Hosted recheck result 26 December 2026: BLOCKED**: AppSail liveness, readiness, and `/api/v1/status` returned HTTP 200 after wake-up. However, requests carrying both approved customer and admin Slate `Origin` values returned HTTP 403 with no CORS allow-origin header. Unauthenticated admin access returned HTTP 401 and CSRF bootstrap returned HTTP 200. Razorpay acceptance and final commit preparation were stopped on the CORS security failure.
+- **Custom-domain recheck result 26 December 2026: PASS**: `https://gullygroom.anonymouschat.online` and `https://admin-gullygroom.anonymouschat.online` both proxy `/api/v1` successfully; exact-origin CORS preflight/credentialed requests returned 200, Secure CSRF cookies were issued, and unauthenticated admin access returned 401. No wildcard origin was observed.
+- **Razorpay hosted baseline 26 December 2026: PASS**: Test Mode key prefix verified, readiness 200, invalid webhook signature rejected 401. Full synthetic payment/refund/settlement workflow remains pending because the existing acceptance script does not execute those mutations.
+- **Final hosted acceptance attempt 26 December 2026: BLOCKED**: no approved synthetic administrator login, TOTP seed, recovery code, or hosted test fixture was available. Authenticated MFA/session/fresh-MFA checks and hosted payment mutations were not executed; public admin registration was not used. Local `OperationsTest` remains the authoritative payment/refund/ledger/dispute regression evidence.
+- **Synthetic administrator provisioning recheck 26 December 2026: BLOCKED**: the existing secure mechanism is only the one-time initial-admin bootstrap (`ADMIN_BOOTSTRAP_*`), refuses to create an account when any ADMIN already exists, and does not provision `admin_allowlist`. No separate test-account provisioner exists. MFA was not bypassed and no hosted credentials or transactions were used.
+- **Provisioner implementation 26 December 2026: READY, NOT EXECUTED**: added disabled-by-default `DevelopmentAdminProvisioner`, requiring an explicit local CLI operation, interactive non-echoed password input for creation, exact expected database-host matching, non-production profile, transactional account/allowlist creation, duplicate/elevation refusal, and disable-plus-session-revocation cleanup. Maven compile passed. Hosted execution awaits operator approval.
+- **Provisioner security tests 26 December 2026: PASS (4/4)**: production rejection, database identity mismatch, duplicate account refusal, and unauthorized non-admin cleanup all passed. Neon Development and recovery branch metadata remain `ready`; protected local Phase 07 vault contains no Development database connection string, so hosted execution is blocked pending a secure operator-supplied connection environment.
+- **Provisioning isolation correction 27 December 2026: IMPLEMENTED**: corrected full `app.admin-provision.*` CLI option parsing; added explicit `provisioning` profile, servlet-only security configuration/handlers, initial-admin exclusion, and scheduling exclusion. The runner closes the application context after completion. Focused provisioner tests pass 4/4. A real Neon-backed non-web context run remains pending because no protected Development connection is currently present in this process.
+- **Password seam 27 December 2026: IMPLEMENTED**: added injected `ProvisioningPasswordReader`; production implementation uses only non-echoed `System.console().readPassword()` and fails closed without a console. Password arrays are cleared after hashing. Focused provisioner test remains PASS. Full Testcontainers non-web context acceptance is still BLOCKED because a test-only schema/bootstrap fixture for the complete JPA context with Flyway disabled has not yet been established; no hosted or production access occurred.
+- **Full isolated context test 27 December 2026: BLOCKED**: added a Testcontainers test that prepares V1–V50 with Flyway before starting the non-web `dev,provisioning,test` context, then disables Flyway for startup. Execution stopped before context assertions because this session's Testcontainers Docker provider reported no valid Docker environment. No hosted or production access occurred.
+- **Full isolated context test 27 December 2026: PASS**: Docker Desktop 29.9.3 was reachable; the existing Flyway resources applied and validated V1–V50 in a disposable PostgreSQL 17.12 container, then the non-web `dev,provisioning,test` Spring context started successfully with Flyway disabled and created the synthetic ADMIN plus active allowlist entry using the test-only injected password reader. No Neon or production access occurred. The test context is retained for assertions; production one-shot shutdown remains enabled by default.
+- **Administrator profile repair fix 27 December 2026: IMPLEMENTED**: extracted create, repair-profile, and disable mutations into `DevelopmentAdminProvisioningService` with real Spring transactions. Creation now atomically persists `users`, `user_profiles`, and active `admin_allowlist`; repair requires an ACTIVE verified ADMIN plus active allowlist, is idempotent, and never changes credentials or MFA. Focused provisioning tests pass after the service extraction. Hosted repair was not executed.
+- **Administrator MFA/profile HTTP regression 27 December 2026: PASS**: `AuthIntegrationTest#repairedAdministratorAuthenticatesThroughMfaAndReadsProfile` passed against disposable PostgreSQL/Testcontainers, including real enrollment, TOTP confirmation, MFA session issuance, and HTTP 200 `GET /api/v1/users/me` with the repaired profile. Fixed the MFA controller `TokenResponse` field-order defect; no MFA bypass was added.
+- **Development administrator profile repair 27 December 2026: PASS**: operator verified the existing account ID 28, profile user ID 28, ACTIVE verified ADMIN state, active allowlist, and expected synthetic-administrator full name on Neon Development `phase05-staging`. The approved `repair-profile` one-shot exited 0 and shut down JPA/Hikari normally. No recreation or repeat repair was performed.
+- **Backend AppSail deployment 27 December 2026: PASS / hosted gate BLOCKED**: verified JAR `gullygroom_backend/target/gullygroom-backend-0.1.0-SNAPSHOT.jar` (SHA-256 `ed575ffcd9c3030d88c85cfd800f157114e1cf12edb73e0287d09cb16b6656e5`) was embedded and checksum-validated in the established Docker archive workflow, then deployed successfully to Catalyst Development project `75931000000070001`, AppSail `gullygroom-backend`. After wake-up, liveness/readiness/status and CSRF returned 200 and unauthenticated admin access returned 401. Both approved custom-domain CORS preflights returned 200 but omitted allow-origin and allow-credentials headers; hosted MFA and Razorpay acceptance stopped at this security gate.
+- **Hosted administrator login/dashboard 27 December 2026: PASS (operator-confirmed)**: operator successfully authenticated to the approved Development administrator account and opened the administrator dashboard through the custom-domain same-origin route. Hosted TOTP enrollment/verification is not marked PASS until the operator confirms the actual TOTP challenge was completed.
+- **Hosted administrator TOTP/MFA 27 December 2026: PASS (operator-confirmed)**: operator confirmed completion of the actual TOTP challenge and subsequent MFA-protected administrator dashboard access. Initial enrollment remains separately unclaimed.
+- **Hosted mutation harness implementation review 27 December 2026: BLOCKED**: actual product contracts expose visit hold/action and payment verify/webhook endpoints, but no safe public endpoint creates a verified synthetic customer/owner/salon fixture. Registration requires normal email verification, and no approved synthetic customer credentials or fixture IDs were supplied. The harness cannot create or fabricate those records without weakening authentication or directly mutating the database.
+- **Hosted acceptance harness 27 December 2026: READY / DRY-RUN PASS**: extended `scripts/run-razorpay-test-acceptance.ps1` with Development-target validation, unique run IDs, protected Test Mode key-prefix verification, redacted structured results, dry-run default, explicit mutation gating, and same-origin/preflight checks. Dry-run completed with readiness/key/preflight PASS; fixture creation, MFA challenge and financial mutations remain BLOCKED/NOT APPLICABLE pending one consolidated operator approval.
+- **Approved Execute run 27 December 2026: PARTIAL / BLOCKED**: run `gg-phase07-b0638711746e` passed Development target, readiness, Test Mode key-prefix and preflight checks. The existing harness has no implemented hosted fixture/payment/refund/settlement/dispute mutation operations, so it correctly executed no financial or account mutations and reported those scenarios BLOCKED/NOT APPLICABLE. No hosted acceptance PASS was claimed.
 - **Completed**:
   - Updated `scripts/run-neon-dev-migrations.ps1` with `-Dflyway.ignoreMigrationPatterns=*:pending` for preflight `flyway:validate`, strict post-migration `flyway:validate`, and empty-credential/prod-URL guards.
   - Updated `scripts/run-razorpay-test-acceptance.ps1` with `rzp_test_*` verification, readiness check, and invalid webhook signature rejection check.

@@ -8,6 +8,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
  */
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(
+            jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT u FROM UserAccount u WHERE u.id = :userId")
+    Optional<UserAccount> findByIdForMfaUpdate(
+            @org.springframework.data.repository.query.Param("userId") Long userId);
+
     Optional<UserAccount> findByEmail(String email);
 
     Optional<UserAccount> findByMobileE164AndMobileVerifiedTrue(String mobileE164);

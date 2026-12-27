@@ -28,6 +28,7 @@ public class CapturingNotificationTestConfig {
         private final Map<String, String> lastOtpByEmail = new ConcurrentHashMap<>();
         private final Map<String, String> lastResetTokenByEmail = new ConcurrentHashMap<>();
         private volatile boolean failNext = false;
+        private volatile EmailMessage lastMessage;
 
         @Override
         public DeliveryResult send(EmailMessage message) {
@@ -35,6 +36,7 @@ public class CapturingNotificationTestConfig {
                 failNext = false;
                 throw new RuntimeException("Simulated email provider outage");
             }
+            lastMessage = message;
             Matcher otpMatcher = OTP_PATTERN.matcher(message.textBody());
             if (otpMatcher.find()) {
                 lastOtpByEmail.put(message.to(), otpMatcher.group(1));
@@ -56,6 +58,10 @@ public class CapturingNotificationTestConfig {
 
         public void failNextSend() {
             this.failNext = true;
+        }
+
+        public EmailMessage lastMessage() {
+            return lastMessage;
         }
     }
 

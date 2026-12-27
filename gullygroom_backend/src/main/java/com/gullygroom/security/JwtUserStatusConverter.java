@@ -19,9 +19,19 @@ import org.springframework.stereotype.Component;
 public class JwtUserStatusConverter implements Converter<Jwt, AbstractAuthenticationToken> {
 
     private final UserAccountRepository userAccountRepository;
+    private final com.gullygroom.auth.RefreshSessionRepository sessionRepository;
+    private final com.gullygroom.auth.mfa.AdminAllowlistRepository allowlistRepository;
+    private final java.time.Clock clock;
 
-    public JwtUserStatusConverter(UserAccountRepository userAccountRepository) {
+    public JwtUserStatusConverter(
+            UserAccountRepository userAccountRepository,
+            com.gullygroom.auth.RefreshSessionRepository sessionRepository,
+            com.gullygroom.auth.mfa.AdminAllowlistRepository allowlistRepository,
+            java.time.Clock clock) {
         this.userAccountRepository = userAccountRepository;
+        this.sessionRepository = sessionRepository;
+        this.allowlistRepository = allowlistRepository;
+        this.clock = clock;
     }
 
     @Override
@@ -48,6 +58,33 @@ public class JwtUserStatusConverter implements Converter<Jwt, AbstractAuthentica
         String roleClaim = jwt.getClaimAsString(JwtTokenService.CLAIM_ROLE);
         if (roleClaim == null || !roleClaim.equals(user.getRole().name())) {
             throw new InsufficientAuthenticationException("Token role mismatch.");
+        }
+
+        if (user.getRole() == com.gullygroom.user.UserRole.ADMIN) {
+            if (allowlistRepository
+                    .findByEmailIgnoreCaseAndActiveTrue(user.getEmail())
+                    .isEmpty()) {
+                throw new InsufficientAuthenticationException("Admin access is not allowed.");
+            }
+
+            java.util.UUID sessionId;
+            try {
+                sessionId = java.util.UUID.fromString(jwt.getClaimAsString("sid"));
+            } catch (IllegalArgumentException | NullPointerException ex) {
+                throw new InsufficientAuthenticationException("Invalid admin session.");
+            }
+
+            var session = sessionRepository.findByIdAndUserId(sessionId, userId)
+                    .orElseThrow(() -> new InsufficientAuthenticationException("Admin session not found."));
+
+            if (session.isRevoked() || session.isExpired(clock.instant())) {
+                throw new InsufficientAuthenticationException("Admin session is no longer active.");
+            }
+
+            if (Boolean.TRUE.equals(jwt.getClaim(JwtTokenService.CLAIM_MFA_VERIFIED))
+                    && !session.isMfaVerified()) {
+                throw new InsufficientAuthenticationException("Admin MFA session mismatch.");
+            }
         }
 
         String grantedRole = "ROLE_" + user.getRole().name();

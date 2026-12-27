@@ -4,6 +4,7 @@ import org.springframework.scheduling.annotation.*;
 import org.springframework.stereotype.Component;
 
 @Component
+@org.springframework.context.annotation.Profile("!provisioning")
 @EnableScheduling
 class VisitExpiry {
 

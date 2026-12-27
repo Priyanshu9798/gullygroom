@@ -1,0 +1,88 @@
+source_line,frontend_call_or_action,classification,evidence\ngullygroom_admin/src\SavedList.jsx:21:        Could not load favourites. <button onClick={() => query.refetch()}>Retry</button>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\VisitReview.jsx:146:            <button type="button" onClick={() => status.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\VisitReview.jsx:242:      {isError && <button onClick={() => refetch()}>Retry loading reviews</button>},SOURCE_CALL,Static source reference
+gullygroom_admin/src\Reputation.jsx:63:        <button onClick={() => refetch()}>Retry ratings</button>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\Notifications.jsx:56:          Could not load notifications. <button onClick={() => history.refetch()}>Retry</button>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\ReviewDiscussion.jsx:267:            <button type="button" onClick={() => lookup.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\ReviewDiscussion.jsx:337:      {q.isError && <button onClick={() => q.refetch()}>Retry reviews</button>},SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\media\MediaEditor.jsx:88:        <button type="button" onClick={() => query.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\booking\wizard.jsx:328:                <ErrorState error={slots.error} retry={() => void slots.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\public\catalog.jsx:494:          <ErrorState error={list.error} retry={() => void list.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\public\catalog.jsx:756:                <ErrorState error={aiPlan.error} retry={() => void aiPlan.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\public\catalog.jsx:1016:                <ErrorState error={list.error} retry={() => void list.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\public\catalog.jsx:1167:    return <ErrorState error={remoteShop.error} retry={() => void remoteShop.refetch()} />;,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\public\catalog.jsx:1252:            <button onClick={() => media.refetch()}>Retry photos</button>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\lib\favourites.js:77:      const old = client.getQueryData(pageKey);,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\lib\favourites.js:105:      void lookup.refetch();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\lib\favourites.js:109:      void query.refetch();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\public\home.jsx:246:            <ErrorState error={shops.error} retry={() => void shops.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\workspace\customer.jsx:603:    await notices.refetch();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\lib\api\client.js:166:    const response = await fetch(url; options);,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\lib\api\client.js:181:      const response = await fetch(`${apiBaseUrl}/auth/refresh`; {,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\VisitReview.jsx:146:            <button type="button" onClick={() => status.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\VisitReview.jsx:242:      {isError && <button onClick={() => refetch()}>Retry loading reviews</button>},SOURCE_CALL,Static source reference
+gullygroom_frontend/src\SavedList.jsx:21:        Could not load favourites. <button onClick={() => query.refetch()}>Retry</button>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\lib\favourites.js:77:      const old = client.getQueryData(pageKey);,SOURCE_CALL,Static source reference
+gullygroom_admin/src\lib\favourites.js:105:      void lookup.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\lib\favourites.js:109:      void query.refetch();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\operations\Holidays.jsx:29:      await query.refetch();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\operations\Holidays.jsx:33:      await query.refetch();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\operations\Holidays.jsx:42:      {query.isError && <button onClick={() => query.refetch()}>Retry loading holidays</button>},SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\workspace\owner.jsx:165:            onClick={() => void businessHours.refetch()},SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\workspace\owner.jsx:757:              <button type="button" onClick={() => salonReferral.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\operations\common.jsx:20:        <Button onClick={() => query.refetch()}>Retry</Button>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\operations\common.jsx:26:        No data returned. <Button onClick={() => query.refetch()}>Retry</Button>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\workspace\SalonOfferWorkspace.jsx:63:      await offers.refetch();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\features\workspace\SalonOfferWorkspace.jsx:267:            <button type="button" onClick={() => offers.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\ReviewDiscussion.jsx:267:            <button type="button" onClick={() => lookup.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\ReviewDiscussion.jsx:337:      {q.isError && <button onClick={() => q.refetch()}>Retry reviews</button>},SOURCE_CALL,Static source reference
+gullygroom_frontend/src\test\favourites.test.jsx:106:  await waitFor(() => expect(client.getQueryState(["favourites"; 1])?.status).toBe("error"));,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\test\favourites.test.jsx:107:  await waitFor(() => expect(client.getQueryData(["favourites"; 2])).toEqual({ rows: [] }));,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\test\favourites.test.jsx:112:  expect(client.getQueryData(["favourites"; 1])).toBeUndefined();,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\Notifications.jsx:56:          Could not load notifications. <button onClick={() => history.refetch()}>Retry</button>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\Reputation.jsx:63:        <button onClick={() => refetch()}>Retry ratings</button>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\admin.jsx:86:    return <Button onClick={() => void detailQuery.refetch()}>Retry salon details</Button>;,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\CampaignDashboard.jsx:33:      await salonOffers.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\CampaignDashboard.jsx:62:      await campaigns.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\CampaignDashboard.jsx:78:      await referral.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\CampaignDashboard.jsx:91:      await salonPolicy.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\CampaignDashboard.jsx:228:            <button type="button" onClick={() => salonOffers.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\test\reputation.test.jsx:70:  await waitFor(() => expect(client.getQueryState(key).isInvalidated).toBe(true));,SOURCE_CALL,Static source reference
+gullygroom_admin/src\lib\api\client.js:166:    const response = await fetch(url; options);,SOURCE_CALL,Static source reference
+gullygroom_admin/src\lib\api\client.js:181:      const response = await fetch(`${apiBaseUrl}/auth/refresh`; {,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\public\home.jsx:246:            <ErrorState error={shops.error} retry={() => void shops.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:72:      reconciliation.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:73:      settlements.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:74:      disputes.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:75:      monitoring.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:76:      ledger.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:77:      providerActions.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:78:      routeAccounts.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:82:    await Promise.all([reconciliation.refetch(); settlements.refetch()]);,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:93:      await Promise.all([disputes.refetch(); reconciliation.refetch()]);,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:121:      await disputes.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:140:      await disputes.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:154:      await routeAccounts.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:168:      await routeAccounts.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\FinanceDashboard.jsx:415:                    await settlements.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\public\catalog.jsx:494:          <ErrorState error={list.error} retry={() => void list.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\public\catalog.jsx:756:                <ErrorState error={aiPlan.error} retry={() => void aiPlan.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\public\catalog.jsx:1016:                <ErrorState error={list.error} retry={() => void list.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\public\catalog.jsx:1167:    return <ErrorState error={remoteShop.error} retry={() => void remoteShop.refetch()} />;,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\public\catalog.jsx:1252:            <button onClick={() => media.refetch()}>Retry photos</button>,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\test\visits.test.jsx:129:  await waitFor(() => expect(client.getQueryState(key).isInvalidated).toBe(true));,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\workspace\owner.jsx:151:            onClick={() => void businessHours.refetch()},SOURCE_CALL,Static source reference
+gullygroom_admin/src\test\reputation.test.jsx:70:  await waitFor(() => expect(client.getQueryState(key).isInvalidated).toBe(true));,SOURCE_CALL,Static source reference
+gullygroom_admin/src\test\stabilization.test.jsx:201:  await waitFor(() => expect(client.getQueryState(detail).isInvalidated).toBe(true));,SOURCE_CALL,Static source reference
+gullygroom_admin/src\test\favourites.test.jsx:106:  await waitFor(() => expect(client.getQueryState(["favourites"; 1])?.status).toBe("error"));,SOURCE_CALL,Static source reference
+gullygroom_admin/src\test\favourites.test.jsx:107:  await waitFor(() => expect(client.getQueryData(["favourites"; 2])).toEqual({ rows: [] }));,SOURCE_CALL,Static source reference
+gullygroom_admin/src\test\favourites.test.jsx:112:  expect(client.getQueryData(["favourites"; 1])).toBeUndefined();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\test\visits.test.jsx:124:  await waitFor(() => expect(client.getQueryState(key).isInvalidated).toBe(true));,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\operations\common.jsx:20:        <Button onClick={() => query.refetch()}>Retry</Button>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\operations\common.jsx:26:        No data returned. <Button onClick={() => query.refetch()}>Retry</Button>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\operations\Holidays.jsx:29:      await query.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\operations\Holidays.jsx:33:      await query.refetch();,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\operations\Holidays.jsx:42:      {query.isError && <button onClick={() => query.refetch()}>Retry loading holidays</button>},SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\media\MediaEditor.jsx:88:        <button type="button" onClick={() => query.refetch()}>,SOURCE_CALL,Static source reference
+gullygroom_admin/src\features\booking\wizard.jsx:328:                <ErrorState error={slots.error} retry={() => void slots.refetch()} />,SOURCE_CALL,Static source reference
+gullygroom_frontend/src\test\stabilization.test.jsx:186:  await waitFor(() => expect(client.getQueryState(detail).isInvalidated).toBe(true));,SOURCE_CALL,Static source reference

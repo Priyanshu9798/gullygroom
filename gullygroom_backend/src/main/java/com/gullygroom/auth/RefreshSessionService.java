@@ -40,6 +40,7 @@ public class RefreshSessionService {
     private final AuthAuditService auditService;
     private final AuthProperties authProperties;
     private final Clock clock;
+    private final com.gullygroom.auth.mfa.AdminAllowlistRepository allowlistRepository;
 
     public RefreshSessionService(
             RefreshSessionRepository sessionRepository,
@@ -49,7 +50,8 @@ public class RefreshSessionService {
             TrustedProxyIpResolver ipResolver,
             AuthAuditService auditService,
             AuthProperties authProperties,
-            Clock clock
+            Clock clock,
+            com.gullygroom.auth.mfa.AdminAllowlistRepository allowlistRepository
     ) {
         this.sessionRepository = sessionRepository;
         this.userAccountRepository = userAccountRepository;
@@ -59,6 +61,7 @@ public class RefreshSessionService {
         this.auditService = auditService;
         this.authProperties = authProperties;
         this.clock = clock;
+        this.allowlistRepository = allowlistRepository;
     }
 
     @Transactional
@@ -76,12 +79,18 @@ public class RefreshSessionService {
                 tokenHash,
                 extractDeviceLabel(request),
                 ipResolver.resolveClientIp(request),
-                now.plusSeconds(authProperties.refresh().ttlSeconds()),
+                now.plusSeconds(user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                        ? Math.min(authProperties.refresh().ttlSeconds(), 900L)
+                        : authProperties.refresh().ttlSeconds()),
                 now);
         sessionRepository.save(session);
 
         String accessToken = jwtTokenService.issueAccessToken(user, session.getId());
-        return new IssuedTokens(accessToken, jwtTokenService.accessTokenTtlSeconds(), rawRefresh, session);
+        return new IssuedTokens(accessToken,
+                user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                        ? Math.min(jwtTokenService.accessTokenTtlSeconds(), 900L)
+                        : jwtTokenService.accessTokenTtlSeconds(),
+                rawRefresh, session);
     }
 
     @Transactional
@@ -160,6 +169,12 @@ public class RefreshSessionService {
             throw new InsufficientAuthenticationException("Account is not active.");
         }
 
+        if (user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                && allowlistRepository.findByEmailIgnoreCaseAndActiveTrue(user.getEmail()).isEmpty()) {
+            sessionRepository.revokeAllForUser(user.getId(), "ADMIN_NOT_ALLOWLISTED", now);
+            throw new InsufficientAuthenticationException("Administrator access denied.");
+        }
+
         UUID replacementId = UUID.randomUUID();
         String newRawRefresh = tokenCryptoService.generateOpaqueToken();
         String newTokenHash = tokenCryptoService.sha256Hex(newRawRefresh);
@@ -185,7 +200,11 @@ public class RefreshSessionService {
         String accessToken = jwtTokenService.issueAccessToken(
                 user, replacement.getId(), replacement.isMfaVerified(), replacement.getMfaVerifiedAt());
         return new IssuedTokens(
-                accessToken, jwtTokenService.accessTokenTtlSeconds(), newRawRefresh, replacement);
+                accessToken,
+                user.getRole() == com.gullygroom.user.UserRole.ADMIN
+                        ? Math.min(jwtTokenService.accessTokenTtlSeconds(), 900L)
+                        : jwtTokenService.accessTokenTtlSeconds(),
+                newRawRefresh, replacement);
     }
 
     @Transactional

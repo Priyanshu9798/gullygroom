@@ -1,0 +1,44 @@
+# GullyGroom Remaining Implementation Roadmap
+
+**27 December checkpoint:** Phase 07A's confirmed MFA replacement implementation gap has been addressed. Docker was restored and Phase 07B local replacement verification passed 17/17, with affected security regression 6/6. Phase 07 financial local checks include the earlier 10/10 payment set plus three new focused PostgreSQL tests 3/3. Hosted Razorpay acceptance and synthetic administrator cleanup remain separately deferred. The batches below preserve the earlier roadmap and are not evidence of unfinished product endpoints.
+
+This roadmap is based on the static gap audit and preserves the current Phase 07 checkpoint.
+
+## Batch 1 — Finish Phase 07 hosted acceptance
+
+**Gap:** GG-P07-01, GG-P07-02. Confirm exclusively synthetic fixtures, then extend or use the existing acceptance harness for real Development Razorpay Test Mode booking/order/checkout, signature validation, duplicate events, refunds, ledger/commission reconciliation, settlement eligibility and dispute safeguards. Keep provider transfers disabled. Run operator MFA and checkout interactions only when required. Acceptance is actual evidence, not simulated PASS. Complexity: Medium.
+
+This is an acceptance/testing track, not a confirmed product implementation defect. Product development backlog is maintained separately in `gullygroom-confirmed-implementation-backlog.md`.
+
+## Batch 2 — Administrator recovery evidence
+
+**Gap:** GG-AUTH-01. Verify the existing recovery/replacement contract and UI with fresh MFA, session revocation and audit evidence. Change code only if a concrete defect is reproduced. Complexity: Medium. Depends on Batch 1 only for shared hosted access.
+
+## Batch 3 — Focused browser and role matrix
+
+**Gap:** GG-FE-01. Reuse existing browser tests; fill only missing customer/owner/staff/admin role cases and contract mismatches. Complexity: Medium. No broad reruns unless affected code changes.
+
+## Batch 4 — Reliability and provider failure evidence
+
+**Gap:** GG-OPS-01. Add bounded, non-production failure tests for timeout, retry, duplicate notification and provider outage behavior. Complexity: Medium. Phase 08 track.
+
+## Batch 5 — Measurements and UX
+
+**Gaps:** GG-PERF-01, GG-UX-01. Benchmark representative queries/API pages and complete approved browser/mobile UX work. Complexity: Medium. Phase 09/10 tracks.
+
+## Future optional scope
+
+GG-OPT-01 remains unprioritized until product scope explicitly requires favorites, expanded support or other capabilities not evidenced as current requirements.
+
+## Dependency order and gates
+
+1. Preserve Development-only scope and fixture ownership.
+2. Complete GG-P07-01 with no real payments/payouts.
+3. Verify cleanup and financial/audit history preservation.
+4. Update Phase 07 documents with actual PASS/FAIL/BLOCKED/NOT APPLICABLE evidence.
+5. Run `git diff --check`, inspect secrets, and prepare a local commit only after acceptance.
+6. Request push approval; do not merge into `main`.
+
+## Counts
+
+Confirmed roadmap gaps: P0 0, P1 3, P2 2, P3 2, P4 1. These counts distinguish unexecuted evidence from missing product implementation. No P0 defect was confirmed by this static audit.

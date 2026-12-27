@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -44,6 +45,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * </ul>
  */
 @Configuration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
@@ -134,7 +136,29 @@ public class SecurityConfig {
                         ).permitAll();
                     }
 
-                    auth.anyRequest().authenticated();
+                    auth.requestMatchers(
+    org.springframework.http.HttpMethod.GET,
+    "/api/v1/users/me"
+).authenticated();
+
+auth.requestMatchers(
+    org.springframework.http.HttpMethod.GET,
+    "/api/v1/admin/mfa/status"
+).hasAnyRole("ADMIN", "ADMIN_MFA_PENDING");
+
+auth.requestMatchers(
+    org.springframework.http.HttpMethod.POST,
+    "/api/v1/admin/mfa/enroll",
+    "/api/v1/admin/mfa/enroll/confirm",
+    "/api/v1/admin/mfa/verify",
+    "/api/v1/admin/mfa/recovery"
+).hasAnyRole("ADMIN", "ADMIN_MFA_PENDING");
+
+auth.requestMatchers("/api/v1/admin/**")
+    .hasRole("ADMIN");
+
+auth.anyRequest()
+    .hasAnyRole("CUSTOMER", "OWNER", "STAFF", "ADMIN");
                 });
 
         return http.build();

@@ -14,6 +14,7 @@ const Login = lazy(() =>
 );
 const FinanceDashboard = lazy(() => import("@/features/workspace/FinanceDashboard"));
 const CampaignDashboard = lazy(() => import("@/features/workspace/CampaignDashboard"));
+const SecuritySettings = lazy(() => import("@/features/workspace/SecuritySettings"));
 
 type TitledRouteProps = {
   title: string;
@@ -52,7 +53,23 @@ export function AdminRoutes() {
             </TitledRoute>
           }
         />
-        {adminViews.map(([view, title]) => (
+        <Route
+          path="/forgot-password"
+          element={
+            <TitledRoute title="Admin password recovery">
+              <Login key="forgot" mode="forgot" />
+            </TitledRoute>
+          }
+        />
+        <Route
+          path="/reset-password"
+          element={
+            <TitledRoute title="Reset admin password">
+              <Login key="reset" mode="reset" />
+            </TitledRoute>
+          }
+        />
+{adminViews.map(([view, title]) => (
           <Route
             key={view}
             path={`/admin/${view}`}
@@ -75,6 +92,7 @@ export function AdminRoutes() {
             </RequireRole>
           }
         />
+        <Route path="/admin/security" element={<RequireRole role="ADMIN"><TitledRoute title="Account & security"><SecuritySettings /></TitledRoute></RequireRole>} />
         <Route
           path="/admin/campaigns"
           element={

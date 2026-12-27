@@ -679,6 +679,8 @@ class OperationsTest {
 
     @Autowired
     Visits visits;
+    @Autowired
+    PricingService pricingService;
 
     @Autowired
     Allocation allocator;
@@ -847,6 +849,60 @@ class OperationsTest {
     }
 
     @Test
+    void concurrentPaymentVerificationPostsOneCaptureJournal() throws Exception {
+        var h = ordered();
+        long buyer = db.queryForObject("select customer from gg_visits where id=?", Long.class, h.id());
+        String pid = "pay_" + shop, order = "order_" + shop;
+        var callback = new VisitPayments.Callback(order, pid, sign((order + "|" + pid).getBytes()));
+        doReturn(payment("captured", 500)).when(gateway).fetch(pid);
+        var pool = Executors.newFixedThreadPool(2);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try {
+            Callable<Object> verify = () -> {
+                login(buyer);
+                try {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Workers did not start together");
+                    return payments.verify(h.id(), callback);
+                } finally { SecurityContextHolder.clearContext(); }
+            };
+            var first = pool.submit(verify);
+            var second = pool.submit(verify);
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(second.get(30, TimeUnit.SECONDS));
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+        }
+        assertThat(state(h.id())).isEqualTo("CONFIRMED");
+        assertThat(db.queryForObject("select count(*) from visit_attempts where payment=? and status='CAPTURED'", Integer.class, pid)).isOne();
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "capture:" + pid)).isOne();
+    }
+
+    @Test
+    void journalPersistenceFailureRollsBackPaymentCapture() throws Exception {
+        var h = ordered();
+        String pid = "pay_" + shop, order = "order_" + shop;
+        var callback = new VisitPayments.Callback(order, pid, sign((order + "|" + pid).getBytes()));
+        doReturn(payment("captured", 500)).when(gateway).fetch(pid);
+        db.execute("create function phase07_reject_capture_journal() returns trigger language plpgsql as $$ begin raise exception 'test-only capture journal failure'; end $$");
+        db.execute("create trigger phase07_reject_capture_journal before insert on financial_journals for each row when (NEW.event_key = 'capture:" + pid
+                + "') execute function phase07_reject_capture_journal()");
+        try {
+            assertThatThrownBy(() -> payments.verify(h.id(), callback)).isInstanceOf(RuntimeException.class);
+        } finally {
+            db.execute("drop trigger phase07_reject_capture_journal on financial_journals");
+            db.execute("drop function phase07_reject_capture_journal()");
+        }
+        assertThat(state(h.id())).isEqualTo("PAY");
+        assertThat(db.queryForObject("select payment from gg_visits where id=?", String.class, h.id())).isNull();
+        assertThat(db.queryForObject("select count(*) from visit_attempts where payment=?", Integer.class, pid)).isZero();
+        assertThat(db.queryForObject("select count(*) from financial_journals where event_key=?", Integer.class, "capture:" + pid)).isZero();
+    }
+
+    @Test
     void advanceRevenueIsRecognizedOnlyAfterServiceCompletion() throws Exception {
         UUID id = completeLinkedReviewVisit();
         assertThat(state(id)).isEqualTo("DONE");
@@ -856,6 +912,52 @@ class OperationsTest {
             join financial_journals j on j.id=e.journal_id
             where j.event_key=? and e.account='COMMISSION_REVENUE' and e.side='CR'
             """, Long.class, "earned:pay_" + shop)).isEqualTo(500L);
+    }
+
+    @Test
+    void fullOnlineSettlementReconciliationHonorsRefundDisputeHoldsAndDeduplicates() throws Exception {
+        PricingService pricingTarget = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(pricingService);
+        boolean previousFullOnline = pricingTarget.fullOnlineEnabled;
+        pricingTarget.fullOnlineEnabled = true;
+        try {
+        prepare();
+        db.update("update pricing_policies set payment_mode='FULL_ONLINE' where shop_id=?", shop);
+        visits.policy(shop, true);
+        login(user(slug + "buyer@example.invalid", "CUSTOMER"));
+        var h = request(true);
+        visits.hold(h);
+        gateway.key = "rzp_test_fixture"; gateway.secret = "fixture"; gateway.hook = "fixture";
+        String order = "order_" + shop, pid = "pay_" + shop;
+        when(gateway.create(h.id(), 1000)).thenReturn((Map) Map.of("id", order, "amount", 1000, "currency", "INR"));
+        visits.action(h.id(), "order", null);
+        doReturn(payment("captured", 1000)).when(gateway).fetch(pid);
+        payments.verify(h.id(), new VisitPayments.Callback(order, pid, sign((order + "|" + pid).getBytes())));
+        db.update("update shop_staff set user_id=? where id=?", customer, staff);
+        login(owner);
+        String checkinCode = issueCheckinCode(h.id());
+        var actions = new VisitActions(new SalonAccess(db), allocator, Clock.fixed(bookingTime(), ZoneOffset.UTC), payments,
+                new CancellationPolicyService(db), new FinancialLedger(db), checkinOtp, referrals, offers, salonReferrals);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> actions.apply(h.id(), "checkin", new Visits.Decision("checkin", null, checkinCode), 10));
+        for (String action : List.of("start", "finish"))
+            new TransactionTemplate(transactions).executeWithoutResult(tx -> actions.apply(h.id(), action, null, 10));
+        assertThat(state(h.id())).isEqualTo("DONE");
+        long payable = db.queryForObject("select salon_amount_paise from gg_visits where id=?", Long.class, h.id());
+        assertThat(payable).isPositive();
+        var settlements = new SettlementAdminController(db);
+        db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,100,'REVIEW','test hold')", pid, h.id());
+        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 0);
+        db.update("update visit_refunds set status='FAILED' where payment=?", pid);
+        db.update("insert into payment_disputes(provider_id,payment,visit,amount_paise,currency,status) values(?,?,?,100,'INR','OPEN')",
+                "dsp_" + shop, pid, h.id());
+        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 0);
+        db.update("update payment_disputes set status='CLOSED' where provider_id=?", "dsp_" + shop);
+        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 1).containsEntry("payoutExecutionEnabled", false);
+        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 0);
+        assertThat(db.queryForMap("select amount_paise,status from settlement_items where visit=?", h.id()))
+                .containsEntry("amount_paise", payable).containsEntry("status", "ELIGIBLE");
+        } finally {
+            pricingTarget.fullOnlineEnabled = previousFullOnline;
+        }
     }
 
     @Test
@@ -2232,7 +2334,7 @@ class OperationsTest {
         doThrow(new BusinessRuleException(ErrorCode.PHOTO_ANIMATED,"Choose a still photo."))
             .when(processor).sanitize(any(),anyInt(),anyInt(),anyLong());
         var csrf=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf();
-        var body=mvc.perform(post("/api/v1/media/{id}/finish",grant.id()).with(csrf).with(documentUser(owner))
+        var body=mvc.perform(post("/api/v1/media/{id}/finish",grant.id()).with(csrf).with(documentUser(owner, "OWNER"))
             .header("X-Correlation-Id","synthetic-422").contentType("application/octet-stream")
             .content(PhotoIngestionTest.fixture("animated.png")))
             .andExpect(status().is(422)).andExpect(header().string("X-Correlation-Id","synthetic-422"))
@@ -2264,11 +2366,12 @@ class OperationsTest {
         assertThat(db.queryForObject("select state from media_assets where id=?",String.class,replacement.id())).isEqualTo("DELETING");
     }
 
-    private static org.springframework.test.web.servlet.request.RequestPostProcessor documentUser(long id) {
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor documentUser(long id, String role) {
         // Spring Security Test 7.2 jwt() skips CsrfFilter. Exercise the actual request matcher.
         var token=Jwt.withTokenValue("fixture").header("alg","RS256").subject(Long.toString(id)).build();
         return org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors
-            .authentication(new JwtAuthenticationToken(token,List.of()));
+            .authentication(new JwtAuthenticationToken(token,List.of(
+    new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + role))));
     }
 
     @Test void documentHttpAuthorizationAndHeaders() throws Exception {
@@ -2283,33 +2386,33 @@ class OperationsTest {
         when(documentVault.read(anyString(),any(),anyLong())).thenReturn(png);
         when(documentScanner.scan(any())).thenReturn(DocumentScanner.Result.CLEAN);
         mvc.perform(get(path)).andExpect(status().isUnauthorized());
-        mvc.perform(get(adminPath).with(documentUser(admin))).andExpect(status().isForbidden());
-        mvc.perform(post(path).with(documentUser(owner)).contentType("image/png").content(png)
+        mvc.perform(get(adminPath).with(documentUser(admin, "ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(post(path).with(documentUser(owner, "OWNER")).contentType("image/png").content(png)
             .param("category","OTHER")).andExpect(status().isForbidden());
         verifyNoInteractions(documentScanner);
-        mvc.perform(post(path).with(documentUser(owner)).with(csrf).contentType("image/png").content(png)
+        mvc.perform(post(path).with(documentUser(owner, "OWNER")).with(csrf).contentType("image/png").content(png)
             .param("category","OTHER")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
         UUID id=db.queryForObject("select id from shop_documents where shop_id=?",UUID.class,shop);
         String suffix="/"+id;
-        String listing=mvc.perform(get(path).with(documentUser(owner))).andExpect(status().isOk())
+        String listing=mvc.perform(get(path).with(documentUser(owner, "OWNER"))).andExpect(status().isOk())
             .andExpect(jsonPath("$[0].scan_state").value("CLEAN")).andReturn().getResponse().getContentAsString();
         assertThat(listing).doesNotContain("storage_key","storage_provider","gg_doc_","https://");
-        mvc.perform(get(path+suffix).with(documentUser(customer))).andExpect(status().isForbidden());
-        mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isForbidden());
+        mvc.perform(get(path+suffix).with(documentUser(customer, "CUSTOMER"))).andExpect(status().isForbidden());
+        mvc.perform(get(adminPath+suffix).with(documentUser(admin, "ADMIN"))).andExpect(status().isForbidden());
         verify(documentVault,never()).read(anyString(),any(),anyLong());
         db.update("insert into document_verification_reviewers(user_id) values(?)",admin);
-        mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isOk())
+        mvc.perform(get(adminPath+suffix).with(documentUser(admin, "ADMIN"))).andExpect(status().isOk())
             .andExpect(header().string("X-Content-Type-Options","nosniff"))
             .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("no-store")))
             .andExpect(header().string("Cache-Control",org.hamcrest.Matchers.containsString("private")))
             .andExpect(header().string("Content-Disposition","attachment; filename=verification.png"))
             .andExpect(content().contentType("image/png")).andExpect(content().bytes(png));
-        mvc.perform(post(adminPath+suffix+"/decision").with(documentUser(admin)).with(csrf)
+        mvc.perform(post(adminPath+suffix+"/decision").with(documentUser(admin, "ADMIN")).with(csrf)
             .param("decision","REJECTED")).andExpect(status().isNoContent());
         db.update("delete from document_verification_reviewers where user_id=?",admin);
-        mvc.perform(get(adminPath+suffix).with(documentUser(admin))).andExpect(status().isForbidden());
-        mvc.perform(delete(path+suffix).with(documentUser(owner)).with(csrf)).andExpect(status().isNoContent());
-        mvc.perform(get(path+suffix).with(documentUser(owner))).andExpect(status().isNotFound());
+        mvc.perform(get(adminPath+suffix).with(documentUser(admin, "ADMIN"))).andExpect(status().isForbidden());
+        mvc.perform(delete(path+suffix).with(documentUser(owner, "OWNER")).with(csrf)).andExpect(status().isNoContent());
+        mvc.perform(get(path+suffix).with(documentUser(owner, "OWNER"))).andExpect(status().isNotFound());
         verify(documentVault,times(1)).read(anyString(),any(),anyLong());
     }
 

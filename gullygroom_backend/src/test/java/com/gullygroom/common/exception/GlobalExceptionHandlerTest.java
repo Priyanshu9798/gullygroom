@@ -134,7 +134,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "CUSTOMER")
     void returnsStructuredFieldErrorsForBeanValidation() throws Exception {
         mockMvc.perform(post("/api/v1/test-probes/validate")
                         .with(csrf())
@@ -147,7 +147,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "CUSTOMER")
     void returnsMalformedRequestForInvalidJson() throws Exception {
         mockMvc.perform(post("/api/v1/test-probes/validate")
                         .with(csrf())
@@ -158,7 +158,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "CUSTOMER")
     void returnsMethodNotAllowedForUnsupportedHttpMethod() throws Exception {
         mockMvc.perform(post("/api/v1/status").with(csrf()))
                 .andExpect(status().isMethodNotAllowed())
@@ -166,7 +166,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "CUSTOMER")
     void returnsControlledDomainErrors() throws Exception {
         mockMvc.perform(get("/api/v1/test-probes/not-found"))
                 .andExpect(status().isNotFound())
@@ -179,7 +179,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "CUSTOMER")
     void unexpectedErrorNeverLeaksInternalMessageOrSql() throws Exception {
         mockMvc.perform(get("/api/v1/test-probes/unexpected"))
                 .andExpect(status().isInternalServerError())
@@ -190,7 +190,7 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @WithMockUser
+    @WithMockUser(roles = "CUSTOMER")
     void replacesUnsafeCorrelationIdHeader() throws Exception {
         mockMvc.perform(get("/api/v1/test-probes/not-found")
                         .header(CorrelationIdFilter.HEADER_NAME, "bad\r\ninjection"))

@@ -20,6 +20,10 @@ import com.gullygroom.user.UserAccountRepository;
 import com.gullygroom.user.UserRole;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
+import java.nio.ByteBuffer;
+import java.util.Base64;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -116,7 +120,60 @@ class AuthIntegrationTest {
     private UserAccountRepository userAccountRepository;
 
     @Autowired
+    private DevelopmentAdminProvisioningService developmentAdminProvisioningService;
+
+    @Autowired
     private VerificationChallengeRepository challengeRepository;
+
+    @Test
+    void repairedAdministratorAuthenticatesThroughMfaAndReadsProfile() throws Exception {
+        String email = "repaired-admin-" + UUID.randomUUID() + "@example.invalid";
+        Instant now = Instant.now();
+        UserAccount admin = userAccountRepository.save(new UserAccount(email, null, "unused-test-password-hash",
+                UserRole.ADMIN, AccountStatus.ACTIVE, true, now, now, now));
+        var entry = new com.gullygroom.auth.mfa.AdminAllowlistEntry(); entry.setEmail(email); entry.setActive(true);
+        adminAllowlist.save(entry);
+        developmentAdminProvisioningService.repairProfile(email);
+
+        var request = new org.springframework.mock.web.MockHttpServletRequest(); request.setRemoteAddr("127.0.0.1");
+        var pending = adminSessionService.createInitialSession(admin, request);
+        MvcResult refreshed = mockMvc.perform(post("/api/v1/auth/refresh").with(csrf())
+                .cookie(new Cookie("gg_refresh_token", pending.rawRefreshToken())))
+                .andExpect(status().isOk()).andReturn();
+        String pendingJwt = objectMapper.readTree(refreshed.getResponse().getContentAsString()).get("accessToken").asText();
+        MvcResult setup = mockMvc.perform(post("/api/v1/admin/mfa/enroll")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + pendingJwt))
+                .andExpect(status().isOk()).andReturn();
+        String secret = objectMapper.readTree(setup.getResponse().getContentAsString()).get("secret").asText();
+        String code = totp(secret, System.currentTimeMillis() / 1000 / 30);
+        MvcResult confirmed = mockMvc.perform(post("/api/v1/admin/mfa/enroll/confirm").with(csrf())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + pendingJwt)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}"))
+                .andExpect(status().isOk()).andReturn();
+        String token = objectMapper.readTree(confirmed.getResponse().getContentAsString()).get("token").get("accessToken").asText();
+        mockMvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.fullName").value("GullyGroom Phase 07 Synthetic Administrator"));
+    }
+
+    private static String totp(String secret, long step) throws Exception {
+        String normalized = secret.replace("=", "").toUpperCase();
+        byte[] key = new byte[normalized.length() * 5 / 8];
+        long buffer = 0L; int bits = 0, index = 0;
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        for (char c : normalized.toCharArray()) {
+            buffer = (buffer << 5) | alphabet.indexOf(c);
+            bits += 5;
+            if (bits >= 8) {
+                bits -= 8;
+                key[index++] = (byte) ((buffer >> bits) & 255L);
+                buffer &= bits == 0 ? 0L : (1L << bits) - 1L;
+            }
+        }
+        byte[] hash; try{Mac mac=Mac.getInstance("HmacSHA1");mac.init(new SecretKeySpec(key,"HmacSHA1"));hash=mac.doFinal(ByteBuffer.allocate(8).putLong(step).array());}catch(Exception e){throw e;}
+        int off=hash[hash.length-1]&15; int value=((hash[off]&127)<<24)|((hash[off+1]&255)<<16)|((hash[off+2]&255)<<8)|(hash[off+3]&255); return String.format("%06d",value%1000000);
+    }
 
     @Autowired
     private StaffInvitationRepository staffInvitationRepository;
@@ -583,5 +640,96 @@ class AuthIntegrationTest {
                                 {"status": "SUSPENDED", "reason": "Escalation attempt"}
                                 """))
                 .andExpect(status().isForbidden());
+    }
+
+    @Autowired
+    private RefreshSessionService adminSessionService;
+
+    @Autowired
+    private com.gullygroom.auth.mfa.AdminAllowlistRepository adminAllowlist;
+
+    @Autowired
+    private RefreshSessionRepository adminSessions;
+
+    @Test
+    void adminPendingAuthorizationAndLiveSessionRevocation() throws Exception {
+        String email = "admin-security-" + UUID.randomUUID() + "@example.org";
+        Instant now = Instant.now();
+
+        UserAccount admin = userAccountRepository.save(new UserAccount(
+                email, null, "unused-test-password-hash",
+                UserRole.ADMIN, AccountStatus.ACTIVE, true,
+                now, now, now));
+
+        var entry = new com.gullygroom.auth.mfa.AdminAllowlistEntry();
+        entry.setEmail(email);
+        entry.setActive(true);
+        adminAllowlist.save(entry);
+
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.setRemoteAddr("127.0.0.1");
+
+        var pending = adminSessionService.createInitialSession(admin, request);
+
+        String pendingJwt = pending.accessToken();
+
+        mockMvc.perform(get("/api/v1/admin/mfa/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + pendingJwt))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/admin/finance/reconciliation")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + pendingJwt))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/users/me/sessions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + pendingJwt))
+                .andExpect(status().isForbidden());
+
+        var refreshed = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .with(csrf())
+                        .cookie(new Cookie("gg_refresh_token", pending.rawRefreshToken())))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String refreshedJwt = objectMapper.readTree(
+                refreshed.getResponse().getContentAsString())
+                .get("accessToken").asText();
+
+        mockMvc.perform(get("/api/v1/admin/mfa/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + pendingJwt))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/admin/mfa/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshedJwt))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/admin/finance/reconciliation")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshedJwt))
+                .andExpect(status().isForbidden());
+
+        entry.setActive(false);
+        adminAllowlist.save(entry);
+
+        Cookie blockedRefreshCookie =
+                refreshed.getResponse().getCookie("gg_refresh_token");
+        assertThat(blockedRefreshCookie).isNotNull();
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .with(csrf())
+                        .cookie(blockedRefreshCookie))
+                .andExpect(status().isUnauthorized());
+
+        entry.setActive(true);
+        adminAllowlist.save(entry);
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .with(csrf())
+                        .cookie(blockedRefreshCookie))
+                .andExpect(status().isUnauthorized());
+
+
+        mockMvc.perform(get("/api/v1/admin/mfa/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshedJwt))
+                .andExpect(status().isUnauthorized());
     }
 }

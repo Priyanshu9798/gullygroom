@@ -61,6 +61,8 @@ management:
           include: readinessState,db
 
 app:
+  admin-provision:
+    enabled: ${GG_ADMIN_PROVISION_ENABLED:false}
   name: GullyGroom API
   api-version: v1
   notification:

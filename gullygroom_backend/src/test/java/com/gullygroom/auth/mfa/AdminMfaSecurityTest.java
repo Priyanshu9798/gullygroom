@@ -81,13 +81,41 @@ class AdminMfaSecurityTest {
         UserAccountRepository repo = mock(UserAccountRepository.class);
         when(repo.findById(1L)).thenReturn(Optional.of(admin));
 
-        JwtUserStatusConverter converter = new JwtUserStatusConverter(repo);
+        String email = "admin-test@gullygroom.in";
+        when(admin.getEmail()).thenReturn(email);
+
+        var sessionId = java.util.UUID.randomUUID();
+
+        var sessions = mock(
+                com.gullygroom.auth.RefreshSessionRepository.class);
+
+        var allowlist = mock(AdminAllowlistRepository.class);
+
+        var allowedEntry = mock(AdminAllowlistEntry.class);
+
+        when(allowlist.findByEmailIgnoreCaseAndActiveTrue(email))
+                .thenReturn(Optional.of(allowedEntry));
+
+        var session = mock(com.gullygroom.auth.RefreshSession.class);
+
+        when(sessions.findByIdAndUserId(sessionId, 1L))
+                .thenReturn(Optional.of(session));
+
+        when(session.isMfaVerified()).thenReturn(true);
+
+        Clock clock = Clock.fixed(
+                Instant.ofEpochMilli(3000L), ZoneOffset.UTC);
+
+        JwtUserStatusConverter converter =
+                new JwtUserStatusConverter(
+                        repo, sessions, allowlist, clock);
 
         Jwt pendingJwt = Jwt.withTokenValue("t1")
                 .header("alg", "RS256")
                 .subject("1")
                 .claim(JwtTokenService.CLAIM_ROLE, "ADMIN")
                 .claim(JwtTokenService.CLAIM_PWD_AT, 2000L)
+                .claim("sid", sessionId.toString())
                 .claim(JwtTokenService.CLAIM_MFA_VERIFIED, false)
                 .build();
 
@@ -102,12 +130,53 @@ class AdminMfaSecurityTest {
                 .subject("1")
                 .claim(JwtTokenService.CLAIM_ROLE, "ADMIN")
                 .claim(JwtTokenService.CLAIM_PWD_AT, 2000L)
+                .claim("sid", sessionId.toString())
                 .claim(JwtTokenService.CLAIM_MFA_VERIFIED, true)
                 .build();
 
         AbstractAuthenticationToken verifiedAuth = converter.convert(verifiedJwt);
         assertTrue(verifiedAuth.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
+
+        // Revoked admin session must be rejected.
+        when(session.isRevoked()).thenReturn(true);
+        assertThrows(
+                org.springframework.security.authentication.InsufficientAuthenticationException.class,
+                () -> converter.convert(verifiedJwt));
+        when(session.isRevoked()).thenReturn(false);
+
+        // Expired admin session must be rejected.
+        when(session.isExpired(clock.instant())).thenReturn(true);
+        assertThrows(
+                org.springframework.security.authentication.InsufficientAuthenticationException.class,
+                () -> converter.convert(verifiedJwt));
+        when(session.isExpired(clock.instant())).thenReturn(false);
+
+        // JWT must not override database MFA state.
+        when(session.isMfaVerified()).thenReturn(false);
+        assertThrows(
+                org.springframework.security.authentication.InsufficientAuthenticationException.class,
+                () -> converter.convert(verifiedJwt));
+        when(session.isMfaVerified()).thenReturn(true);
+
+        // Missing admin session must be rejected.
+        when(sessions.findByIdAndUserId(sessionId, 1L))
+                .thenReturn(Optional.empty());
+        assertThrows(
+                org.springframework.security.authentication.InsufficientAuthenticationException.class,
+                () -> converter.convert(verifiedJwt));
+        when(sessions.findByIdAndUserId(sessionId, 1L))
+                .thenReturn(Optional.of(session));
+
+        // Removing admin from allowlist must block access.
+        when(allowlist.findByEmailIgnoreCaseAndActiveTrue(email))
+                .thenReturn(Optional.empty());
+        assertThrows(
+                org.springframework.security.authentication.InsufficientAuthenticationException.class,
+                () -> converter.convert(verifiedJwt));
+        assertThrows(
+                org.springframework.security.authentication.InsufficientAuthenticationException.class,
+                () -> converter.convert(pendingJwt));
     }
 
     @Test
@@ -143,5 +212,16 @@ class AdminMfaSecurityTest {
                 .claim(JwtTokenService.CLAIM_MFA_AUTH_TIME, now.minusSeconds(60).toEpochMilli())
                 .build();
         assertDoesNotThrow(() -> service.requireFreshMfa(freshJwt));
+
+        Jwt futureJwt = Jwt.withTokenValue("future")
+                .header("alg", "RS256")
+                .subject("1")
+                .claim(JwtTokenService.CLAIM_MFA_VERIFIED, true)
+                .claim(JwtTokenService.CLAIM_MFA_AUTH_TIME,
+                        now.plusSeconds(60).toEpochMilli())
+                .build();
+
+        assertThrows(AccessDeniedException.class,
+                () -> service.requireFreshMfa(futureJwt));
     }
 }
