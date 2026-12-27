@@ -48,14 +48,18 @@ class RatedDiscovery {
             args.addValue("code",amenity);
         }
         if(top) { where+=" and r.votes>=:threshold"; args.addValue("threshold",threshold); }
-        long total=db.queryForObject("select count(*) "+where,args,Long.class);
         String order=top?"""
              order by (r.points+:weight*(select coalesce(sum(g.points)/nullif(sum(g.votes),0),3.0)
               from salon_scores g join shops visible on visible.id=g.shop where visible.status='ACTIVE'))/
               (r.votes+:weight) desc,r.votes desc,r.mean desc,s.id
             """:" order by s.name,s.id";
         args.addValue("weight",weight).addValue("size",page.getPageSize()).addValue("offset",page.getOffset());
-        var ids=db.queryForList("select s.id "+where+order+" limit :size offset :offset",args,Long.class);
+        var rows=db.queryForList("select s.id,count(*) over() total "+where+order+" limit :size offset :offset",args);
+        // A page beyond the end has no row from which to read the window total.
+        long total=rows.isEmpty() && page.getOffset()>0
+            ? db.queryForObject("select count(*) "+where,args,Long.class)
+            : rows.isEmpty() ? 0 : ((Number)rows.getFirst().get("total")).longValue();
+        var ids=rows.stream().map(row->((Number)row.get("id")).longValue()).toList();
         if(ids.isEmpty()) return new PageImpl<>(List.of(),page,total);
         var results=new ArrayList<>(shops.rankedDirectoryRows(ids));
         results.sort(Comparator.comparingInt(row->ids.indexOf(row.getSalon().getId())));
