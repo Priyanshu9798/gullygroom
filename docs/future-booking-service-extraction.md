@@ -6,7 +6,7 @@ Phase 08C assessment only. Keep the current modular monolith; no service split i
 
 `operations/Visits`, `Allocation`, `VisitActions`, `VisitExpiry`, and `VisitPayments` implement quotes, holds, state changes, expiry, orders, verification, and payment webhooks. `RefundQueue`, `VisitNotifications`, `OfferCampaigns`, `SalonOffers`, and `Retention` consume booking state. Controllers and services share `SalonAccess`, `JdbcTemplate`, the PostgreSQL schema, and Spring transactions. Booking holds lock shop rows and rely on PostgreSQL overlap and uniqueness constraints; state changes lock visit rows. The current database is the transaction and coordination boundary.
 
-Authentication is via JWT with a live refresh-session lookup. Salon and staff authorization is read from current users, shops, and staff rows. Redis supports session and rate-limit security; booking transactions themselves use PostgreSQL. A future booking service must retain live revocation, actor identity, tenant checks, and fail-closed security decisions across its boundary.
+Authentication is via JWT with a live PostgreSQL refresh-session lookup. Salon and staff authorization is read from current users, shops, and staff rows. Redis supports rate limiting and SMS spending limits; booking transactions themselves use PostgreSQL. A future booking service must retain live revocation, actor identity, tenant checks, and fail-closed security decisions across its boundary.
 
 ## Coupling that limits extraction
 

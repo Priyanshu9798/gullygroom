@@ -184,7 +184,7 @@ public class VerificationChallengeService {
         } catch (ServiceUnavailableException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            log.error("Email provider failed while sending verification OTP", ex);
+            log.error("Email provider failed while sending verification OTP [exceptionType={}]", ex.getClass().getSimpleName());
             throw new ServiceUnavailableException("Unable to deliver verification email.");
         }
     }
@@ -205,7 +205,7 @@ public class VerificationChallengeService {
         } catch (ServiceUnavailableException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            log.error("SMS provider failed while sending verification OTP", ex);
+            log.error("SMS provider failed while sending verification OTP [exceptionType={}]", ex.getClass().getSimpleName());
             throw new ServiceUnavailableException("Unable to deliver SMS verification code.");
         }
     }

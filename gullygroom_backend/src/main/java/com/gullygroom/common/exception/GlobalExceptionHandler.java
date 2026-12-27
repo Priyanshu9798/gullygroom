@@ -22,6 +22,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -270,7 +271,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             HttpServletRequest request
     ) {
         String correlationId = CorrelationIdFilter.currentCorrelationId(request);
-        log.error("Unhandled exception [correlationId={}] at {}", correlationId, request.getRequestURI(), ex);
+        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        String route = pattern instanceof String mapped ? mapped : "unmapped";
+        log.error("Unhandled request correlationId={} method={} route={} exceptionType={}",
+                correlationId, request.getMethod(), route, ex.getClass().getName());
 
         return buildProblem(
                 HttpStatus.INTERNAL_SERVER_ERROR,

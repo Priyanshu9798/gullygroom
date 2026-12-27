@@ -1,5 +1,9 @@
 # GullyGroom Remaining Implementation Roadmap
 
+## Phase 08D local observability checkpoint
+
+The [monitoring report](phase-08d-monitoring-observability.md), [findings](phase-08d-observability-findings.csv), [measured local baseline](phase-09-performance-baseline.md) and [Phase 09 Redis cache plan](phase-09-redis-cache-plan.md) record the existing Actuator, HTTP/Hikari, health, correlation, admin finance monitoring and disposable local performance evidence. **Phase 08D LOCAL COMPLETE:** 4 unique test methods passed across 10 successful executions in iterative runs; final focused batch 4/4 and backend package passed. The changes redact exception details from application error logs and add read-only refund REVIEW count/age to the existing administrator endpoint. Uniform business/job metrics, Redis command and eviction telemetry, production alert delivery, hosted performance and ingress verification remain open. Phase 09 public caching is planned only; no cache code or service split was added. Production readiness remains blocked by hosted financial, infrastructure and security acceptance gates.
+
 ## Phase 08C local reliability checkpoint
 
 The [backend reliability report](phase-08c-backend-reliability.md), [finding register](phase-08c-reliability-findings.csv), and [future booking extraction assessment](future-booking-service-extraction.md) record focused booking, payment, refund, scheduled job and failure checks. **Phase 08C LOCAL COMPLETE:** 28 unique test methods passed across 35 successful executions; backend package and local workspace checks passed. The approved policy sends uncertain refund outcomes to REVIEW, with a durable claim before the provider POST. Hosted financial, ingress, provider and production gates remain open. No service split was made.

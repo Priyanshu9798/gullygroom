@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
@@ -27,6 +29,8 @@ class AdminInfrastructureControllerTest {
         when(db.queryForObject(contains("visit_attempts where status='REVIEW'"), eq(Long.class))).thenReturn(0L);
         when(db.queryForObject(contains("settlement_items where status='FAILED'"), eq(Long.class))).thenReturn(0L);
         when(db.queryForObject(contains("visit_refunds"), eq(Long.class))).thenReturn(0L);
+        when(db.queryForMap(contains("where status='REVIEW'")))
+            .thenReturn(Map.of("review_count", 2L, "oldest_seconds", 3600L));
 
         var result = new AdminInfrastructureController(db, health, vault).status();
         assertEquals(3L, result.get("stratusObjectCount"));
@@ -34,5 +38,7 @@ class AdminInfrastructureControllerTest {
         assertEquals("APPLICATION_METADATA", result.get("stratusObjectCountSource"));
         assertNull(result.get("stratusStorageBytes"));
         assertEquals("UNAVAILABLE", result.get("stratusStorageBytesSource"));
+        assertEquals(2L, result.get("reviewRefunds"));
+        assertEquals(3600L, result.get("oldestReviewRefundSeconds"));
     }
 }

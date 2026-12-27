@@ -121,7 +121,7 @@ public class UserService {
                     "<p>Your password was updated. All active sessions were signed out.</p>",
                     "Your password was updated. All active sessions were signed out."));
         } catch (RuntimeException ex) {
-            log.warn("Non-fatal failure sending password change email", ex);
+            log.warn("Non-fatal failure sending password change email [exceptionType={}]", ex.getClass().getSimpleName());
         }
     }
 

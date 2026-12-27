@@ -1,0 +1,8 @@
+id,status,source_evidence,impact,action,remaining_limit
+GG-08D-01,FIXED,GlobalExceptionHandler unhandled error logged raw URI and throwable,Raw identifiers and provider exception messages could enter logs,Log mapped route and exception class; synthetic secret test,Other framework logs not exhaustively audited
+GG-08D-02,FIXED,AuthService VerificationChallengeService UserService RedisRateLimiter logged throwable,Provider or Redis exception text could contain sensitive fields,Log exception class only,Specific provider logging test not added
+GG-08D-03,FIXED,AdminInfrastructureController combined pending refunds hid REVIEW count and age,Uncertain refund backlog age was invisible,Read-only indexed aggregate for REVIEW count and oldest age,Provider reconciliation remains manual
+GG-08D-04,VERIFIED,Actuator SecurityConfig and disposable HTTP test,Public health details and metrics could leak,Public health detail absent; metrics/admin endpoint unauthorized,Hosted ingress unverified
+GG-08D-05,PARTIAL,No custom booking payment webhook notification or scheduled-job meters found,Operational failure patterns need manual DB review,Document metric gaps and fixed-label plan,Instrumentation deferred
+GG-08D-06,PARTIAL,RedisRateLimiter SmsLimitService RedisConfig and readiness config,Redis security state has limited performance visibility,Document namespaces TTL and fail-closed behavior,Command latency memory eviction and timeout metrics unverified
+GG-08D-07,DEFERRED,No hosted baseline or alert service used,Production behavior and alert delivery unknown,Document future hosted procedure and alert plan,Requires separate hosted authorization

@@ -452,7 +452,7 @@ public class AuthService {
         } catch (ServiceUnavailableException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            log.error("Email provider failed while sending password reset email", ex);
+            log.error("Email provider failed while sending password reset email [exceptionType={}]", ex.getClass().getSimpleName());
             throw new ServiceUnavailableException("Unable to deliver password reset email.");
         }
     }
@@ -463,7 +463,7 @@ public class AuthService {
         try {
             emailSender.send(new EmailMessage(email, "Your GullyGroom password was changed", html, text));
         } catch (RuntimeException ex) {
-            log.warn("Non-fatal failure sending password change confirmation email", ex);
+            log.warn("Non-fatal failure sending password change confirmation email [exceptionType={}]", ex.getClass().getSimpleName());
         }
     }
 }

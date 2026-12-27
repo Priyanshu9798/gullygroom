@@ -34,6 +34,14 @@ class AdminInfrastructureController {
         result.put("paymentReviews", db.queryForObject("select count(*) from visit_attempts where status='REVIEW'", Long.class));
         result.put("failedSettlements", db.queryForObject("select count(*) from settlement_items where status='FAILED'", Long.class));
         result.put("pendingRefunds", db.queryForObject("select count(*) from visit_refunds where status in ('QUEUED','PENDING','REVIEW')", Long.class));
+        // Read only on administrator page load; the existing (status, updated) index supports this.
+        var review = db.queryForMap("""
+            select count(*) review_count,
+                   coalesce(extract(epoch from clock_timestamp()-min(updated))::bigint,0) oldest_seconds
+            from visit_refunds where status='REVIEW'
+            """);
+        result.put("reviewRefunds", ((Number) review.get("review_count")).longValue());
+        result.put("oldestReviewRefundSeconds", ((Number) review.get("oldest_seconds")).longValue());
         return result;
     }
 }
