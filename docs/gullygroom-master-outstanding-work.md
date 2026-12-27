@@ -74,3 +74,7 @@ GG-OUT-041–047 remain conditional. Option A retains React Query and optimized 
 The approved policy targets encrypted backups every six hours and 14-day retention, with proposed six-hour database RPO and four-hour RTO after prerequisites. Hosted automation and these targets are unverified. A rollback must invalidate sessions, rotate signing keys, review privileged access and reconcile financial and storage state before unsafe workers resume.
 
 Every subsequent phase must read this register; identify affected IDs; update evidence, status and acceptance criteria; add newly discovered gaps; preserve stable IDs and blocked items; record closure evidence; keep conditional architecture separate; and report remaining production blockers. Do not delete an entry without documented resolution or explicit owner approval.
+
+## Phase 09F.1 preparation update
+
+The [benchmark plan](phase-09f1-benchmark-plan.md), [workload catalogue](phase-09f1-workload-catalogue.md), [result schema](phase-09f1-benchmark-result-schema.csv) and [unexecuted runbook](phase-09f1-execution-runbook.md) define future measurement for GG-OUT-022–036. Their CSV evidence and next actions now note preparation only. All 15 entries remain **BLOCKED** pending adequate host memory and Docker access; no runtime measurement or closure evidence was added. GG-OUT-018–020 browser blockers and GG-OUT-037–038 hosted gaps are unchanged. Totals remain 47 entries and 22 production blockers.

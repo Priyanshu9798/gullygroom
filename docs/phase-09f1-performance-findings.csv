@@ -1,0 +1,7 @@
+id,area,status,evidence,limitation,next_action
+GG-P09F1-01,Historical checkpoints,VERIFIED,"08E 9fc05ac; 09A 76a4a85; 09B1 03a0bf8; current 0402ef1 commits exist",Only 08E and 09A form rated-query before-after pair,Prepare isolated equivalent harness later
+GG-P09F1-02,Existing fixture,VERIFIED,"Phase09aPerformanceTest has one JUnit method and 100 then 1000 shop fixture",MockMvc only and 08E commit lacks this test class,Reuse fixture specification with parity checks
+GG-P09F1-03,Benchmark results,NOT_MEASURED,No workload executed in Phase09F1,No comparative performance acceptance,Await memory and Docker gates
+GG-P09F1-04,Local environment,BLOCKED,"Phase09E2 memory 0.63-0.75 GB available and Docker denied",Historical conditions must be rechecked,Go/no-go before Phase09F2
+GG-P09F1-05,Security and correctness,PLANNED,"Phase08B and 08C tests supply focused invariants",No new runtime verification,Reuse focused tests before comparing performance
+GG-P09F1-06,Result schema,PREPARED,Header-only CSV template with NOT_MEASURED rule,No measurement rows,Populate only during approved execution
