@@ -1,5 +1,9 @@
 # Phase 09 performance baseline from Phase 08D
 
+## Phase 09B.1 cache feasibility addendum
+
+The [Phase 09B.1 assessment](phase-09b1-cache-feasibility.md) preserves Phase 09A API timings as the comparable database baseline; it did not benchmark an application cache. A deterministic seed-911 virtual-clock model used six 600-request synthetic workloads and 15/30/60/120/300/900-second TTLs. At 60 seconds the mixed workload modeled 65.7% backend cache hits before per-client reuse, and 62.7% of the 541 remaining backend requests after simplified frontend reuse. A high-cardinality workload modeled zero hits. These are workload assumptions, not observed traffic, actual SQL savings or browser behavior. An isolated disposable Redis 7.4.12 loopback probe measured GET median/p95 529.7/618.0 microseconds and 296–6,216 bytes per sample entry. Hosted latency, billable commands and eviction were not measured. See the [resource budget](phase-09b1-cache-resource-budget.md) before considering a cache architecture decision.
+
 ## Phase 09A representative local addendum
 
 The [Phase 09A assessment](phase-09a-database-api-performance.md) and [findings register](phase-09a-performance-findings.csv) add a separate, non-comparable synthetic baseline using 100 then 1,000 shops, 1,000 then 10,000 services, 2,000 then 20,000 reviews, and 1,000 then 10,000 historical visits. Each route had five warm-ups and 30 warm MockMvc requests with live Redis limiting. At 1,000 shops, ordinary list p50/p95 was **19.479/22.952 ms**, name search **18.138/19.407 ms**, rated list **39.683/50.455 ms**, salon detail **12.702/17.285 ms**, services **23.413/26.136 ms**, authenticated `/users/me` **10.105/12.436 ms**, booking options **27.233/35.111 ms**, and a heavy customer's 50-row booking page **71.676/123.461 ms**. These are pre-optimization warm observations from a different dataset and JVM run than Phase 08D.
