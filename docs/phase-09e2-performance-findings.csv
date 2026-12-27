@@ -1,0 +1,12 @@
+id,area,status,evidence,impact,next_step
+P09E2-01,Host capacity,MEASURED,"psutil: 6287331328 total bytes; 747810816 available; 1876422656 swap used in one sample",Insufficient headroom for representative containers,Repeat when host and Docker available
+P09E2-02,Docker access,BLOCKED,Docker API permission denied,No container or application workload measurements,Restore local access outside this phase
+P09E2-03,JVM launch,CONFIRMED_SOURCE,"Zoho MaxRAM=1024m and MaxRAMPercentage=70; generic image MaxRAMPercentage=75",Different sizing paths and possible small-instance memory risk,Measure exact deployed image and allocation
+P09E2-04,JVM/GC/startup,NOT_MEASURED,No application JVM or disposable database and Redis,No heap native GC or readiness baseline,Capture jcmd JFR and readiness in bounded run
+P09E2-05,Hikari,CONFIRMED_SOURCE,"Prod max=15 minIdle=2 timeout=5s",Potential maxima 15/30/45 for 1/2/3 instances; active usage unknown,Measure active pending acquisition and provider limit
+P09E2-06,Redis,PARTIAL,"Security Lua and 2s timeouts confirmed in source; provider and runtime not sampled",Quota and RTT unknown; fail closed preserved,Measure isolated local and verify account entitlement separately
+P09E2-07,Scheduled jobs,CONFIRMED_SOURCE,"Ten fixed-delay jobs; nominal 19.2 invocations/minute per always-on instance",Query and connection cost unmeasured,Instrument idle and bounded active executions
+P09E2-08,HTTP clients,CONFIRMED_SOURCE,"Shared Java HttpClient adapters; Razorpay RestClient created per call with 3s connect/5s read",No socket or provider latency evidence,Profile with mocked providers before tuning
+P09E2-09,Concurrency,NOT_MEASURED,No sequential or 2/4-worker request workload,No throughput or latency conclusion,Run same-fixture bounded workload when feasible
+P09E2-10,Production capacity,UNVERIFIED,"Public Catalyst Neon and Upstash pages only; no dashboard access",Account limits deployment size and cold start unknown,Verify separately during hosted acceptance
+P09E2-11,Security and financial behavior,PRESERVED,No application or configuration changes,Existing guarantees unchanged,Retain focused regression gates for any approved tuning
