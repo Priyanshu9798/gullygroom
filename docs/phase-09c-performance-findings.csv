@@ -1,0 +1,12 @@
+id,area,status,evidence,impact_or_limit,next_action
+GG-P09C-01,customer entry bundle,PASS,"Production Vite entry 464.50/144.22 kB raw/gzip before; 336.17/105.22 after",Auth form split from guard and lazy loaded,Measure real route transfer and login cost
+GG-P09C-02,total emitted JS,PASS,"Customer 1216.56/364.31 kB before; 1217.27/366.01 after raw/gzip",Total output unchanged; entry is not full initial download,Profile browser chunk graph
+GG-P09C-03,search,PASS,"220ms suggestion and 260ms live navigation debounce; signal passed to list query",No new delay or endpoint; canceled browser requests may still use backend resources,Measure local interaction trace
+GG-P09C-04,auth coordination,PASS,"Module in-flight refresh promise and browser lock; root query state cleared for identity commands",No token/session semantics changed,Verify cross-tab expired-session trace locally
+GG-P09C-05,availability,PASS,"Booking wizard availability staleTime zero",Authoritative freshness preserved,Measure booking waterfall with synthetic backend
+GG-P09C-06,administrator polling,PASS,"Inbox 25s active interval and bounded error backoff; no background polling",No critical polling reduction,Profile admin routes before tuning
+GG-P09C-07,customer tests,PASS,"144 unique methods passed full suite; 35 focused passed and repeated within full suite",179 successful executions; earlier focused run had 3 failures fixed,No rerun without code change
+GG-P09C-08,administrator tests,PASS,"147 unique methods passed; baseline build and typecheck passed",Administrator source unchanged,Resolve existing lint debt separately
+GG-P09C-09,administrator lint,PARTIAL,"52 formatting errors and 2 warnings in unchanged files",No Phase09C edit caused them,Track unrelated lint debt
+GG-P09C-10,browser metrics,NOT TESTED,"Headless Chrome attempt hit Crashpad profile access-denied; no seeded local backend or trace captured",No observed request counts LCP CLS INP or rendering duration,Profile representative routes locally
+GG-P09C-11,hosted performance,DEFERRED,"No hosted access authorized",No production latency or quota claim,Run only after hosted authorization

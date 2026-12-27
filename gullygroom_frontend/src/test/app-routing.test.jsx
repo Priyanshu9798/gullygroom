@@ -78,14 +78,18 @@ describe("App routing & dynamic discovery features", () => {
     expect(screen.getByText(/3 verified reviews/i)).toBeInTheDocument();
   }, 15000);
 
-  it("redirects unauthenticated workspace routes to login", () => {
+  it("redirects unauthenticated workspace routes to login", async () => {
     renderApp(["/owner/dashboard"]);
-    expect(screen.getByRole("heading", { name: /Good to see you again/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Good to see you again/i }),
+    ).toBeInTheDocument();
   });
 
   it("provides one-tap quick sign-in and password visibility toggle on /login", async () => {
     renderApp(["/login"]);
-    expect(screen.getByRole("heading", { name: /One-tap quick sign-in/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /One-tap quick sign-in/i }),
+    ).toBeInTheDocument();
 
     const pwInput = screen.getByPlaceholderText(/At least 12 characters/i);
     expect(pwInput).toHaveAttribute("type", "password");

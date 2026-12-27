@@ -37,3 +37,7 @@ The local 1,000-shop assessment found the shared PostgreSQL transaction and sche
 ## Phase 09B.1 public cache boundary
 
 The owner selected React Query and optimized PostgreSQL as the Phase 09B architecture after the [cache feasibility assessment](phase-09b1-cache-feasibility.md). A future cache would need separate approval and may contain only versioned public salon discovery projections, with authoritative visibility checks and race-safe invalidation across backend instances. Booking quotes, final availability, holds, customer history, live sessions, authorization, payments, refunds and settlements remain service-owned authoritative reads. If booking is extracted later, do not make its acceptance depend on discovery cache availability or stale public prices; define explicit versioned catalog inputs and measure cross-service latency and recovery effects before introducing that dependency.
+
+## Phase 09C frontend API boundary
+
+The customer frontend still uses one public API client for booking and other workspace calls. The auth-form route split does not change that contract. If booking is separated later, preserve the existing public API path and actor/session semantics through a stable routing boundary; identify booking-owned calls explicitly before any gateway or deployment decision. Do not let client-side query reuse stand in for live availability, price, tenant or session validation. No extraction or API routing change occurred in Phase 09C.

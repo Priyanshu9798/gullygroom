@@ -33,3 +33,7 @@ Use the dedicated test class with disposable local containers; do not disable Re
 ## Future hosted procedure (deferred)
 
 After explicit hosted authorization, identify hosting plan, region, free-tier sleep and database/Redis region, then measure first wake-up separately from steady requests, network RTT and TLS/proxy time. Use synthetic accounts and a bounded non-disruptive sample, compare server-side timers with client timings, inspect DB/Hikari and Redis telemetry, and stop before free-tier quotas or security rate limits are stressed. Do not trigger hosted services during Phase 08D.
+
+## Phase 09C frontend addendum
+
+The [focused frontend assessment](phase-09c-frontend-performance.md) measured Vite production bundles, not browser API latency. Splitting the customer auth form from its route guard reduced the customer entry chunk from **464.50/144.22 kB** raw/gzip to **336.17/105.22 kB**; the auth route now has a **128.05/39.35 kB** chunk. Total emitted JS was **1,216.56/364.31 kB** before and **1,217.27/366.01 kB** after. CSS stayed **80.06/15.25 kB**. Administrator baseline entry was **436.55/138.67 kB** and all emitted JS **672.24/212.90 kB**. These are output sizes, not measured navigation transfers. No browser request count, runtime render time, LCP/CLS/INP or backend savings was measured. Search already had debounce and AbortSignal; authoritative availability stayed zero stale.
