@@ -14,9 +14,9 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 | CONDITIONAL | 7 |
 | DEFERRED | 4 |
 | OPEN | 4 |
-| PARTIAL | 13 |
+| PARTIAL | 15 |
 | UNVERIFIED | 5 |
-| **Total** | **52** |
+| **Total** | **54** |
 
 **Production-blocking entries:** 25. A production-blocking flag records a gate that must be addressed for release; conditional architecture choices are not blockers.
 
@@ -121,3 +121,10 @@ The reproducible homepage now defaults to the original static SVG chair. The unt
 ## Phase 10C.1 design and colour correction update
 
 The [feature inventory](phase-10c1-discovery-feature-inventory.csv), [discovery proposal](phase-10c1-discovery-design-proposal.md), [detail proposal](phase-10c1-salon-detail-design-proposal.md), [four wireframes](phase-10c1-responsive-wireframes.md) and [implementation plan](phase-10c1-implementation-plan.md) are source-level design preparation. The user approved compact cards, inline expandable filters, editorial detail, original category artwork and a proposed sticky mobile booking CTA; the complete discovery and detail layouts still need separate approval. The [global palette correction](phase-10c1-colour-correction.md) updates customer and administrator CSS. Local Chrome rendered customer desktop and emulated mobile homepage screenshots on the production preview; the backend was unavailable, and computed colours, dashboard surfaces, full desktop/mobile visual approval and WCAG journeys remain unverified. HTTP listing does not provide prices or service categories, and its search matches salon name only. GG-OUT-039 remains PARTIAL; GG-OUT-048/049 remain OPEN; GG-OUT-018â€“020 remain BLOCKED; GG-OUT-050 remains PARTIAL; GG-OUT-051 remains BLOCKED; GG-OUT-052 remains PARTIAL. All 52 IDs, 19 BLOCKED statuses and 25 production blockers remain. No booking, financial, backend or hosted gate has closed.
+
+Phase 10D.1 added GG-OUT-053 and GG-OUT-054 as PARTIAL design/acceptance items. None of the previous 52 statuses changed; the production-blocking count remains 25. Booking layouts awaited approval at that point; the later Phase 10D.2 approval superseded this gate. Existing GG-OUT-008/009/010/048 retain the reliability, financial and accessibility release gates.
+
+Phase 10D.2–10D.6 implemented the approved local HTTP booking wizard and status presentation. GG-OUT-053 and GG-OUT-054 remain PARTIAL because connected booking/payment, rendered eight-width, accessibility and hosted financial acceptance are absent. The register remains 54 unresolved items and 25 production blockers. Source and synthetic tests do not close GG-OUT-008/009/010/048 or prior security, CI, recovery, asset and hosted gates. See the [Phase 10D responsive evidence](phase-10d6-responsive-verification.md) and [findings](phase-10d-findings.csv).
+
+
+The missing customer-facing cancellation-policy text in finding GG-10D-04 is tracked under GG-OUT-053's connected booking experience and GG-OUT-054's payment/status presentation. The booking options response does not supply policy text. Acceptance needs approved policy content or a separately approved API contract change; this checkpoint supplies neither. Browser refresh and direct URL/Back recovery remain under GG-OUT-053; connected payment, verification, webhook and refund acceptance remain under GG-OUT-054 and the existing financial gates.

@@ -1,0 +1,5 @@
+# Phase 10D.3 date and availability
+
+The scheduling step contains an India-local date input, a four-date convenience strip and only slots returned by `POST /visits/slots`. The strip creates dates, never available times. Selection changes abort an in-flight availability request and clear the prior slots and quote; a response is applied only while its request is current. A slot click enters review with that returned Quote. The existing API mode, payload, error handling, 409 recovery and server validation remain. A 409 now returns to date/time selection. The frontend does not cache a final slot or automatically substitute one. No poller or new dependency was added.
+
+Focused synthetic tests cover compatible multi-service payload, direct-route recovery, progression/back preservation, no early slot request, server-returned slot/quote presentation and cancellation of a superseded slot response. The suite does not prove live scheduling, contention or timezone behavior in a browser. These remain acceptance work; backend remains authoritative.

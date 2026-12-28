@@ -129,6 +129,7 @@ it("limits multiple services to shared staff and requests server slots", async (
   fireEvent.click(screen.getByRole("checkbox", { name: /Trim/ }));
   expect(screen.getByRole("checkbox", { name: /Colour/ })).toBeDisabled();
   fireEvent.change(screen.getByLabelText(/Barber preference/), { target: { value: "staff-7" } });
+  fireEvent.click(screen.getByRole("button", { name: /Find available times/ }));
   fireEvent.change(screen.getByLabelText(/Date in India/), { target: { value: "2030-01-01" } });
   fireEvent.click(screen.getByText("Find times"));
   await waitFor(() =>
@@ -141,6 +142,256 @@ it("limits multiple services to shared staff and requests server slots", async (
     mode: "SPECIFIC",
   });
   expect(await screen.findByText(/No openings/)).toBeVisible();
+});
+
+it("keeps connected selections while moving back and never fetches slots before requested", async () => {
+  request.mockImplementation(async (path) =>
+    path.startsWith("/visits/options?")
+      ? {
+          missing: [],
+          unavailable: [],
+          offers: [
+            {
+              shop: 5,
+              salon: "Studio",
+              staff: 7,
+              barber: "Ari",
+              service: 2,
+              treatment: "Trim",
+              price: 80,
+              duration: 15,
+            },
+          ],
+        }
+      : [],
+  );
+  render(
+    <MemoryRouter initialEntries={["/booking/demo/services?services=2"]}>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("checkbox", { name: /Trim/ })).toBeChecked();
+  expect(screen.getByRole("button", { name: /Services/ })).toHaveAttribute("aria-current", "step");
+  expect(request.mock.calls.some(([path]) => path === "/visits/slots")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: /Find available times/ }));
+  expect(screen.getByRole("button", { name: /Date & time/ })).toHaveAttribute(
+    "aria-current",
+    "step",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /Back to services/ }));
+  expect(screen.getByRole("checkbox", { name: /Trim/ })).toBeChecked();
+});
+
+it("recovers a direct review URL to services when no server quote exists", async () => {
+  request.mockResolvedValue({
+    missing: [],
+    unavailable: [],
+    offers: [
+      {
+        shop: 5,
+        salon: "Studio",
+        staff: 7,
+        barber: "Ari",
+        service: 2,
+        treatment: "Trim",
+        price: 80,
+        duration: 15,
+      },
+    ],
+  });
+  render(
+    <MemoryRouter initialEntries={["/booking/demo/review?services=2"]}>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("checkbox", { name: /Trim/ })).toBeChecked();
+  expect(screen.getByRole("button", { name: /Services/ })).toHaveAttribute("aria-current", "step");
+  expect(screen.queryByRole("button", { name: /Request appointment/ })).toBeNull();
+});
+
+it("shows the authoritative quote only after selecting a returned slot", async () => {
+  const offer = {
+    shop: 5,
+    salon: "Studio",
+    staff: 7,
+    barber: "Ari",
+    service: 2,
+    treatment: "Trim",
+    price: 80,
+    duration: 15,
+    instant: false,
+  };
+  request.mockImplementation(async (path) => {
+    if (path.startsWith("/visits/options?"))
+      return { missing: [], unavailable: [], offers: [offer] };
+    if (path === "/visits/slots")
+      return [
+        {
+          pick: { shop: 5, staff: 7, services: [2], start: "2030-01-01T09:00:00Z" },
+          price: 80,
+          token: 1000,
+          barber: "Ari",
+          seat: 1,
+          completion: "2030-01-01T09:15:00Z",
+          release: "2030-01-01T09:20:00Z",
+          pricing: {
+            serviceAmountPaise: 8000,
+            customerFeePaise: 0,
+            commissionPaise: 1000,
+            platformChargePaise: 1000,
+            customerTotalPaise: 8000,
+            paymentMode: "SPLIT",
+            salonAmountPaise: 7000,
+          },
+        },
+      ];
+    return [];
+  });
+  render(
+    <MemoryRouter initialEntries={["/booking/demo/services?services=2"]}>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  await screen.findByRole("checkbox", { name: /Trim/ });
+  expect(screen.getByText("Awaiting server quote")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Find available times/ }));
+  fireEvent.change(screen.getByLabelText(/Date in India/), { target: { value: "2030-01-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Find times" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Ari.*₹80/ }));
+  expect(screen.getByRole("button", { name: /Review/ })).toHaveAttribute("aria-current", "step");
+  expect(screen.getByText(/Server quote: ₹80.00/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Request appointment" })).toBeEnabled();
+  expect(request.mock.calls.some(([path]) => path === "/visits")).toBe(false);
+});
+
+it("aborts an in-flight slot request when the selected date changes", async () => {
+  let finishSlots;
+  request.mockImplementation((path) => {
+    if (path.startsWith("/visits/options?"))
+      return Promise.resolve({
+        missing: [],
+        unavailable: [],
+        offers: [
+          {
+            shop: 5,
+            salon: "Studio",
+            staff: 7,
+            barber: "Ari",
+            service: 2,
+            treatment: "Trim",
+            price: 80,
+            duration: 15,
+          },
+        ],
+      });
+    if (path === "/visits/slots")
+      return new Promise((resolve) => {
+        finishSlots = resolve;
+      });
+    return Promise.resolve([]);
+  });
+  render(
+    <MemoryRouter initialEntries={["/booking/demo/services?services=2"]}>
+      <Visits book />
+    </MemoryRouter>,
+  );
+  await screen.findByRole("checkbox", { name: /Trim/ });
+  fireEvent.click(screen.getByRole("button", { name: /Find available times/ }));
+  fireEvent.change(screen.getByLabelText(/Date in India/), { target: { value: "2030-01-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Find times" }));
+  const slotCall = request.mock.calls.find(([path]) => path === "/visits/slots");
+  expect(slotCall[1].signal.aborted).toBe(false);
+  fireEvent.click(document.querySelectorAll(".booking-date-strip button")[1]);
+  expect(slotCall[1].signal.aborted).toBe(true);
+  finishSlots([{ pick: { start: "2030-01-01T09:00:00Z" }, barber: "Ari", price: 80 }]);
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Ari.*₹80/ })).toBeNull());
+});
+
+it("distinguishes requested, payment-due, confirmed and terminal customer states", async () => {
+  const states = ["REQUESTED", "PAY", "CONFIRMED", "EXPIRED", "DECLINED", "CANCELLED"];
+  request.mockResolvedValue({
+    rows: states.map((state, index) => ({
+      id: `visit-${index}`,
+      state,
+      salon: "Studio",
+      treatment: "Trim",
+      barber: "Ari",
+      seat: 1,
+      starts: "2030-01-01T09:00:00Z",
+      finishes: "2030-01-01T09:15:00Z",
+      deadline: "2030-01-01T08:50:00Z",
+      price: 80,
+      token: 1000,
+    })),
+  });
+  render(
+    <MemoryRouter>
+      <Visits />
+    </MemoryRouter>,
+  );
+  for (const heading of [
+    "Appointment request submitted",
+    "Complete your payment",
+    "Appointment confirmed",
+    "Appointment hold expired",
+    "Appointment request declined",
+    "Appointment cancelled",
+  ])
+    expect(await screen.findByText(heading)).toBeVisible();
+});
+
+it("does not treat an uncertain checkout callback as confirmed or retry payment automatically", async () => {
+  const visit = {
+    id: "pending-visit",
+    state: "PAY",
+    salon: "Studio",
+    treatment: "Trim",
+    barber: "Ari",
+    seat: 1,
+    source: "ONLINE",
+    starts: "2030-01-01T09:00:00Z",
+    finishes: "2030-01-01T09:15:00Z",
+    deadline: "2030-01-01T08:50:00Z",
+    price: 80,
+    token: 1000,
+  };
+  request.mockImplementation(async (path) => {
+    if (path === "/visits/pending-visit/order")
+      return { key: "test-key", order_id: "order_test", amount: 1000, currency: "INR" };
+    if (path === "/visits/pending-visit/verify") return { received: false };
+    return { rows: [visit] };
+  });
+  window.Razorpay = class {
+    constructor(options) {
+      this.options = options;
+    }
+    open() {
+      this.options.handler({
+        razorpay_order_id: "order_test",
+        razorpay_payment_id: "pay_test",
+        razorpay_signature: "synthetic",
+      });
+    }
+  };
+  try {
+    render(
+      <MemoryRouter>
+        <Visits />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /Pay ₹10/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Capture pending/);
+    expect(screen.getByText("Complete your payment")).toBeVisible();
+    expect(screen.queryByText("Appointment confirmed")).toBeNull();
+    expect(
+      request.mock.calls.filter(([path]) => path === "/visits/pending-visit/order"),
+    ).toHaveLength(1);
+    expect(
+      request.mock.calls.filter(([path]) => path === "/visits/pending-visit/verify"),
+    ).toHaveLength(1);
+  } finally {
+    delete window.Razorpay;
+  }
 });
 
 it("refreshes the correct salon checklist after changing approval mode", async () => {
@@ -315,13 +566,21 @@ it.each([
   );
   const barber = await screen.findByLabelText(/Barber preference/);
   expect(barber.value).toBe(valid ? "staff-7" : "");
+  const continueButton = screen.getByRole("button", { name: /Find available times/ });
+  expect(continueButton).toBeDisabled();
+  if (valid) {
+    fireEvent.click(screen.getByLabelText(/confirm this new/));
+    expect(continueButton).toBeEnabled();
+    fireEvent.click(continueButton);
+  } else {
+    expect(screen.queryByLabelText(/Date in India/)).toBeNull();
+    expect(request.mock.calls.filter(([path]) => !path.endsWith("/offers"))).toHaveLength(1);
+    return;
+  }
   const date = screen.getByLabelText(/Date in India/);
   expect(date.value).toBe("");
   fireEvent.change(date, { target: { value: "2030-01-01" } });
   const find = screen.getByText("Find times");
-  expect(find).toBeDisabled();
-  fireEvent.click(screen.getByLabelText(/confirm this new/));
-  if (valid) expect(find).toBeEnabled();
-  else expect(find).toBeDisabled();
+  expect(find).toBeEnabled();
   expect(request.mock.calls.filter(([path]) => !path.endsWith("/offers"))).toHaveLength(1);
 });

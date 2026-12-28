@@ -64,7 +64,7 @@ export function Shell({ children }) {
 
   return (
     <>
-      <header className="site-header">
+      <header className={`site-header ${/^\/booking\//.test(path) ? "booking-header" : ""}`}>
         <div className="container-page header-inner">
           <Link to="/" className="wordmark" aria-label={`${brand.name} home`}>
             <span className="brand-symbol">
@@ -289,7 +289,7 @@ export function Shell({ children }) {
       <nav
         className={`mobile-nav ${workspace && user?.role === "OWNER" ? "mobile-nav--three" : ""} ${workspace && user?.role === "STAFF" ? "mobile-nav--two" : ""}`}
         aria-label="Mobile navigation"
-        hidden={/^\/shops\/[^/]+\/?$/.test(path)}
+        hidden={/^\/shops\/[^/]+\/?$/.test(path) || /^\/booking\//.test(path)}
       >
         {workspace && user?.role === "CUSTOMER" ? (
           <>

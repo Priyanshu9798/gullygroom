@@ -1,0 +1,5 @@
+# Phase 10D.4 review and payment presentation
+
+The review step shows returned appointment time, assigned barber/chair, existing pricing breakdown, optional notes and enabled group details. The progressive summary shows a final total only from `Quote.pricing`; the old browser-computed legacy fallback was removed. If pricing is absent, the submit action is disabled with an alert. Manual and instant actions retain `Request appointment` and `Hold & continue` respectively. The existing hold UUID, payload and `/visits` or `/visits/group` endpoints remain. Group preview remains required before group submission. No financial calculation, order, checkout, verification or refund endpoint changed.
+
+Razorpay continues to open from an eligible PAY appointment in the account list. Its callback invokes backend verification; an unresolved outcome directs the customer to check payment. A captured payment is never inferred from the browser callback alone. The live payment and hosted financial journeys remain unverified.

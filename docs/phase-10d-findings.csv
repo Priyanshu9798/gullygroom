@@ -1,0 +1,6 @@
+id,severity,status,evidence,impact,next_action,approval
+GG-10D-01,P2,PARTIAL,Connected booking now has three transient internal steps and passing focused tests,Refresh does not restore a server quote,Test connected browser recovery and consider route-state refinement,Separate decision if architecture changes
+GG-10D-02,P1,UNVERIFIED,Server quote is required for submission in source and synthetic tests,Live API quote and payment not accepted,Run authorized connected booking and Razorpay test-mode journeys,Hosted acceptance authorization
+GG-10D-03,P2,PARTIAL,Responsive CSS and route-scoped nav change pass source/build checks,Rendered eight-width and keyboard acceptance absent,Review actual browser at required widths,No for verification
+GG-10D-04,P2,OPEN,Customer options response contains no cancellation-policy text,Policy cannot be shown accurately in review,Approve policy content or existing-contract extension,Yes for contract/content
+GG-10D-05,P2,PARTIAL,In-flight slot requests are aborted and superseded response is ignored in a focused synthetic test,Connected network race acceptance remains absent,Verify stale-response handling in connected browser journey,No for verification

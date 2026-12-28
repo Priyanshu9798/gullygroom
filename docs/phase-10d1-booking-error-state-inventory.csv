@@ -1,0 +1,16 @@
+case,current_evidence,proposed_ui,recovery,status
+Backend unavailable,Visits maps network and 5xx to booking server unavailable,Inline alert with retry,Retry options or status once connected,PARTIAL
+Session expired,RequireRole plus Visits 401/403 message,Sign-in explanation and return path,Sign in as CUSTOMER,PARTIAL
+Salon unavailable,Options missing and active salon check,Unavailable state,Return to discovery,PASS
+Service or staff unavailable,Options unavailable plus compatibility warning,Explain changed selection,Select compatible services or preference,PASS
+No slots,Visits renders no openings,No-times state with date/preference controls,Choose another date or barber,PASS
+Slot taken or quote changed,Visits 409 clears slots/review,Conflict alert and current slots,Refresh and explicitly reselect,PARTIAL
+Hold expired,Backend state and deadline; frontend countdown on list,Expired status,Explicitly start a new booking,PARTIAL
+Duplicate submission,Busy guard; UUID and server payload digest,Disabled pending action and status,Check existing appointment before retry,PARTIAL
+Slow network,Busy and loading messages,Progress and cancellation-safe state,Wait then check status,PARTIAL
+Payment verification delayed,Verify returns received false; sync action exists,Checking payment state,Use Check payment; do not auto-charge,PASS
+Payment failure or closed modal,Visits error message,Failed or dismissed state,Check status before new attempt,PARTIAL
+Unknown or late payment,Backend reconciliation and refunds; UI has generic error/list state,Do not claim confirmation,Check server state and support path,PARTIAL
+Browser refresh or direct URL,HTTP routes all render combined Visits screen,Recover from authoritative visit/options state,Return to safe step or appointment list,PARTIAL
+Back navigation,HTTP route step not linked to actual internal state,Explicit safe back with invalidation,Requote before final submit,PARTIAL
+Missing prerequisites,Options missing list,Unavailable configuration state,Return to salon,PARTIAL

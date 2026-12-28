@@ -101,6 +101,27 @@ describe("App routing & dynamic discovery features", () => {
     );
   });
 
+  it("hides mobile navigation on booking routes and restores it elsewhere", () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const showShell = (route) =>
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[route]}>
+            <Shell>
+              <div>Route content</div>
+            </Shell>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+    const booking = showShell("/booking/1/services");
+    expect(document.querySelector('nav[aria-label="Mobile navigation"]')).toHaveAttribute("hidden");
+    booking.unmount();
+    showShell("/shops");
+    expect(document.querySelector('nav[aria-label="Mobile navigation"]')).not.toHaveAttribute(
+      "hidden",
+    );
+  });
+
   it("renders rating breakdown and lets a customer submit a review after a completed visit", async () => {
     await api.command({ kind: "demoLogin", role: "CUSTOMER" });
 

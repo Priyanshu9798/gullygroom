@@ -1,0 +1,7 @@
+id,severity,status,evidence,impact,next_action,approval
+GG-10D1-01,P2,OPEN,HTTP booking routes all render Visits book while mock Wizard alone has three actual steps,Progress and refresh semantics unclear,Approve route/state architecture before implementation,YES
+GG-10D1-02,P2,OPEN,Visits displays a legacy derived pricing fallback when review.pricing absent,Potentially confusing price presentation,Require authoritative quote display and verify old response compatibility,YES if contract changes
+GG-10D1-03,P2,OPEN,HTTP confirmation route renders Visits appointment list,No dedicated state-specific result,Approve status layouts and use server visit state,YES
+GG-10D1-04,P2,OPEN,Visits combines service staff date slot quote group and submission on one narrow surface,Mobile usability and error recovery are weak,Approve responsive layouts then implement incrementally,YES
+GG-10D1-05,P1,UNVERIFIED,Connected booking and Razorpay browser acceptance not run in this phase,Financial and functional acceptance unresolved,Run authorized local then hosted integration acceptance,YES hosted
+GG-10D1-06,P2,OPEN,Live booking UI relies on busy guard and server idempotency but does not have a dedicated unknown-payment result,User may retry uncertain payment,Design state-specific status and check-payment recovery,YES layout

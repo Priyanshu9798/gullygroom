@@ -1,12 +1,13 @@
 import { VisitReview } from "./VisitReview";
 import { useQueryClient } from "@tanstack/react-query";
+import { Scissors } from "lucide-react";
 import WalkIn from "./WalkIn";
-import { useEffect, useState } from "react";
-import { useSearchParams, Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams, Link, useNavigate, useParams, useLocation } from "react-router-dom";
 import { request } from "@/lib/api/client";
 
-const post = (path, body = {}) =>
-  request("/visits" + path, { method: "POST", body: JSON.stringify(body) });
+const post = (path, body = {}, signal) =>
+  request("/visits" + path, { method: "POST", body: JSON.stringify(body), signal });
 const when = (value) =>
   new Date(value).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -24,6 +25,19 @@ const labels = {
   CANCELLED: "Cancelled",
   EXPIRED: "Expired",
   DECLINED: "Declined",
+};
+
+const customerStatus = {
+  REQUESTED: ["Appointment request submitted", "Awaiting salon approval."],
+  PAY: ["Complete your payment", "Your appointment is held until the server deadline."],
+  CONFIRMED: ["Appointment confirmed", "Your booking is confirmed."],
+  EXPIRED: ["Appointment hold expired", "Choose another available time to book again."],
+  DECLINED: ["Appointment request declined", "This request was not approved."],
+  CANCELLED: ["Appointment cancelled", "Check the refund status below if you paid online."],
+  CHECKED_IN: ["Checked in", "Your visit has started at the salon."],
+  IN_PROGRESS: ["Service in progress", "Your appointment is underway."],
+  DONE: ["Appointment completed", "Your visit is complete."],
+  NO_SHOW: ["Marked as no-show", "View the appointment details below."],
 };
 
 async function checkout() {
@@ -80,6 +94,7 @@ export default function Visits({ book = false, owner = false, staff = false }) {
 
 function VisitScreen({ book, owner, staff }) {
   const { shopId, bookingId } = useParams();
+  const location = useLocation();
   const go = useNavigate();
   const queries = useQueryClient();
   const [page, setPage] = useState(0);
@@ -116,6 +131,7 @@ function VisitScreen({ book, owner, staff }) {
   const [missing, setMissing] = useState([]);
   const [notes, setNotes] = useState("");
   const [guests, setGuests] = useState([]);
+  const [groupMode, setGroupMode] = useState(false);
   const [parallel, setParallel] = useState(false);
   const [preview, setPreview] = useState(null);
   const [move, setMove] = useState(null);
@@ -124,8 +140,20 @@ function VisitScreen({ book, owner, staff }) {
   const [extra, setExtra] = useState([]);
   const [slots, setSlots] = useState(null);
   const [review, setReview] = useState(null);
+  // The connected booking draft remains owned by this screen across visual steps.
+  const [bookingStep, setBookingStep] = useState(() =>
+    book && location.pathname.endsWith("/slot") && requested.length ? 1 : 0,
+  );
+  const availabilityRequest = useRef(null);
+  useEffect(() => () => availabilityRequest.current?.abort(), []);
   const [offerCode, setOfferCode] = useState("");
   const [salonOfferCode, setSalonOfferCode] = useState("");
+  function invalidateAvailability() {
+    availabilityRequest.current?.abort();
+    availabilityRequest.current = null;
+    setSlots(null);
+    setReview(null);
+  }
   useEffect(() => {
     const controller = new AbortController();
     let live = true;
@@ -158,6 +186,7 @@ function VisitScreen({ book, owner, staff }) {
           if (requested.length && !compatible.length) {
             select(-1);
             setExtra([]);
+            setBookingStep(0);
             setWarning("The previous services are unavailable together. Choose a new selection.");
           } else {
             if (wanted) setExtra(requested.slice(1));
@@ -222,8 +251,8 @@ function VisitScreen({ book, owner, staff }) {
       window.dispatchEvent(new Event("appointment-action"));
     } catch (e) {
       if (book && e.status === 409) {
-        setSlots(null);
-        setReview(null);
+        invalidateAvailability();
+        setBookingStep(1);
         setError("That slot is no longer available. Find times again.");
         reload((n) => n + 1);
       } else setError(e.message || "Please refresh and try again.");
@@ -234,22 +263,8 @@ function VisitScreen({ book, owner, staff }) {
   }
   const groupKey = JSON.stringify([guests, parallel, review?.id, notes]);
   const groupQuote = preview?.key === groupKey ? preview : null;
-  const reviewPricing =
-    review?.pricing ??
-    (review
-      ? {
-          serviceAmountPaise: Math.round(Number(review.price) * 100),
-          customerFeePaise: 0,
-          commissionPaise: Math.max(0, Math.round(Number(review.token) * 100)),
-          platformChargePaise: Math.round(Number(review.token) * 100),
-          salonAmountPaise: Math.max(
-            0,
-            Math.round((Number(review.price) - Number(review.token)) * 100),
-          ),
-          customerTotalPaise: Math.round(Number(review.price) * 100),
-          paymentMode: "LEGACY_ADVANCE",
-        }
-      : null);
+  // Pricing is supplied by the booking API; never derive an authoritative amount in the browser.
+  const reviewPricing = review?.pricing ?? null;
   const dateKey = (value) =>
     new Date(value).toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
   const rows = data?.rows;
@@ -287,8 +302,7 @@ function VisitScreen({ book, owner, staff }) {
       extra.every((id) => offers.some((y) => y.staff === x.staff && y.service === id)),
   );
   function resetSelection() {
-    setSlots(null);
-    setReview(null);
+    invalidateAvailability();
     setGuests([]);
     setBarber(0);
     if (preferred || repeat) setMode("");
@@ -307,9 +321,18 @@ function VisitScreen({ book, owner, staff }) {
       offerCode: offerCode.trim() || null,
       salonOfferCode: salonOfferCode.trim() || null,
     };
-    setReview(null);
-    setSlots(null);
-    setSlots(await post("/slots", { pick, date }));
+    invalidateAvailability();
+    const controller = new AbortController();
+    availabilityRequest.current = controller;
+    try {
+      const returnedSlots = await post("/slots", { pick, date }, controller.signal);
+      if (!controller.signal.aborted && availabilityRequest.current === controller)
+        setSlots(returnedSlots);
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+    } finally {
+      if (availabilityRequest.current === controller) availabilityRequest.current = null;
+    }
   }
   async function sync(id) {
     const result = await post("/" + id + "/sync");
@@ -345,21 +368,42 @@ function VisitScreen({ book, owner, staff }) {
   }
   return (
     <main
-      className={`mx-auto grid w-full gap-5 px-4 py-8 text-stone-900 ${book || bookingId ? "max-w-2xl" : "max-w-6xl"}`}
+      className={`mx-auto grid w-full gap-5 px-4 py-8 text-stone-900 ${book ? "booking-connected max-w-6xl" : bookingId ? "max-w-2xl" : "max-w-6xl"}`}
     >
-      <Link to={owner ? "/owner/dashboard" : "/shops"}>
-        ← {owner ? "Owner dashboard" : "Salons"}
+      <Link to={owner ? "/owner/dashboard" : book ? `/shops/${shopId}` : "/shops"}>
+        ← {owner ? "Owner dashboard" : book ? "Back to salon" : "Salons"}
       </Link>
       <h1 className="text-3xl font-bold">
         {book
-          ? "Book an appointment"
+          ? ["Find your style.", "Make time for you.", "Almost ready."][bookingStep]
           : staff
             ? "My agenda"
             : owner
               ? "Appointment book"
               : "My appointments"}
       </h1>
-      <p className="text-sm">Test checkout · Review your booking fee before reserving.</p>
+      {book ? (
+        <p className="text-sm">
+          Choose your services, then review available times and the server quote.
+        </p>
+      ) : (
+        <p className="text-sm">Test checkout · Review your booking fee before reserving.</p>
+      )}
+      {book && (
+        <nav aria-label="Booking progress" className="booking-progress">
+          {["Services", "Date & time", "Review"].map((label, index) => (
+            <button
+              key={label}
+              type="button"
+              aria-current={bookingStep === index ? "step" : undefined}
+              disabled={index > bookingStep || (index === 2 && !review)}
+              onClick={() => setBookingStep(index)}
+            >
+              <span>{String(index + 1).padStart(2, "0")}</span> {label}
+            </button>
+          ))}
+        </nav>
+      )}
       {!book && !bookingId && Array.isArray(rows) && (
         <section
           className="dashboard-section dashboard-section--priority"
@@ -502,362 +546,491 @@ function VisitScreen({ book, owner, staff }) {
         </section>
       )}
       {book && data && services.length > 0 && (
-        <section className={card}>
-          <h2 className="text-xl font-bold">{services[0].salon}</h2>
-          {warning && <p role="status">{warning}</p>}
-          {!option && (
-            <p role="status">
-              {selected === -1
-                ? "Select a service to see available barbers."
-                : "No eligible barber for that service. Choose another service."}
-            </p>
-          )}
-          <fieldset disabled={busy}>
-            <legend className="font-bold">Select services</legend>
-            {services.map((x) => {
-              const prices = offers.filter((y) => y.service === x.service);
-              const primary = x.service === selected;
-              const checked = primary || extra.includes(x.service);
-              const compatible =
-                !option || checked || team.some((y) => prices.some((z) => z.staff === y.staff));
-              return (
-                <label key={x.service} className="block border-b py-3">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={!compatible}
-                    onChange={(e) => {
-                      resetSelection();
-                      if (!option) select(x.service);
-                      else if (primary) {
-                        select(extra[0] ?? -1);
-                        setExtra(extra.slice(1));
-                      } else
-                        setExtra(
-                          e.target.checked
-                            ? [...extra, x.service]
-                            : extra.filter((id) => id !== x.service),
-                        );
-                    }}
-                  />{" "}
-                  {x.treatment} · from ₹{Math.min(...prices.map((y) => y.price))} ·{" "}
-                  {Math.min(...prices.map((y) => y.duration))} min minimum{" "}
-                  {!compatible && "· No shared barber"}
-                </label>
-              );
-            })}
-          </fieldset>
-          <label>
-            Barber preference
-            <select
-              className="block w-full rounded-lg border p-3"
-              disabled={busy || !option}
-              value={barber ? "staff-" + barber : mode}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSlots(null);
-                setReview(null);
-                setBarber(val.startsWith("staff-") ? Number(val.slice(6)) : 0);
-                if (!val.startsWith("staff-")) setMode(val);
-              }}
-            >
-              {preferred || repeat ? (
-                <option value="" disabled>
-                  Choose a barber preference
-                </option>
-              ) : null}
-              <option value="AUTO">Balance workloads</option>
-              <option value="ANY">Any available barber</option>
-              <option value="FASTEST">Earliest finish</option>
-              {team.map((x) => (
-                <option key={x.staff} value={"staff-" + x.staff}>
-                  {x.barber}
-                  {x.votes === 0
-                    ? " - New"
-                    : x.votes
-                      ? " - " + x.average + "/5 (" + x.votes + ")"
-                      : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Date in India{" "}
-            <input
-              disabled={busy}
-              type="date"
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
-                setSlots(null);
-                setReview(null);
-              }}
-            />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Platform coupon
-            <input
-              className="form-input"
-              aria-label="Offer code"
-              autoCapitalize="characters"
-              maxLength={24}
-              value={offerCode}
-              onChange={(e) => {
-                setOfferCode(e.target.value);
-                setSlots(null);
-                setReview(null);
-              }}
-            />
-          </label>
-          <label className="grid gap-1 text-sm">
-            Salon offer code
-            <input
-              className="form-input"
-              aria-label="Salon offer code"
-              autoCapitalize="characters"
-              maxLength={24}
-              value={salonOfferCode}
-              onChange={(e) => {
-                setSalonOfferCode(e.target.value);
-                setSlots(null);
-                setReview(null);
-              }}
-            />
-          </label>
-          {availableSalonOffers.length > 0 && (
-            <section aria-label="Available salon offers" className="rounded-xl border p-3">
-              <strong>Salon offers</strong>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {availableSalonOffers.map((offer) => (
-                  <button
-                    key={offer.code}
-                    type="button"
-                    className="rounded-lg border px-3 py-2 text-sm"
-                    onClick={() => {
-                      setSalonOfferCode(offer.code);
-                      setSlots(null);
-                      setReview(null);
-                    }}
-                  >
-                    {offer.name} · {offer.code}
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
-          {repeat && (
-            <label className="block py-3">
-              <input
-                type="checkbox"
-                checked={composition}
-                onChange={(e) => {
-                  setComposition(e.target.checked);
-                  setSlots(null);
-                  setReview(null);
-                }}
-              />
-              I confirm this new selection. Previous guests are not included.
-            </label>
-          )}
-          <button
-            className={button}
-            disabled={
-              busy || !date || !option || !team.length || (!barber && !mode) || !composition
-            }
-            onClick={() => run(check)}
-          >
-            Find times
-          </button>
-          {busy && (
-            <div role="status" className="animate-pulse bg-stone-100 p-4">
-              Checking availability…
-            </div>
-          )}
-          {slots?.length === 0 && <p>No openings. Try another date or barber.</p>}
-          <div className="flex flex-wrap gap-2">
-            {slots?.map((q) => (
+        <div className="booking-connected-grid">
+          <section className={`${card} booking-connected-main`}>
+            <h2 className="text-xl font-bold">{services[0].salon}</h2>
+            {bookingStep > 0 && (
               <button
-                key={q.pick.start}
-                className={button}
-                disabled={busy}
-                onClick={() =>
-                  setReview({ ...q, id: crypto.randomUUID(), instant: option.instant })
-                }
+                type="button"
+                className="booking-back"
+                onClick={() => setBookingStep(bookingStep - 1)}
               >
-                {when(q.pick.start)} · {q.barber} · ₹{q.price}
+                ← Back to {bookingStep === 2 ? "times" : "services"}
               </button>
-            ))}
-          </div>
-          {review && (
-            <>
-              <p>
-                {when(review.pick.start)} – {when(review.completion)}
+            )}
+            {warning && <p role="status">{warning}</p>}
+            {!option && (
+              <p role="status">
+                {selected === -1
+                  ? "Select a service to see available barbers."
+                  : "No eligible barber for that service. Choose another service."}
               </p>
-              <p>
-                {review.barber} · Chair {review.seat}
-              </p>
-              <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-                {review.salonOfferSavingsPaise > 0 && (
-                  <>
-                    <dt>Service subtotal</dt>
-                    <dd>
-                      ₹
-                      {(
-                        (reviewPricing.serviceAmountPaise + review.salonOfferSavingsPaise) /
-                        100
-                      ).toFixed(2)}
-                    </dd>
-                    <dt>Salon-funded discount</dt>
-                    <dd>−₹{(review.salonOfferSavingsPaise / 100).toFixed(2)}</dd>
-                  </>
-                )}
-                <dt>Services after discount</dt>
-                <dd>₹{(reviewPricing.serviceAmountPaise / 100).toFixed(2)}</dd>
-                <dt>Customer booking fee</dt>
-                <dd>₹{(reviewPricing.customerFeePaise / 100).toFixed(2)}</dd>
-                <dt>Salon commission</dt>
-                <dd>₹{(reviewPricing.commissionPaise / 100).toFixed(2)}</dd>
-                <dt>Pay online</dt>
-                <dd>₹{(reviewPricing.platformChargePaise / 100).toFixed(2)}</dd>
-                {reviewPricing.paymentMode === "SPLIT" && (
-                  <>
-                    <dt>Pay directly to salon</dt>
-                    <dd>₹{(reviewPricing.salonAmountPaise / 100).toFixed(2)}</dd>
-                  </>
-                )}
-                <dt className="font-semibold">Total customer liability</dt>
-                <dd className="font-semibold">
-                  ₹{(reviewPricing.customerTotalPaise / 100).toFixed(2)}
-                </dd>
-              </dl>
-              <fieldset disabled={busy} className="grid gap-2">
-                <legend>Friends and family</legend>
-                {guests.map((g, index) => (
-                  <div key={index}>
-                    <input
-                      aria-label="Guest name"
-                      placeholder="Guest name"
-                      maxLength={80}
-                      value={g.name}
-                      onChange={(e) =>
-                        setGuests(
-                          guests.map((x, i) => (i === index ? { ...x, name: e.target.value } : x)),
-                        )
-                      }
-                    />
-                    {services.map((x) => (
-                      <label className="block" key={x.service}>
+            )}
+            {bookingStep === 0 && (
+              <>
+                <fieldset disabled={busy}>
+                  <legend className="font-bold">Select services</legend>
+                  {services.map((x) => {
+                    const prices = offers.filter((y) => y.service === x.service);
+                    const primary = x.service === selected;
+                    const checked = primary || extra.includes(x.service);
+                    const compatible =
+                      !option ||
+                      checked ||
+                      team.some((y) => prices.some((z) => z.staff === y.staff));
+                    return (
+                      <label
+                        key={x.service}
+                        className={`booking-service-card ${checked ? "is-selected" : ""}`}
+                      >
+                        <Scissors size={18} aria-hidden="true" />
                         <input
                           type="checkbox"
-                          checked={g.services.includes(x.service)}
+                          checked={checked}
+                          disabled={!compatible}
+                          onChange={(e) => {
+                            resetSelection();
+                            if (!option) select(x.service);
+                            else if (primary) {
+                              select(extra[0] ?? -1);
+                              setExtra(extra.slice(1));
+                            } else
+                              setExtra(
+                                e.target.checked
+                                  ? [...extra, x.service]
+                                  : extra.filter((id) => id !== x.service),
+                              );
+                          }}
+                        />{" "}
+                        {x.treatment} · from ₹{Math.min(...prices.map((y) => y.price))} ·{" "}
+                        {Math.min(...prices.map((y) => y.duration))} min minimum{" "}
+                        {!compatible && "· No shared barber"}
+                      </label>
+                    );
+                  })}
+                </fieldset>
+                <label>
+                  Barber preference
+                  <select
+                    className="block w-full rounded-lg border p-3"
+                    disabled={busy || !option}
+                    value={barber ? "staff-" + barber : mode}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      invalidateAvailability();
+                      setBarber(val.startsWith("staff-") ? Number(val.slice(6)) : 0);
+                      if (!val.startsWith("staff-")) setMode(val);
+                    }}
+                  >
+                    {preferred || repeat ? (
+                      <option value="" disabled>
+                        Choose a barber preference
+                      </option>
+                    ) : null}
+                    <option value="AUTO">Balance workloads</option>
+                    <option value="ANY">Any available barber</option>
+                    <option value="FASTEST">Earliest finish</option>
+                    {team.map((x) => (
+                      <option key={x.staff} value={"staff-" + x.staff}>
+                        {x.barber}
+                        {x.votes === 0
+                          ? " - New"
+                          : x.votes
+                            ? " - " + x.average + "/5 (" + x.votes + ")"
+                            : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {repeat && (
+                  <label className="block py-3">
+                    <input
+                      type="checkbox"
+                      checked={composition}
+                      onChange={(e) => {
+                        setComposition(e.target.checked);
+                        invalidateAvailability();
+                      }}
+                    />{" "}
+                    I confirm this new selection. Previous guests are not included.
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className={`${button} booking-primary-action`}
+                  disabled={busy || !option || !team.length || (!barber && !mode) || !composition}
+                  onClick={() => setBookingStep(1)}
+                >
+                  Find available times
+                </button>
+              </>
+            )}
+            {bookingStep === 1 && (
+              <>
+                <div className="booking-date-strip" aria-label="Choose a date">
+                  {Array.from({ length: 4 }, (_, index) => {
+                    const base =
+                      date || new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
+                    const day = new Date(`${base}T00:00:00Z`);
+                    day.setUTCDate(day.getUTCDate() + index);
+                    const value = day.toISOString().slice(0, 10);
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={date === value}
+                        onClick={() => {
+                          setDate(value);
+                          invalidateAvailability();
+                        }}
+                      >
+                        {day.toLocaleDateString("en-IN", {
+                          timeZone: "UTC",
+                          weekday: "short",
+                          day: "numeric",
+                        })}
+                      </button>
+                    );
+                  })}
+                </div>
+                <label>
+                  Date in India{" "}
+                  <input
+                    disabled={busy}
+                    type="date"
+                    value={date}
+                    onChange={(e) => {
+                      setDate(e.target.value);
+                      invalidateAvailability();
+                    }}
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  Platform coupon
+                  <input
+                    className="form-input"
+                    aria-label="Offer code"
+                    autoCapitalize="characters"
+                    maxLength={24}
+                    value={offerCode}
+                    onChange={(e) => {
+                      setOfferCode(e.target.value);
+                      invalidateAvailability();
+                    }}
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  Salon offer code
+                  <input
+                    className="form-input"
+                    aria-label="Salon offer code"
+                    autoCapitalize="characters"
+                    maxLength={24}
+                    value={salonOfferCode}
+                    onChange={(e) => {
+                      setSalonOfferCode(e.target.value);
+                      invalidateAvailability();
+                    }}
+                  />
+                </label>
+                {availableSalonOffers.length > 0 && (
+                  <section aria-label="Available salon offers" className="rounded-xl border p-3">
+                    <strong>Salon offers</strong>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {availableSalonOffers.map((offer) => (
+                        <button
+                          key={offer.code}
+                          type="button"
+                          className="rounded-lg border px-3 py-2 text-sm"
+                          onClick={() => {
+                            setSalonOfferCode(offer.code);
+                            invalidateAvailability();
+                          }}
+                        >
+                          {offer.name} · {offer.code}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                <button
+                  className={`${button} booking-primary-action`}
+                  disabled={
+                    busy || !date || !option || !team.length || (!barber && !mode) || !composition
+                  }
+                  onClick={() => run(check)}
+                >
+                  Find times
+                </button>
+                {busy && (
+                  <div role="status" className="animate-pulse bg-stone-100 p-4">
+                    Checking availability…
+                  </div>
+                )}
+                {slots?.length === 0 && <p>No openings. Try another date or barber.</p>}
+                <div className="booking-slot-grid">
+                  {slots?.map((q) => (
+                    <button
+                      key={q.pick.start}
+                      className={button}
+                      disabled={busy}
+                      onClick={() => {
+                        setReview({ ...q, id: crypto.randomUUID(), instant: option.instant });
+                        setBookingStep(2);
+                      }}
+                    >
+                      {when(q.pick.start)} · {q.barber} · ₹{q.price}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {bookingStep === 2 && review && (
+              <>
+                <p>
+                  {when(review.pick.start)} – {when(review.completion)}
+                </p>
+                <p>
+                  {review.barber} · Chair {review.seat}
+                </p>
+                {!reviewPricing && (
+                  <p role="alert">The server quote is incomplete. Choose a time again.</p>
+                )}
+                {reviewPricing && (
+                  <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+                    {review.salonOfferSavingsPaise > 0 && (
+                      <>
+                        <dt>Service subtotal</dt>
+                        <dd>
+                          ₹
+                          {(
+                            (reviewPricing.serviceAmountPaise + review.salonOfferSavingsPaise) /
+                            100
+                          ).toFixed(2)}
+                        </dd>
+                        <dt>Salon-funded discount</dt>
+                        <dd>−₹{(review.salonOfferSavingsPaise / 100).toFixed(2)}</dd>
+                      </>
+                    )}
+                    <dt>Services after discount</dt>
+                    <dd>₹{(reviewPricing.serviceAmountPaise / 100).toFixed(2)}</dd>
+                    <dt>Customer booking fee</dt>
+                    <dd>₹{(reviewPricing.customerFeePaise / 100).toFixed(2)}</dd>
+                    <dt>Salon commission</dt>
+                    <dd>₹{(reviewPricing.commissionPaise / 100).toFixed(2)}</dd>
+                    <dt>Pay online</dt>
+                    <dd>₹{(reviewPricing.platformChargePaise / 100).toFixed(2)}</dd>
+                    {reviewPricing.paymentMode === "SPLIT" && (
+                      <>
+                        <dt>Pay directly to salon</dt>
+                        <dd>₹{(reviewPricing.salonAmountPaise / 100).toFixed(2)}</dd>
+                      </>
+                    )}
+                    <dt className="font-semibold">Total customer liability</dt>
+                    <dd className="font-semibold">
+                      ₹{(reviewPricing.customerTotalPaise / 100).toFixed(2)}
+                    </dd>
+                  </dl>
+                )}
+                {option?.groups_enabled !== false && (
+                  <fieldset className="booking-mode" disabled={busy}>
+                    <legend>Booking type</legend>
+                    <label>
+                      <input
+                        type="radio"
+                        name="booking-type"
+                        checked={!groupMode}
+                        onChange={() => {
+                          setGroupMode(false);
+                          setGuests([]);
+                          setPreview(null);
+                        }}
+                      />{" "}
+                      Individual appointment
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="booking-type"
+                        checked={groupMode}
+                        onChange={() => {
+                          setGroupMode(true);
+                          setPreview(null);
+                        }}
+                      />{" "}
+                      Group appointment
+                    </label>
+                  </fieldset>
+                )}
+                {groupMode && (
+                  <fieldset disabled={busy} className="grid gap-2">
+                    <legend>Friends and family</legend>
+                    {guests.map((g, index) => (
+                      <div key={index}>
+                        <input
+                          aria-label="Guest name"
+                          placeholder="Guest name"
+                          maxLength={80}
+                          value={g.name}
                           onChange={(e) =>
                             setGuests(
-                              guests.map((y, i) =>
-                                i === index
-                                  ? {
-                                      ...y,
-                                      services: e.target.checked
-                                        ? [...g.services, x.service]
-                                        : g.services.filter((id) => id !== x.service),
-                                    }
-                                  : y,
+                              guests.map((x, i) =>
+                                i === index ? { ...x, name: e.target.value } : x,
                               ),
                             )
                           }
                         />
-                        {x.treatment}
+                        {services.map((x) => (
+                          <label className="block" key={x.service}>
+                            <input
+                              type="checkbox"
+                              checked={g.services.includes(x.service)}
+                              onChange={(e) =>
+                                setGuests(
+                                  guests.map((y, i) =>
+                                    i === index
+                                      ? {
+                                          ...y,
+                                          services: e.target.checked
+                                            ? [...g.services, x.service]
+                                            : g.services.filter((id) => id !== x.service),
+                                        }
+                                      : y,
+                                  ),
+                                )
+                              }
+                            />
+                            {x.treatment}
+                          </label>
+                        ))}
+                        <button onClick={() => setGuests(guests.filter((_, i) => i !== index))}>
+                          Remove guest
+                        </button>
+                      </div>
+                    ))}
+                    {option?.groups_enabled === false && <p>Group bookings disabled by salon.</p>}
+                    {option?.groups_enabled !== false && guests.length < 5 && (
+                      <button
+                        onClick={() =>
+                          setGuests([...guests, { name: "", services: review.pick.services }])
+                        }
+                      >
+                        + Add guest
+                      </button>
+                    )}
+                    {guests.length > 0 && (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={parallel}
+                          onChange={(e) => setParallel(e.target.checked)}
+                        />{" "}
+                        Start together instead of one after another
                       </label>
-                    ))}
-                    <button onClick={() => setGuests(guests.filter((_, i) => i !== index))}>
-                      Remove guest
-                    </button>
-                  </div>
-                ))}
-                {option?.groups_enabled === false && <p>Group bookings disabled by salon.</p>}
-                {option?.groups_enabled !== false && guests.length < 5 && (
-                  <button
-                    onClick={() =>
-                      setGuests([...guests, { name: "", services: review.pick.services }])
-                    }
-                  >
-                    + Add guest
-                  </button>
+                    )}
+                    {groupQuote && (
+                      <>
+                        <strong>Group services ₹{groupQuote.total} · one booking fee</strong>
+                        {groupQuote.guests.map((q, i) => (
+                          <p key={i}>
+                            {guests[i].name} · {q.barber} · {when(q.pick.start)} · ₹{q.price}
+                          </p>
+                        ))}
+                      </>
+                    )}
+                  </fieldset>
                 )}
-                {guests.length > 0 && (
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={parallel}
-                      onChange={(e) => setParallel(e.target.checked)}
-                    />{" "}
-                    Start together instead of one after another
-                  </label>
-                )}
-                {groupQuote && (
-                  <>
-                    <strong>Group services ₹{groupQuote.total} · one booking fee</strong>
-                    {groupQuote.guests.map((q, i) => (
-                      <p key={i}>
-                        {guests[i].name} · {q.barber} · {when(q.pick.start)} · ₹{q.price}
-                      </p>
-                    ))}
-                  </>
-                )}
-              </fieldset>
-              <label>
-                Instructions (optional)
-                <textarea
-                  className="block w-full rounded-lg border p-3"
-                  maxLength={300}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </label>
+                <label>
+                  Instructions (optional)
+                  <textarea
+                    className="block w-full rounded-lg border p-3"
+                    maxLength={300}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </label>
+                <p>
+                  {review.instant ? "Instant approval." : "Owner approval required."} Pay before the
+                  displayed deadline.
+                </p>
+                <button
+                  className={`${button} booking-primary-action`}
+                  disabled={busy || !reviewPricing || (groupMode && !guests.length)}
+                  onClick={() =>
+                    run(async () => {
+                      const { id, pick, price, release, instant } = review;
+                      const primary = {
+                        id,
+                        pick,
+                        price,
+                        release,
+                        instant,
+                        token: review.token,
+                        additional: review.additional,
+                        notes,
+                      };
+                      if (guests.length) {
+                        const result = await post("/group", {
+                          primary,
+                          guests,
+                          parallel,
+                          signature: groupQuote?.signature,
+                        });
+                        if (!groupQuote) {
+                          setPreview({ ...result, key: groupKey });
+                          return;
+                        }
+                      } else await post("", primary);
+                      go("/account/bookings");
+                    })
+                  }
+                >
+                  {guests.length && !groupQuote
+                    ? "Review group"
+                    : review.instant
+                      ? "Hold & continue"
+                      : "Request appointment"}
+                </button>
+              </>
+            )}
+          </section>
+          <aside className="booking-connected-summary" aria-label="Your appointment summary">
+            <h2>Your appointment</h2>
+            <p>
+              <strong>{services[0].salon}</strong>
+            </p>
+            <p>
+              {[selected, ...extra]
+                .map((id) => services.find((item) => item.service === id)?.treatment)
+                .filter(Boolean)
+                .join(", ") || "Choose your services"}
+            </p>
+            <p>
+              {barber
+                ? `Preferred barber: ${team.find((item) => item.staff === barber)?.barber ?? "Selected"}`
+                : `Preference: ${mode || "Choose a preference"}`}
+            </p>
+            <p>
+              {review
+                ? when(review.pick.start)
+                : date
+                  ? `Date: ${date} · time not selected`
+                  : "Date and time not selected"}
+            </p>
+            <p>
+              {reviewPricing
+                ? `Server quote: ₹${(reviewPricing.customerTotalPaise / 100).toFixed(2)}`
+                : "Awaiting server quote"}
+            </p>
+            {review && (
               <p>
-                {review.instant ? "Instant approval." : "Owner approval required."} Pay before the
-                displayed deadline.
+                {review.instant
+                  ? "Payment is required after holding the appointment."
+                  : "Salon approval is required before payment."}
               </p>
-              <button
-                className={button}
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    const { id, pick, price, release, instant } = review;
-                    const primary = {
-                      id,
-                      pick,
-                      price,
-                      release,
-                      instant,
-                      token: review.token,
-                      additional: review.additional,
-                      notes,
-                    };
-                    if (guests.length) {
-                      const result = await post("/group", {
-                        primary,
-                        guests,
-                        parallel,
-                        signature: groupQuote?.signature,
-                      });
-                      if (!groupQuote) {
-                        setPreview({ ...result, key: groupKey });
-                        return;
-                      }
-                    } else await post("", primary);
-                    go("/account/bookings");
-                  })
-                }
-              >
-                {guests.length && !groupQuote
-                  ? "Review group"
-                  : review.instant
-                    ? "Hold & continue"
-                    : "Request appointment"}
-              </button>
-            </>
-          )}
-        </section>
+            )}
+          </aside>
+        </div>
       )}
       {!book &&
         data?.reception?.map((s) => (
@@ -1000,6 +1173,12 @@ function VisitScreen({ book, owner, staff }) {
           const future = Date.parse(v.starts) > now;
           return (
             <article key={v.id} className={card}>
+              {!owner && !staff && customerStatus[v.state] && (
+                <div className="booking-status-card" role="status">
+                  <strong>{customerStatus[v.state][0]}</strong>
+                  <p>{customerStatus[v.state][1]}</p>
+                </div>
+              )}
               <strong>
                 {v.salon} · {expired ? "Expired" : labels[v.state] || v.state}
               </strong>

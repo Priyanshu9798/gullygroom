@@ -1,0 +1,23 @@
+# Phase 10D.1 booking architecture audit
+
+Design preparation only. Branch `feature/phase-10-frontend-design-system`, baseline `292239c34570025cda9fb1f98554e6d39e5343a7`. No application implementation or connected-browser acceptance was performed.
+
+## Source of truth
+
+The HTTP routes `/booking/:shopId/services`, `/slot`, `/review` all render `Visits book` behind the CUSTOMER guard. The URL step does **not** advance the live UI: `Visits.jsx` renders one combined selection, availability and review surface. `/booking/confirmation/:bookingId` renders the appointment list in HTTP mode, not a dedicated receipt. The three-step `Wizard` and its confirmation page execute only in mock mode. `/account/bookings` and `/account/bookings/:bookingId` are the live tracking destinations. `App.jsx`, `Visits.jsx`, `wizard.jsx`, `VisitActions.java`, `Visits.java`, `VisitPayments.java`, `BookingOptions.java` and `phase-05-booking-architecture.md` establish this distinction.
+
+Guests can browse salon detail, but live booking routes require a signed-in CUSTOMER. The salon-detail entry passes a slug and optional service/staff query values. HTTP options are authoritative for service/staff compatibility and readiness. The live flow supports multiple compatible services with one assigned barber, AUTO/ANY/FASTEST or specific staff preferences, and server-assigned chair. Customers do not choose a chair. The API returns dated slots and server quotes; the browser must not synthesize availability or prices. Coupons, salon offers, notes, group guests (up to five when enabled), sequential/parallel group preview, and repeat-booking prefill exist. These should remain reachable in a redesign. The prototype image is visual guidance only; its currency, names, prices, dates and payment summary are illustrative.
+
+`GET /visits/options?slug=` returns `{offers,missing,unavailable}`. `POST /visits/slots` accepts `{pick,date}` and returns quotes. `POST /visits/quote` re-quotes a pick. `POST /visits` accepts a hold with UUID, pick, quoted price/release, instant flag and notes; `POST /visits/group` handles group preview and submission. Owner approval moves REQUESTED to PAY; instant booking starts in PAY. Payment order, verification and sync are server operations. The live UI redirects to `/account/bookings` after hold creation. Its current page title “Test checkout” and combined-step structure are UX issues for a later approved implementation, not proof of a live checkout at initial submission.
+
+The browser's `reviewPricing` contains a legacy fallback derived from `price` and `token`; redesign must prefer a current authoritative pricing breakdown and clearly label any fallback. The slot quote includes assigned barber and chair; a preference is not a promise until the server quote/hold pins allocation. Price/availability can change before reservation. The UUID is generated per live quote selection; backend idempotency binds retry payload. Server deadlines and state, not a client countdown, determine hold validity. Query invalidation is currently manual (`slots`/`review` cleared on service, staff, date, offer change). Review data and group preview also need invalidation on guest/notes changes.
+
+Cancellation is supported for eligible future single appointments, with refund processing where applicable. Customer reschedule is supported for eligible future non-group ONLINE REQUESTED/CONFIRMED visits; owner proposal and customer accept/reject also exist. Group moves require cancellation and a new group request. A proposal does not hold the alternate slot. Refund status is shown on appointment rows; no promise of instant refund is warranted. Local live backend connectivity and the technical API banner were explicitly deferred; this review did not investigate them.
+
+## Existing documents consulted
+
+`phase-10a-design-system.md`, `phase-10-frontend-performance-budget.md`, `phase-10c2-discovery-implementation.md`, `phase-10c3-salon-detail-implementation.md`, `phase-07-final-acceptance-report.md`, `phase-08b-application-security.md`, `phase-08c-backend-reliability.md`, `phase-05-booking-architecture.md`, `future-booking-service-extraction.md`, `gullygroom-master-outstanding-work.csv`, `gullygroom-remaining-implementation-roadmap.md`.
+
+## Skills consulted
+
+Frontend-developer, frontend-architecture, anti-slop-design, design-research-check, interface-review, ui-visual-validator, accessibility-compliance-accessibility-audit, e2e-testing, api-security-best-practices, logic-lens and frontend-lighthouse. Source/design guidance was applied; no browser audit, performance audit or E2E run was performed.
