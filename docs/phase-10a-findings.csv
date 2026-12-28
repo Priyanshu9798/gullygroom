@@ -1,0 +1,11 @@
+id,area,status,source_evidence,impact_or_limit,next_action
+GG-P10A-01,Frontend architecture,SOURCE_VERIFIED,"Both apps React 19 Vite 8 Tailwind 4 React Router 7 React Query 5; shared-like duplicated CSS/components",Migration can drift across apps,Approve narrow existing-token and component pilot
+GG-P10A-02,Route and role inventory,SOURCE_VERIFIED,"63 source-defined routes after expanding owner/admin loops",Routes are not browser acceptance,Preserve role guards and verify affected journeys after implementation
+GG-P10A-03,Data modes,SOURCE_VERIFIED,"Customer App and client switch HTTP versus mock; mock state uses localStorage",Mock data cannot stand in for production integration,Keep real HTTP flows and security semantics
+GG-P10A-04,Typography,SOURCE_VERIFIED,"DM Sans and Manrope loaded through Google Fonts links",Actual transfer and fallback not measured,Prefer existing fonts pending approval and browser trace
+GG-P10A-05,Accessibility,PARTIAL,"Semantic elements focus-visible and reduced-motion CSS exist",Keyboard screen reader reflow and complete state contrast untested,Audit actual routes in working browser
+GG-P10A-06,Color candidates,PROPOSED,"Calculated sRGB ratios include white on leaf 3.58:1",That pair fails 4.5:1 normal text,Use measured dark text and approve semantic tokens before code
+GG-P10A-07,Motion and chair,ASSESSMENT_APPROVED,"3D/WebGL assessment requested first; no Motion GSAP or 3D dependency exists",Runtime smoothness and assets unverified,Assess 3D against CSS and sequence options before separate implementation decision
+GG-P10A-08,Browser acceptance,BLOCKED,"Phase09E1 Chrome and Edge fail minimal page",No visual or Core Web Vitals acceptance,Resolve isolated browser runtime separately
+GG-P10A-09,Performance budget,PROPOSED,"Phase10 media targets and Phase09C entry chunk measured only as build output",Actual navigation bytes and image selection absent,Measure cold/warm routes before acceptance
+GG-P10A-10,Existing lint debt,OPEN,"Administrator lint had 52 formatting errors and two warnings in unchanged files",Not a Phase10A regression,Resolve separately without broad cleanup in design pilot
