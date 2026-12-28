@@ -1,0 +1,28 @@
+feature,status,route_or_component,source_or_field,limitation
+Public routes,SUPPORTED,App.jsx /shops and /shops/:shopId,React Router,Existing routes remain unchanged
+Location selection,PARTIAL,shared/shell.jsx and Discovery area filter,URL area maps to API locality,Fixed demo neighborhoods and no verified device geolocation
+Salon name search,SUPPORTED,catalog.jsx SearchBar,GET /shops q,220 ms suggestions and 260 ms live search coordination
+Service search,MOCK ONLY,catalog.jsx SearchBar,HTTP GET /shops q searches shop name only,Placeholder must not promise live service search
+Service categories,PARTIAL,home.jsx and catalog.jsx,Mock category filter; HTTP client sends category but PublicShopController has no category parameter,Do not show category as authoritative HTTP filter until contract exists
+Price filter,MOCK ONLY,catalog.jsx filters,maxPrice is not sent by HTTP api.list,No live price filter or listing price summary
+Rating filter,SUPPORTED,catalog.jsx and api.list,GET /shops minimumRating,Live HTTP control currently exposes minimum stars
+Amenities filter,API AVAILABLE,PublicShopController and api.list,GET /shops amenity and GET /amenities,No live UI currently wired to available amenity catalogue
+Salon type filter,SUPPORTED,catalog.jsx and api.list,GET /shops shopType,Existing public enum values
+Sorting,PARTIAL,catalog.jsx and api.list,GET /shops topRated,Distance and price sort choices are not honored in HTTP mode
+Pagination,SUPPORTED,catalog.jsx useInfiniteQuery,GET /shops page and size 20,Load more rather than numbered navigation
+Result count,SUPPORTED,catalog.jsx and PageResponse,totalElements,Only loaded saved salons can be counted locally
+Salon images,SUPPORTED,ShopCard and Photo,cover and coverDelivery,Use honest fallback and existing responsive delivery
+Gallery,SUPPORTED,catalog.jsx and Directory,GET /shops/{slug}/media,Gallery may be empty or fail independently
+Ratings and counts,SUPPORTED,ShopCard and PublishedReviews,reputation and GET /shops/{slug}/reviews,Detail response does not itself contain reputation
+Favourites,SUPPORTED,catalog.jsx and useFavorites,Authenticated favourite API,Guest action requires sign-in
+Services prices durations,SUPPORTED,Directory,GET /shops/{slug}/services,Listing summary has no service prices or durations
+Staff profiles,SUPPORTED,Directory,GET /shops/{slug}/staff,Only bookable staff appear
+Opening hours,SUPPORTED,catalog.jsx ShopDetail,businessHours on detail response,Unavailable fallback required
+Availability,BOOKING ONLY,booking/wizard.jsx,Authoritative booking availability,Do not infer availability from listing or hours
+Amenities,SUPPORTED IN DETAIL RESPONSE,ShopDtos.PublicShopDetailResponse,amenities,Current detail UI does not surface them
+Offers,NOT VERIFIED,catalog.jsx public routes,No public summary or detail offer field,Do not invent offer badges
+Verification,NOT VERIFIED,catalog.jsx public routes,Active public status only,Approval alone is not a consumer verification badge
+Directions,MOCK DETAIL ONLY,catalog.jsx,Google Maps search link from mock address,No confirmed HTTP detail directions control
+Sharing,NOT IMPLEMENTED,catalog.jsx,Shareable URL from browser,No explicit share action
+Booking entry,SUPPORTED,catalog.jsx and Directory,/booking/:shopId/services,Keep existing prerequisites and availability checks
+Mobile navigation,SUPPORTED,shared/shell.jsx,Existing role-sensitive bottom navigation,Do not add a second navigation bar

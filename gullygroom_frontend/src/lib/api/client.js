@@ -395,7 +395,7 @@ export function normalizeShop(shop, businessHours = shop.businessHours) {
     websiteUrl: shop.websiteUrl ?? null,
     businessRegNumber: shop.businessRegNumber ?? null,
     description: shop.description || "",
-    image: shop.shopType === "LADIES" ? "ladies" : shop.shopType === "GENTS" ? "gents" : "unisex",
+    image: null, // A missing live cover must not be replaced with editorial stock imagery.
     gallery: [],
     approval: hasLifecycleStatus ? shop.status : null,
     operational: hasLifecycleStatus ? shop.status : null,
@@ -455,7 +455,7 @@ function mapShop(shop) {
     phone: shop.contactMobile ?? "",
     websiteUrl: shop.websiteUrl ?? null,
     description: shop.description ?? "",
-    image: shop.shopType === "LADIES" ? "ladies" : shop.shopType === "GENTS" ? "gents" : "unisex",
+    image: null, // Public salons without a cover use the original illustration.
     gallery: [],
     approval: "APPROVED",
     operational: "ACTIVE",

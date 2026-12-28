@@ -69,28 +69,34 @@
   --color-warning-surface: var(--warning-surface);
   --color-overlay: var(--overlay);
   --color-brand-orange: var(--brand-orange);
+  --color-primary-hover: var(--primary-hover);
+  --color-decorative-orange: var(--decorative-orange);
+  --color-botanical-accent: var(--botanical-accent);
 }
 
 :root {
   --radius: 0.5rem;
-  --background: oklch(0.982 0.006 85);
-  --foreground: oklch(0.235 0.012 65);
+  --background: oklch(0.997231 0.002847 84.559);
+  --foreground: oklch(0.260325 0 0);
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.48 0.15 41);
+  --primary: oklch(0.554510 0.177508 37.549);
   --primary-foreground: oklch(1 0 0);
-  --brand-orange: oklch(0.705 0.191 47.6);
-  --secondary: oklch(0.953 0.013 80);
+  --brand-orange: oklch(0.673245 0.190255 41.337);
+  --primary-hover: oklch(0.495422 0.160008 37.257);
+  --decorative-orange: oklch(0.722956 0.179773 42.361);
+  --botanical-accent: oklch(0.592139 0.047056 138.765);
+  --secondary: oklch(0.985633 0.008351 56.317);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.952 0.007 80);
-  --muted-foreground: oklch(0.52 0.016 65);
-  --accent: oklch(0.947 0.024 65);
+  --muted: oklch(0.975752 0.015143 61.349);
+  --muted-foreground: oklch(0.495639 0.010114 67.592);
+  --accent: oklch(0.959375 0.024459 57.676);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.9 0.012 80);
+  --border: oklch(0.936016 0.006909 67.741);
   --input: var(--border);
   --ring: var(--primary);
   --hero-foreground: oklch(0.995 0.002 85);
@@ -159,7 +165,7 @@ button {
 .site-header {
   height: 88px;
   border-bottom: 1px solid var(--border);
-  background: var(--background);
+  background: var(--card);
   display: flex;
   align-items: center;
 }
@@ -3122,7 +3128,7 @@ select,
 /* Phase 10 dashboard foundations: scoped to authenticated workspaces. */
 .workspace-mobile-menu { display: none; }
 .workspace {
-  background: #fffcf7;
+  background: #fffefc;
 }
 .workspace-sidebar {
   background: #fff;
@@ -3133,7 +3139,7 @@ select,
   font-size: 0.875rem;
 }
 .workspace-links a:hover {
-  background: #fff4e8;
+  background: #fff5ed;
   color: #242424;
 }
 .workspace-links a:focus-visible,
@@ -3143,7 +3149,7 @@ select,
   outline-offset: 2px;
 }
 .workspace-links a.active {
-  background: #fff4e8;
+  background: #ffeee2;
   color: #9e3108;
 }
 .workspace-main {
@@ -3166,7 +3172,7 @@ select,
   margin-bottom: 12px;
 }
 .dashboard-section--priority {
-  border: 1px solid #eae4dc;
+  border: 1px solid #ede9e5;
   border-radius: 14px;
   background: #fff;
   padding: clamp(16px, 2vw, 24px);
@@ -3181,9 +3187,9 @@ select,
   justify-content: space-between;
   gap: 16px;
   padding: 22px;
-  border: 1px solid #eae4dc;
+  border: 1px solid #ede9e5;
   border-radius: 14px;
-  background: #fff4e8;
+  background: #fff5ed;
 }
 .dashboard-discovery h2 {
   font-size: 1.2rem;

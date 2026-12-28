@@ -1,0 +1,25 @@
+# Phase 10C.1 salon detail design proposal
+
+**Design review only.** The approved direction is a premium editorial profile with a sticky mobile booking action. The proposed screen keeps `/shops/:shopId` and `/booking/:shopId/services`; no booking or detail source is changed here.
+
+## Existing data and component hierarchy
+
+`App.jsx` mounts `ShopDetail` in `catalog.jsx`. HTTP mode fetches `api.shop(slug)` from `GET /shops/{slug}` and public media from `/shops/{slug}/media`; `Directory` fetches services, staff and chairs from their existing public subroutes. `PublishedReviews` fetches actual published reviews. `mapShop` exposes identity, address, contact, description, amenities, hours, policy and cover; the HTTP detail response has no reputation field, so the review section must own its independently fetched rating and count. Media and service requests can fail separately. The mock detail has richer gallery, section anchors, service selection and booking summary; the HTTP detail currently uses simpler columns plus `Directory`. Do not design as if mock next-slot data are available in HTTP mode.
+
+Desktop hierarchy: public header → back/breadcrumb → salon media hero (cover plus gallery only if supplied) → identity and address → concise section navigation → service menu with actual prices and durations → about/hours/amenities → bookable team → gallery and genuine reviews. A booking panel may sit beside the service menu, within its content region, if it only reflects already selected services and existing route semantics. The primary CTA enters the service step; it does not preselect a fictitious slot or total. Existing public contact/website details may appear only when supplied. A directions link can be based on a real address after URL and fallback review; share action is not currently implemented.
+
+Mobile hierarchy: back and favourite → responsive cover/gallery → salon name → actual location and review summary when available → Services / About / Gallery / Reviews anchor navigation → service rows → genuine editorial gallery and team where available → about/hours/amenities → reviews. Services come first, as in the user's reference. Show name, duration, actual price and an existing Choose this service link; no cart or multi-service flow is invented. A simple illustration may mark a category, but every service retains readable text. The gallery is a section, not fabricated imagery. When there are no media items, use the existing honest fallback and omit empty thumbnails.
+
+## Sticky booking action
+
+The proposed mobile bar says **Book appointment** and links to the existing `/booking/{slug}/services` step. It is scoped to the detail route, above the bottom safe area, with page padding equal to its measured height. To avoid two competing fixed bars, suppress the existing public bottom navigation on this detail route **only after separate layout approval and browser confirmation**; the header back link and normal routes remain available. This is a proposed navigation presentation change, not an approved behavior change. If hiding that nav is rejected, use a nonfixed in-flow CTA plus the existing nav. The bar must not cover service links, review content, keyboard focus or the viewport when the on-screen keyboard is open. If the salon or booking action is unavailable, keep the existing disabled/unavailable semantics and explain why; do not treat missing slot data as availability. In desktop, no fixed viewport CTA is needed.
+
+## States, media and performance
+
+Initial detail loading may reuse a fresh listing cover as the current implementation does; reserve image geometry. For 404/unlisted salons, show the existing Explore salons recovery link. Independent media errors offer retry without hiding services. Missing ratings show no stars; no reviews show an honest empty state; no services show the current service-menu empty state. Authentication-required favourite actions retain sign-in behavior. Booking prerequisites, authoritative availability, payment and session behavior stay unchanged.
+
+Use salon-owned media from the existing API, not the unlicensed editorial homepage photography as a live salon cover. Preserve `Photo`, `OptimizedImage`, srcset/sizes, lazy loading and the first hero image's current priority. Do not fetch all review or media pages to build decorative counts. Keep movement subtle, functional and reduced-motion aware. Avoid Three.js on detail. Browser image bytes, CLS, LCP and sticky overlap have not been measured. All new category SVGs need original provenance and release rights.
+
+## Accessibility and acceptance
+
+Section anchors have meaningful headings, visible focus and scroll offset. Gallery controls have accessible names and keyboard operation. Favourite communicates pressed state. Price and duration are text; controls target about 44 px on mobile. Review 320–1440 px, long names/addresses, empty services/reviews, failed photos, safe areas, zoom and keyboard. Source inspection and the attached sketches establish direction only; rendered visual and WCAG 2.2 AA acceptance remain pending.

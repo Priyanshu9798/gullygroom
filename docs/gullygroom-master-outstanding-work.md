@@ -20,6 +20,8 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 
 **Production-blocking entries:** 25. A production-blocking flag records a gate that must be addressed for release; conditional architecture choices are not blockers.
 
+Phase 10C.2–10C.4 adds local discovery/detail source, focused passing tests and a customer build. Chrome and Edge failed before route screenshots, and no connected backend browser acceptance was performed. Thus GG-OUT-039 remains PARTIAL, GG-OUT-048/049 remain OPEN, GG-OUT-051 remains BLOCKED and all 52 existing entries retain their statuses. The [Phase 10C responsive report](phase-10c4-responsive-verification.md) states the exact test executions and browser evidence. The next action is an isolated browser plus disposable local backend review; a Git checkpoint is a separate phase.
+
 ## Outstanding items by category
 
 | Category | IDs and current status |
@@ -115,3 +117,7 @@ The customer app's existing bottom navigation now uses supported primary destina
 ## Safe local checkpoint asset boundary
 
 The reproducible homepage now defaults to the original static SVG chair. The untracked user-supplied GLB is loaded only with an explicit local environment opt-in; a production build with that file absent passed and emitted no GLB. Search and salon discovery passed focused routing checks. GG-OUT-050 remains PARTIAL for the optional local 3D pilot; GG-OUT-051 remains BLOCKED until chair and editorial-image rights are established. A Git checkpoint changes no visual, accessibility, performance, security or production acceptance status. All 52 entries and 25 production blockers remain.
+
+## Phase 10C.1 design and colour correction update
+
+The [feature inventory](phase-10c1-discovery-feature-inventory.csv), [discovery proposal](phase-10c1-discovery-design-proposal.md), [detail proposal](phase-10c1-salon-detail-design-proposal.md), [four wireframes](phase-10c1-responsive-wireframes.md) and [implementation plan](phase-10c1-implementation-plan.md) are source-level design preparation. The user approved compact cards, inline expandable filters, editorial detail, original category artwork and a proposed sticky mobile booking CTA; the complete discovery and detail layouts still need separate approval. The [global palette correction](phase-10c1-colour-correction.md) updates customer and administrator CSS. Local Chrome rendered customer desktop and emulated mobile homepage screenshots on the production preview; the backend was unavailable, and computed colours, dashboard surfaces, full desktop/mobile visual approval and WCAG journeys remain unverified. HTTP listing does not provide prices or service categories, and its search matches salon name only. GG-OUT-039 remains PARTIAL; GG-OUT-048/049 remain OPEN; GG-OUT-018–020 remain BLOCKED; GG-OUT-050 remains PARTIAL; GG-OUT-051 remains BLOCKED; GG-OUT-052 remains PARTIAL. All 52 IDs, 19 BLOCKED statuses and 25 production blockers remain. No booking, financial, backend or hosted gate has closed.

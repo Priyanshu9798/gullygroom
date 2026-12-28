@@ -1,6 +1,14 @@
 # Phase 10A proposed design system
 
-**Proposal; no token is approved or applied.** Direction: modern Indian grooming marketplace with vintage luxury cues. Use warm editorial space and real salon photography where authorized, while keeping search, booking, price, status and access controls prominent. Avoid invented reviews, distance, availability, verification or revenue metrics. The existing Tailwind 4/OKLCH token system is the migration surface; do not create a parallel component library.
+## Phase 10C approved catalogue application
+
+The approved customer discovery and detail implementation uses the corrected near-white semantic surfaces and orange action tokens. Discovery uses compact 1/2/3-column cards and an inline disclosure; detail uses a selective Georgia editorial serif for salon/profile headings, retaining DM Sans/Manrope for controls and data. The original SVG category marks and missing-photo illustration are recorded in [Phase 10C assets](phase-10c-assets.md). This is source/build/test evidence, not browser visual or WCAG acceptance; the local headless browser failed before screenshots.
+
+## Approved Phase 10C.1 colour correction (28 December 2026)
+
+The original candidate swatches and contrast calculations below are historical Phase 10A planning evidence, not the current application palette. The user reviewed the running homepage and approved a fresher system: page and hero `#FFFEFC`, navigation and cards `#FFFFFF`, secondary section `#FFF9F5`, soft peach `#FFF5ED`, selected surface `#FFEEE2`, brand orange `#F26322`, decorative orange `#FF783D`, white-text action `#C43F0C` with hover `#A93408`, text `#242424` and `#66615C`, border `#EDE9E5`, optional botanical `#70856A`. The approximate 80/12/8 white/peach/accent balance is visual guidance. Existing customer and administrator Tailwind 4 OKLCH semantic tokens are the implementation source. Preserve semantic success, warning, error and financial colours. Fresh orange is decorative or large-text emphasis; compact controls use the darker action colour. Browser computed-colour and contrast review remains pending.
+
+**Historical Phase 10A proposal; the swatches in this section are superseded by the approved correction above.** Direction: modern Indian grooming marketplace with vintage luxury cues. Use warm editorial space and real salon photography where authorized, while keeping search, booking, price, status and access controls prominent. Avoid invented reviews, distance, availability, verification or revenue metrics. The existing Tailwind 4/OKLCH token system is the migration surface; do not create a parallel component library.
 
 ## Color and contrast candidates
 

@@ -2,6 +2,7 @@ import { PublishedReviews } from "@/VisitReview";
 import { useFavorites } from "@/lib/favourites";
 import { useState } from "react";
 import OptimizedImage from "@/features/media/OptimizedImage";
+import { GroomingMark } from "@/features/public/GroomingArtwork";
 import { Link } from "react-router-dom";
 import { apiBaseUrl } from "@/config/brand";
 import { Card, Load } from "./common";
@@ -40,7 +41,7 @@ function Gallery({ items, label }) {
     </section>
   );
 }
-export function Directory({ slug, media = [] }) {
+export function Directory({ slug, media = [], showGallery = true }) {
   const photo = (kind, target) => media.find((m) => m.kind === kind && m.target === target);
   const root = "/shops/" + encodeURIComponent(slug);
   const services = useResource(root + "/services");
@@ -51,13 +52,18 @@ export function Directory({ slug, media = [] }) {
   const chairs = useResource(root + "/chairs");
   return (
     <div id="service-menu" className="grid gap-4 mt-6">
-      <Gallery label="Salon gallery" items={media.filter((m) => m.kind === "GALLERY")} />
+      {showGallery && (
+        <Gallery label="Salon gallery" items={media.filter((m) => m.kind === "GALLERY")} />
+      )}
       <Card title="Service menu">
         <Load query={services}>
           {(rows) =>
             rows.length ? (
               rows.map((s) => (
                 <div key={s.id} className="flex gap-4 border-t pt-3">
+                  <span className="salon-service-icon" aria-hidden="true">
+                    <GroomingMark kind={s.category || s.name} />
+                  </span>
                   {photo("SERVICE", s.id) ? (
                     <OptimizedImage
                       alt={s.name}

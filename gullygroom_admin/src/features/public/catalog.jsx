@@ -1239,7 +1239,7 @@ export function ShopDetail({ id: propId }) {
               <p>Hours unavailable</p>
             )}
             <Link
-              className="inline-block rounded-xl bg-orange-600 text-white px-5 py-3"
+              className="inline-block rounded-xl bg-primary text-primary-foreground hover:bg-primary-hover px-5 py-3"
               to={buildBookingUrl(shop.slug || id, "services")}
             >
               Book appointment

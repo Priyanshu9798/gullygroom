@@ -1,0 +1,8 @@
+id,area,status,evidence,remaining_action
+GG-10C-01,Discovery HTTP filters,PARTIAL,"Existing q/city/locality/type/amenity/minimumRating/topRated contract; two synthetic connected UI tests pass","Run real local API filter matrix and browser review"
+GG-10C-02,Live listing media,PARTIAL,"Stock-image substitution removed; original inline fallback used; build passes","Verify loaded and broken-image states in rendered browser"
+GG-10C-03,Detail data and booking,PARTIAL,"Separate detail/media/services/staff/reviews preserved; three focused tests pass","Run connected local data and booking handoff journeys"
+GG-10C-04,Gallery and share,PARTIAL,"Radix dialog and Web Share/Clipboard fallback implemented; focused control/failure tests pass","Browser keyboard focus return swipe share success/cancellation and copy success"
+GG-10C-05,Responsive visual and accessibility,BLOCKED,"Chrome and Edge GPU-process failure before screenshot at 390 px","Recover isolated browser and inspect eight required widths plus WCAG 2.2 AA journeys"
+GG-10C-06,Backend search enhancements,DEFERRED,"Current GET /shops lacks service/category/price/distance/open-now support","Separate product/contract decision before implementation"
+GG-10C-07,Asset rights,BLOCKED,"New SVG code artwork is original; existing editorial photographs and optional GLB rights unresolved","Obtain documented release rights or approved replacements"

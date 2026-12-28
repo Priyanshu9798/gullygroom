@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { AppRoutes } from "@/App";
+import { Shell } from "@/components/shared/shell";
 import { api, snapshot } from "@/lib/api/client";
 
 function renderApp(initialEntries) {
@@ -50,6 +51,7 @@ describe("App routing & dynamic discovery features", () => {
   it("renders discovery sliders, neighborhood filters, and smart occasion planner on /shops", async () => {
     renderApp(["/shops"]);
     expect(await screen.findByRole("heading", { name: /Salons in Jabalpur/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Filters/i }));
     expect(
       screen.getByRole("slider", { name: /Maximum distance in kilometers/i }),
     ).toBeInTheDocument();
@@ -66,6 +68,38 @@ describe("App routing & dynamic discovery features", () => {
       await screen.findByText(/Studio 23 — Hair & Co\./i, {}, { timeout: 5000 }),
     ).toBeInTheDocument();
   }, 15000);
+
+  it("keeps the mock catalogue's supported category controls and compact salon cards", async () => {
+    renderApp(["/shops"]);
+    expect(await screen.findByRole("heading", { name: /Salons in Jabalpur/i })).toBeInTheDocument();
+    const haircut = screen.getByRole("button", { name: "Haircut" });
+    fireEvent.click(haircut);
+    expect(haircut).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() =>
+      expect(document.querySelector(".discovery-compact-grid")).toBeInTheDocument(),
+    );
+  });
+
+  it("replaces the public mobile bottom navigation only on a salon detail route", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/shops/1"]}>
+          <Shell>
+            <AppRoutes />
+          </Shell>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: /The Gentleman’s Studio/i }),
+    ).toBeInTheDocument();
+    expect(document.querySelector('nav[aria-label="Mobile navigation"]')).toHaveAttribute("hidden");
+    expect(document.querySelector(".salon-mobile-book a")).toHaveAttribute(
+      "href",
+      "/booking/1/services",
+    );
+  });
 
   it("renders rating breakdown and lets a customer submit a review after a completed visit", async () => {
     await api.command({ kind: "demoLogin", role: "CUSTOMER" });

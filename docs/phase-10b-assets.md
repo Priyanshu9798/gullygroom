@@ -1,5 +1,7 @@
 # Phase 10B local asset inventory
 
+Phase 10C adds only original inline SVG code artwork for grooming categories and the honest missing-live-photo fallback. See [Phase 10C assets](phase-10c-assets.md). Existing editorial-photo and optional GLB rights remain unresolved.
+
 | Asset | Purpose | Source | Size | Rights / optimization |
 | --- | --- | --- | ---: | --- |
 | `gullygroom_frontend/public/barber-chair.glb` | Optional local desktop cinematic chair | User supplied model via the standalone prototype | 913,980 B | Distribution license unverified; excluded from Git; loading requires local `VITE_ENABLE_CHAIR_GLB=true` opt-in |

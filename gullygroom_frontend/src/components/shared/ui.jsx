@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { shopImages, images, variants } from "@/features/media/presets";
 import OptimizedImage from "@/features/media/OptimizedImage";
+import { SalonPhotoFallback } from "@/features/public/GroomingArtwork";
+import { dataMode } from "@/config/brand";
 
 // A salon photo, with an editorial placeholder fallback if an uploaded or remote image fails to load.
 export function Photo({
@@ -23,19 +25,22 @@ export function Photo({
   const sources = custom
     ? shop.cover
     : variants[Object.keys(images).find((k) => images[k] === src)];
-  const placeholder = (
-    <div
-      className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-secondary p-4 text-center text-muted-foreground ${className}`}
-      role="img"
-      aria-label={`${shop.name} photo placeholder`}
-    >
-      <span className="grid h-11 w-11 place-items-center rounded-full bg-card text-primary shadow-xs">
-        <Scissors size={20} />
-      </span>
-      <span className="text-xs font-semibold text-foreground">{shop.name}</span>
-      {shop.area && <span className="text-[11px] text-muted-foreground">{shop.area}</span>}
-    </div>
-  );
+  const placeholder =
+    dataMode === "http" ? (
+      <SalonPhotoFallback name={shop.name} className={className} />
+    ) : (
+      <div
+        className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-secondary p-4 text-center text-muted-foreground ${className}`}
+        role="img"
+        aria-label={`${shop.name} photo placeholder`}
+      >
+        <span className="grid h-11 w-11 place-items-center rounded-full bg-card text-primary shadow-xs">
+          <Scissors size={20} />
+        </span>
+        <span className="text-xs font-semibold text-foreground">{shop.name}</span>
+        {shop.area && <span className="text-[11px] text-muted-foreground">{shop.area}</span>}
+      </div>
+    );
   if (!src) return placeholder;
 
   return (

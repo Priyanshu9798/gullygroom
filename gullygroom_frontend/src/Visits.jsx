@@ -13,7 +13,8 @@ const when = (value) =>
     dateStyle: "medium",
     timeStyle: "short",
   }) + " IST";
-const button = "rounded-xl bg-orange-700 px-4 py-2 text-white font-semibold disabled:opacity-50";
+const button =
+  "rounded-xl bg-primary px-4 py-2 text-primary-foreground font-semibold disabled:opacity-50";
 const card = "grid gap-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm";
 const labels = {
   REQUESTED: "Waiting for owner",

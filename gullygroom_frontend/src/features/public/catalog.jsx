@@ -26,6 +26,8 @@ import { request } from "@/lib/api/client";
 import { withGallery } from "@/features/media/presets";
 import { Photo, Empty, ErrorState, StatusBadge, Modal } from "@/components/shared/ui";
 import { Directory } from "@/features/operations/directory";
+import { PublicShopDetail } from "./PublicShopDetail";
+import { GroomingMark } from "./GroomingArtwork";
 import { ShopReviews } from "./reviews";
 import { useStore } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
@@ -85,7 +87,13 @@ function buildShopsUrl(nextFilters) {
 }
 
 // The search box with instant suggestions and optional live filter-as-you-type.
-export function SearchBar({ initial = "", hero = false, live = false, onSearch }) {
+export function SearchBar({
+  initial = "",
+  hero = false,
+  live = false,
+  onSearch,
+  placeholder = "Salon, service or area…",
+}) {
   const [text, setText] = useState(initial);
   const [focused, setFocused] = useState(false);
   const [debounced, setDebounced] = useState("");
@@ -141,8 +149,8 @@ export function SearchBar({ initial = "", hero = false, live = false, onSearch }
     >
       <Search size={18} />
       <input
-        aria-label="Search salons, services or areas"
-        placeholder="Salon, service or area…"
+        aria-label={dataMode === "http" ? "Search salon names" : "Search salons, services or areas"}
+        placeholder={placeholder}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -151,9 +159,9 @@ export function SearchBar({ initial = "", hero = false, live = false, onSearch }
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 150)}
         role="combobox"
-        aria-expanded={focused && debounced.length > 1}
-        aria-controls="search-suggestions"
-        aria-autocomplete="list"
+        aria-expanded={dataMode === "mock" ? focused && debounced.length > 1 : undefined}
+        aria-controls={dataMode === "mock" ? "search-suggestions" : undefined}
+        aria-autocomplete={dataMode === "mock" ? "list" : undefined}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") {
             e.preventDefault();
@@ -184,7 +192,7 @@ export function SearchBar({ initial = "", hero = false, live = false, onSearch }
         {hero ? "Find a salon" : "Search"}
         <ArrowRight size={14} />
       </Button>
-      {focused && debounced.length > 1 && (
+      {state && focused && debounced.length > 1 && (
         <div className="suggestions" id="search-suggestions" role="listbox">
           {suggestions.length ? (
             suggestions.map((v, i) => (
@@ -215,7 +223,7 @@ export function SearchBar({ initial = "", hero = false, live = false, onSearch }
 }
 
 // One salon shown as a card: photo, favorite toggle, name, live status, rating and starting price.
-export function ShopCard({ shop, eager = false }) {
+export function ShopCard({ shop, eager = false, compact = false }) {
   const state = useStore();
   const now = useLiveNow();
   const { isFavorite, toggleFavorite, saving, needsLogin } = useFavorites([[shop.id]]);
@@ -232,6 +240,63 @@ export function ShopCard({ shop, eager = false }) {
     dataMode === "http" && !shop.hours
       ? { badge: "Hours unavailable", detail: "" }
       : shopOpenSummary(shop, now);
+
+  if (compact) {
+    const reviewCount = dataMode === "http" ? Number(shop.reputation?.votes ?? 0) : r.count;
+    const reviewAverage = dataMode === "http" ? shop.reputation?.average : r.average;
+    return (
+      <article className="shop-card shop-card--compact">
+        <Link
+          className="shop-card--compact-photo"
+          to={`/shops/${shop.id}`}
+          aria-label={`View ${shop.name}`}
+        >
+          <Photo
+            shop={shop}
+            thumbnail
+            eager={eager}
+            sizes="(max-width: 480px) 112px, (max-width: 960px) 45vw, 380px"
+          />
+        </Link>
+        <div className="shop-card--compact-info">
+          <div className="shop-card--compact-title">
+            <h3>
+              <Link to={`/shops/${shop.id}`}>{shop.name}</Link>
+            </h3>
+            <button
+              type="button"
+              className={`favorite-btn ${saved ? "saved" : ""}`}
+              disabled={saving}
+              aria-pressed={saved}
+              aria-label={
+                needsLogin
+                  ? `Sign in to save ${shop.name}`
+                  : saved
+                    ? `Remove ${shop.name} from saved`
+                    : `Save ${shop.name}`
+              }
+              onClick={() => toggleFavorite(shop.id)}
+            >
+              <Heart size={17} />
+            </button>
+          </div>
+          <p className="shop-card--compact-meta">
+            {shop.area || shop.address || "Location unavailable"} ·{" "}
+            {reviewCount > 0 && reviewAverage != null
+              ? `${Number(reviewAverage).toFixed(1)} (${reviewCount})`
+              : "Rating unavailable"}
+          </p>
+          {dataMode === "mock" && min !== null && (
+            <p className="shop-card--compact-meta">Services from {money(min)}</p>
+          )}
+          <Link className="shop-card--compact-link" to={`/shops/${shop.id}`}>
+            {dataMode === "http" ? "View services and prices" : "View salon"}{" "}
+            <ArrowUpRight size={14} />
+          </Link>
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className="shop-card">
@@ -344,11 +409,279 @@ export function ShopCard({ shop, eager = false }) {
   );
 }
 
-// The salon list page with URL-synced filters, live search, saved filter, sorting and 'load more'.
-export function Discovery() {
+// The connected catalogue exposes only controls supported by the public search contract.
+export function PublicDiscovery() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filters = {
+    q: searchParams.get("q") || undefined,
+    area: searchParams.get("area") || undefined,
+    city: searchParams.get("city") || undefined,
+    type: searchParams.get("type") || undefined,
+    rating: searchParams.get("rating") ? Number(searchParams.get("rating")) : undefined,
+    amenity: searchParams.get("amenity") || undefined,
+    sort: searchParams.get("sort") === "rating" ? "rating" : undefined,
+  };
+  const saved = searchParams.get("saved") === "true";
+  const change = (key, value) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === undefined || value === "") next.delete(key);
+    else next.set(key, String(value));
+    next.delete("page");
+    setSearchParams(next);
+  };
+  const reset = () => {
+    const next = new URLSearchParams(searchParams);
+    ["area", "city", "type", "rating", "amenity", "saved", "page"].forEach((key) =>
+      next.delete(key),
+    );
+    setSearchParams(next);
+  };
+  const amenities = useQuery({
+    queryKey: ["public-amenities"],
+    queryFn: ({ signal }) => request("/amenities", { skipAuth: true, signal }),
+    staleTime: 300000,
+    retry: false,
+  });
+  const list = useInfiniteQuery({
+    queryKey: ["shops", filters],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => api.list({ ...filters, page: pageParam }, signal),
+    getNextPageParam: (last) => (last.hasNext ? last.page + 1 : undefined),
+    staleTime: 60000,
+  });
+  const fetched =
+    list.data?.pages
+      .flatMap((page) => page.items)
+      .filter((shop, index, all) => all.findIndex((other) => other.id === shop.id) === index) ?? [];
+  const { isFavorite } = useFavorites(fetched.map((shop) => [shop.id]));
+  const results = saved ? fetched.filter((shop) => isFavorite(shop.id)) : fetched;
+  const activeCount = [
+    filters.area,
+    filters.city,
+    filters.type,
+    filters.rating,
+    filters.amenity,
+    saved,
+  ].filter(Boolean).length;
+  const selectedAmenity = Array.isArray(amenities.data)
+    ? amenities.data.find((item) => item.code === filters.amenity)
+    : null;
+
+  return (
+    <main className="container-page discovery-page">
+      <header className="discovery-intro">
+        <p className="eyebrow">Explore your neighbourhood</p>
+        <h1>Find your next fresh look.</h1>
+        <p>Explore local salons and discover grooming that fits your style.</p>
+      </header>
+      <div className="discovery-search-row">
+        <div className="discovery-location">
+          <MapPin size={16} />
+          <span>{filters.city || brand.city}</span>
+        </div>
+        <SearchBar
+          live
+          initial={filters.q || ""}
+          placeholder="Search salon names"
+          onSearch={(value) => change("q", value.trim() || undefined)}
+        />
+      </div>
+      <div className="discovery-controls">
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={filtersOpen}
+          aria-controls="discovery-inline-filters"
+          onClick={() => setFiltersOpen((value) => !value)}
+        >
+          <SlidersHorizontal size={16} /> Filters{activeCount > 0 ? ` (${activeCount})` : ""}
+        </Button>
+        <label className="discovery-sort">
+          Sort{" "}
+          <select
+            aria-label="Sort salons"
+            value={filters.sort || "default"}
+            onChange={(event) =>
+              change("sort", event.target.value === "rating" ? "rating" : undefined)
+            }
+          >
+            <option value="default">Recommended</option>
+            <option value="rating">Top rated</option>
+          </select>
+        </label>
+      </div>
+      <section
+        id="discovery-inline-filters"
+        className="discovery-inline-filters"
+        hidden={!filtersOpen}
+        aria-label="Salon filters"
+      >
+        <div className="discovery-filter-grid">
+          <label>
+            Salon type
+            <select
+              value={filters.type || ""}
+              onChange={(event) => change("type", event.target.value || undefined)}
+            >
+              <option value="">All types</option>
+              <option value="BARBER_SHOP">Barber shop</option>
+              <option value="GENTS">Men’s salon</option>
+              <option value="LADIES">Women’s salon</option>
+              <option value="UNISEX">Unisex salon</option>
+            </select>
+          </label>
+          <label>
+            Locality
+            <input
+              value={filters.area || ""}
+              placeholder="All localities"
+              onChange={(event) => change("area", event.target.value || undefined)}
+            />
+          </label>
+          <label>
+            Minimum rating
+            <select
+              value={filters.rating || ""}
+              onChange={(event) =>
+                change("rating", event.target.value ? Number(event.target.value) : undefined)
+              }
+            >
+              <option value="">Any rating</option>
+              {[1, 2, 3, 4, 5].map((value) => (
+                <option key={value} value={value}>
+                  {value}+ stars
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Amenity
+            <select
+              value={filters.amenity || ""}
+              disabled={amenities.isPending || amenities.isError || !amenities.data?.length}
+              onChange={(event) => change("amenity", event.target.value || undefined)}
+            >
+              <option value="">All amenities</option>
+              {(Array.isArray(amenities.data) ? amenities.data : [])
+                .filter((item) => item.active)
+                .map((item) => (
+                  <option key={item.id} value={item.code}>
+                    {item.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+        <div className="discovery-filter-bottom">
+          <label>
+            <input
+              type="checkbox"
+              checked={saved}
+              onChange={(event) => change("saved", event.target.checked ? "true" : undefined)}
+            />{" "}
+            Saved salons from loaded results
+          </label>
+          <Button type="button" variant="link" onClick={reset}>
+            Clear filters
+          </Button>
+        </div>
+        {amenities.isPending && <p role="status">Loading amenities…</p>}
+        {amenities.isError && (
+          <p role="alert">
+            Amenities unavailable.{" "}
+            <Button type="button" variant="link" onClick={() => amenities.refetch()}>
+              Retry
+            </Button>
+          </p>
+        )}
+        {Array.isArray(amenities.data) && amenities.data.length === 0 && (
+          <p>No amenities listed.</p>
+        )}
+      </section>
+      {activeCount > 0 && (
+        <div className="discovery-active-filters" aria-label="Active filters">
+          {[
+            ["type", filters.type],
+            ["area", filters.area],
+            ["rating", filters.rating && `${filters.rating}+ stars`],
+            ["amenity", selectedAmenity?.name || filters.amenity],
+            ["saved", saved && "Saved"],
+          ]
+            .filter(([, value]) => value)
+            .map(([key, value]) => (
+              <Button
+                type="button"
+                key={key}
+                variant="secondary"
+                size="sm"
+                onClick={() => change(key, undefined)}
+              >
+                {value}
+                <X size={13} />
+                <span className="sr-only">Clear {key}</span>
+              </Button>
+            ))}
+        </div>
+      )}
+      <div className="discovery-results-head">
+        <h2>Explore salons</h2>
+        <p role="status">
+          {list.isPending
+            ? "Loading salons…"
+            : saved
+              ? `${results.length} loaded saved salons`
+              : `${list.data?.pages[0]?.totalElements ?? 0} salons`}
+        </p>
+      </div>
+      {list.isPending ? (
+        <div className="discovery-compact-grid" aria-busy="true">
+          {[1, 2, 3].map((value) => (
+            <div className="skeleton-card" key={value} />
+          ))}
+        </div>
+      ) : list.isError ? (
+        <ErrorState error={list.error} retry={() => void list.refetch()} />
+      ) : results.length ? (
+        <>
+          <div className="discovery-compact-grid">
+            {results.map((shop, index) => (
+              <ShopCard key={shop.id} shop={shop} compact eager={index === 0} />
+            ))}
+          </div>
+          {list.hasNextPage && (
+            <div className="discovery-load-more">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={list.isFetchingNextPage}
+                onClick={() => void list.fetchNextPage()}
+              >
+                {list.isFetchingNextPage ? "Loading…" : "Load more salons"}
+              </Button>
+            </div>
+          )}
+        </>
+      ) : (
+        <Empty
+          title="No salons match"
+          description="Try another name or clear your filters."
+          action={
+            <Button type="button" variant="outline" onClick={reset}>
+              Clear filters
+            </Button>
+          }
+        />
+      )}
+    </main>
+  );
+}
+
+// The demo catalogue retains richer mock-only discovery capabilities.
+function MockDiscovery() {
   const nav = useNavigate();
   const [searchParams] = useSearchParams();
-  const [mobile, setMobile] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const state = useStore();
 
   const filters = {
@@ -640,6 +973,25 @@ export function Discovery() {
           <MapPin className="text-primary hidden md:block" size={28} />
         </div>
         <SearchBar live initial={filters.q || ""} onSearch={(q) => change("q", q || undefined)} />
+        <div className="discovery-categories" aria-label="Grooming categories">
+          {[
+            ["Haircut", "haircut"],
+            ["Beard", "beard"],
+            ["Hair color", "color"],
+            ["Facial", "facial"],
+            ["Spa", "spa"],
+          ].map(([label, icon]) => (
+            <button
+              type="button"
+              key={label}
+              aria-pressed={filters.category === label}
+              onClick={() => change("category", filters.category === label ? undefined : label)}
+            >
+              <GroomingMark kind={icon} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
         <section className="ai-planner mt-3 sm:mt-4" aria-label="Smart occasion and day planner">
           <div className="ai-planner-head">
             <div className="flex items-center gap-2">
@@ -720,9 +1072,23 @@ export function Discovery() {
           )}
         </section>
       </div>
-      <div className="container-page discovery-layout">
-        <aside className="filter-rail">{filterControls}</aside>
+      <div className="container-page discovery-layout discovery-layout--inline">
         <main>
+          <section className="discovery-mock-filters" aria-label="Salon filters">
+            <Button
+              type="button"
+              variant="outline"
+              aria-expanded={filtersOpen}
+              aria-controls="mock-discovery-filter-panel"
+              onClick={() => setFiltersOpen((value) => !value)}
+            >
+              <SlidersHorizontal size={16} /> Filters
+              {activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </Button>
+            <div id="mock-discovery-filter-panel" hidden={!filtersOpen}>
+              {filterControls}
+            </div>
+          </section>
           {filters.ai ? (
             <div className="space-y-4">
               <div className="ai-intent-bar">
@@ -963,14 +1329,6 @@ export function Discovery() {
                   {list.isPending ? "…" : total} salons to explore
                 </span>
                 <div className="flex gap-2">
-                  <Button
-                    className="filter-mobile"
-                    variant="outline"
-                    onClick={() => setMobile(true)}
-                  >
-                    <SlidersHorizontal />
-                    Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
-                  </Button>
                   <select
                     aria-label="Sort salons"
                     value={filters.sort || "recommended"}
@@ -1019,9 +1377,9 @@ export function Discovery() {
                 <ErrorState error={list.error} retry={() => void list.refetch()} />
               ) : results.length ? (
                 <>
-                  <div className="shop-grid">
+                  <div className="discovery-compact-grid">
                     {results.map((shop, i) => (
-                      <ShopCard key={shop.id} shop={shop} eager={i === 0} />
+                      <ShopCard key={shop.id} shop={shop} compact eager={i === 0} />
                     ))}
                   </div>
                   <div className="text-center mt-8">
@@ -1055,12 +1413,12 @@ export function Discovery() {
           )}
         </main>
       </div>
-      <Modal title="Find your salon" open={mobile} onClose={() => setMobile(false)}>
-        {filterControls}
-        <Button onClick={() => setMobile(false)}>Show results</Button>
-      </Modal>
     </>
   );
+}
+
+export function Discovery() {
+  return dataMode === "http" ? <PublicDiscovery /> : <MockDiscovery />;
 }
 
 const detailSections = [
@@ -1072,7 +1430,7 @@ const detailSections = [
 ];
 
 // One salon's page: interactive gallery, services, earliest slot finder, team, hours and reviews.
-export function ShopDetail({ id: propId }) {
+function MockShopDetail({ id: propId }) {
   const params = useParams();
   const id = propId ?? params.shopId;
   const state = useStore();
@@ -1242,7 +1600,7 @@ export function ShopDetail({ id: propId }) {
               <p>Hours unavailable</p>
             )}
             <Link
-              className="inline-block rounded-xl bg-orange-600 text-white px-5 py-3"
+              className="inline-block rounded-xl bg-primary text-primary-foreground hover:bg-primary-hover px-5 py-3"
               to={buildBookingUrl(shop.slug || id, "services")}
             >
               Book appointment
@@ -1307,7 +1665,7 @@ export function ShopDetail({ id: propId }) {
   const toggle = (v) => setSelected((a) => (a.includes(v) ? a.filter((x) => x !== v) : [...a, v]));
 
   return (
-    <div className="container-page page-top">
+    <div className="container-page page-top mock-salon-detail">
       <div className="breadcrumbs">
         <Link to="/">Home</Link>
         <ChevronRight size={12} />
@@ -1628,6 +1986,17 @@ export function ShopDetail({ id: propId }) {
           </div>
         </aside>
       </div>
+      <div className="salon-mobile-book">
+        {shop.operational === "ACTIVE" ? (
+          <Button asChild>
+            <Link to={buildBookingUrl(id, "services", { services: selected.join(",") })}>
+              Book appointment
+            </Link>
+          </Button>
+        ) : (
+          <Button disabled>Book appointment</Button>
+        )}
+      </div>
       <Modal
         title={`${shop.name} gallery`}
         description="Salon photos."
@@ -1665,4 +2034,10 @@ export function ShopDetail({ id: propId }) {
       </Modal>
     </div>
   );
+}
+
+export function ShopDetail({ id: propId }) {
+  const params = useParams();
+  const id = propId ?? params.shopId;
+  return dataMode === "http" ? <PublicShopDetail id={id} /> : <MockShopDetail id={id} />;
 }
