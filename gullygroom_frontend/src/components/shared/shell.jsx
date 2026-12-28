@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Bell,
   Heart,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal, Confirm } from "./ui";
@@ -285,33 +286,127 @@ export function Shell({ children }) {
           </div>
         </footer>
       )}
-      <nav className="mobile-nav" aria-label="Mobile navigation">
-        <Link to="/" className={path === "/" ? "active" : ""}>
-          <Home />
-          <span>Home</span>
-        </Link>
-        <Link to="/shops" className={path.startsWith("/shops") ? "active" : ""}>
-          <Search />
-          <span>Explore</span>
-        </Link>
-        <Link
-          to={user ? roleHome[user.role] : "/account/bookings"}
-          className={workspace && !path.startsWith("/account/profile") ? "active" : ""}
-        >
-          <CalendarDays />
-          <span>{user && user.role !== "CUSTOMER" ? "Workspace" : "Bookings"}</span>
-        </Link>
-        <Link
-          to={
-            user?.role === "CUSTOMER" ? "/account/profile" : user ? roleHome[user.role] : "/login"
-          }
-          className={
-            path === "/login" || path === "/register" || path === "/account/profile" ? "active" : ""
-          }
-        >
-          <User />
-          <span>{user ? user.name.split(" ")[0] : "Sign in"}</span>
-        </Link>
+      <nav
+        className={`mobile-nav ${workspace && user?.role === "OWNER" ? "mobile-nav--three" : ""} ${workspace && user?.role === "STAFF" ? "mobile-nav--two" : ""}`}
+        aria-label="Mobile navigation"
+      >
+        {workspace && user?.role === "CUSTOMER" ? (
+          <>
+            <Link
+              to="/"
+              className={path === "/" ? "active" : ""}
+              aria-current={path === "/" ? "page" : undefined}
+            >
+              <Home />
+              <span>Home</span>
+            </Link>
+            <Link
+              to="/account/bookings"
+              className={path.startsWith("/account/bookings") ? "active" : ""}
+              aria-current={path.startsWith("/account/bookings") ? "page" : undefined}
+            >
+              <CalendarDays />
+              <span>Bookings</span>
+            </Link>
+            <Link
+              to="/account/favorites"
+              className={path === "/account/favorites" ? "active" : ""}
+              aria-current={path === "/account/favorites" ? "page" : undefined}
+            >
+              <Heart />
+              <span>Saved</span>
+            </Link>
+            <Link
+              to="/account/profile"
+              className={path === "/account/profile" ? "active" : ""}
+              aria-current={path === "/account/profile" ? "page" : undefined}
+            >
+              <User />
+              <span>Profile</span>
+            </Link>
+          </>
+        ) : workspace && user?.role === "OWNER" ? (
+          <>
+            <Link
+              to="/owner/dashboard"
+              className={path === "/owner/dashboard" ? "active" : ""}
+              aria-current={path === "/owner/dashboard" ? "page" : undefined}
+            >
+              <Home />
+              <span>Overview</span>
+            </Link>
+            <Link
+              to="/owner/calendar"
+              className={path === "/owner/calendar" ? "active" : ""}
+              aria-current={path === "/owner/calendar" ? "page" : undefined}
+            >
+              <CalendarDays />
+              <span>Bookings</span>
+            </Link>
+            <Link
+              to="/owner/staff"
+              className={path === "/owner/staff" ? "active" : ""}
+              aria-current={path === "/owner/staff" ? "page" : undefined}
+            >
+              <Users />
+              <span>Staff</span>
+            </Link>
+          </>
+        ) : workspace && user?.role === "STAFF" ? (
+          <>
+            <Link
+              to="/staff/dashboard"
+              className={path === "/staff/dashboard" ? "active" : ""}
+              aria-current={path === "/staff/dashboard" ? "page" : undefined}
+            >
+              <CalendarDays />
+              <span>Today &amp; schedule</span>
+            </Link>
+            <Link
+              to="/staff/profile"
+              className={path === "/staff/profile" ? "active" : ""}
+              aria-current={path === "/staff/profile" ? "page" : undefined}
+            >
+              <User />
+              <span>Profile</span>
+            </Link>
+          </>
+        ) : (
+          <>
+            <Link to="/" className={path === "/" ? "active" : ""}>
+              <Home />
+              <span>Home</span>
+            </Link>
+            <Link to="/shops" className={path.startsWith("/shops") ? "active" : ""}>
+              <Search />
+              <span>Explore</span>
+            </Link>
+            <Link
+              to={user ? roleHome[user.role] : "/account/bookings"}
+              className={workspace && !path.startsWith("/account/profile") ? "active" : ""}
+            >
+              <CalendarDays />
+              <span>{user && user.role !== "CUSTOMER" ? "Workspace" : "Bookings"}</span>
+            </Link>
+            <Link
+              to={
+                user?.role === "CUSTOMER"
+                  ? "/account/profile"
+                  : user
+                    ? roleHome[user.role]
+                    : "/login"
+              }
+              className={
+                path === "/login" || path === "/register" || path === "/account/profile"
+                  ? "active"
+                  : ""
+              }
+            >
+              <User />
+              <span>{user ? user.name.split(" ")[0] : "Sign in"}</span>
+            </Link>
+          </>
+        )}
       </nav>
       <Modal
         title="Explore the demo"

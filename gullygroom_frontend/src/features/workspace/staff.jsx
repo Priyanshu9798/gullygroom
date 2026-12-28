@@ -29,7 +29,10 @@ export function StaffPage({ view }) {
   const person = s.staff.find((x) => x.id === u.staffId);
   const shop = s.shops.find((x) => x.id === person?.shopId);
   const bookings = visibleBookings(s);
-  const todayList = bookings.filter((b) => indiaDate(new Date(b.startAt)) === indiaDate());
+  const todayList = bookings
+    .filter((b) => indiaDate(new Date(b.startAt)) === indiaDate())
+    .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
+  const nextAssigned = todayList.find((booking) => !terminal.includes(booking.status));
   const startAt = `${date}T00:00:00+05:30`;
   const endAt = `${end}T23:59:00+05:30`;
 
@@ -59,14 +62,44 @@ export function StaffPage({ view }) {
       {/* ===== Screen: Overview ===== */}
       {view === "dashboard" &&
         (() => {
-          const activeList = bookings.filter((b) => !terminal.includes(b.status));
-          const checkedOrActive = bookings.filter((b) =>
+          const activeList = todayList.filter((b) => !terminal.includes(b.status));
+          const checkedOrActive = todayList.filter((b) =>
             ["CHECKED_IN", "IN_SERVICE"].includes(b.status),
           );
-          const completedCount = bookings.filter((b) => b.status === "COMPLETED").length;
+          const completedCount = todayList.filter((b) => b.status === "COMPLETED").length;
 
           return (
             <>
+              <section
+                className="dashboard-section dashboard-section--priority"
+                aria-labelledby="staff-next-title"
+              >
+                <h2 className="data-title" id="staff-next-title">
+                  Next appointment
+                </h2>
+                {nextAssigned ? (
+                  <BookingRow booking={nextAssigned} state={s} />
+                ) : (
+                  <Empty
+                    title="No active appointment today"
+                    description="Your assigned schedule appears below."
+                  />
+                )}
+              </section>
+              <section className="dashboard-section" aria-labelledby="staff-today-title">
+                <h2 className="data-title" id="staff-today-title">
+                  Today's timeline
+                </h2>
+                {todayList.map((b) => (
+                  <BookingRow key={b.id} booking={b} state={s} />
+                ))}
+                {!todayList.length && (
+                  <Empty
+                    title="No appointments today"
+                    description="Assigned bookings will appear here after a customer books or an owner creates a walk-in."
+                  />
+                )}
+              </section>
               <div className="stats dashboard-stats" aria-label="Staff agenda summary">
                 <div className="stat">
                   <p>Today’s visits</p>
@@ -81,7 +114,7 @@ export function StaffPage({ view }) {
                 <div className="stat">
                   <p>Upcoming assigned</p>
                   <strong className="tabular-nums">{activeList.length}</strong>
-                  <span className="stat-sub">Total active queue</span>
+                  <span className="stat-sub">Active today</span>
                 </div>
                 <div className="stat">
                   <p>Completed</p>
@@ -89,16 +122,6 @@ export function StaffPage({ view }) {
                   <span className="stat-sub">Finished services</span>
                 </div>
               </div>
-              <h2 className="data-title">Today ({todayList.length})</h2>
-              {todayList.map((b) => (
-                <BookingRow key={b.id} booking={b} state={s} />
-              ))}
-              {!todayList.length && (
-                <Empty
-                  title="No appointments today"
-                  description="Assigned bookings will appear here after a customer books or an owner creates a walk-in."
-                />
-              )}
               <h2 className="data-title mt-8">Upcoming &amp; recent appointments</h2>
               {bookings
                 .filter((b) => indiaDate(new Date(b.startAt)) !== indiaDate())

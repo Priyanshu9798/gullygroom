@@ -89,7 +89,6 @@ export function Workspace({ children }) {
       : u.role === "STAFF"
         ? staffLinks
         : customerLinks;
-
   // Compute live contextual badges for sidebar links.
   const badgeFor = (to) => {
     if (!s) return 0;
@@ -109,29 +108,45 @@ export function Workspace({ children }) {
     }
     return 0;
   };
+  const navigationLinks = (
+    <>
+      {dataMode === "http" && u.role === "OWNER" && !barber && (
+        <Link to="/owner/barber">
+          <Users />
+          Switch to barber
+        </Link>
+      )}
+      {links.map((x) => {
+        const badge = badgeFor(x.to);
+        return (
+          <Link
+            key={x.to}
+            to={x.to}
+            className={path === x.to ? "active" : ""}
+            aria-current={path === x.to ? "page" : undefined}
+          >
+            <x.icon />
+            <span className="flex-1">{x.name}</span>
+            {badge > 0 && <span className="live-count">{badge}</span>}
+          </Link>
+        );
+      })}
+    </>
+  );
 
   return (
     <div className="workspace">
       <aside className="workspace-sidebar">
         <p className="workspace-label">{barber ? "barber" : u.role.toLowerCase()} workspace</p>
-        <nav className="workspace-links" aria-label="Workspace navigation">
-          {dataMode === "http" && u.role === "OWNER" && !barber && (
-            <Link to="/owner/barber">
-              <Users />
-              Switch to barber
-            </Link>
-          )}
-          {links.map((x) => {
-            const count = badgeFor(x.to);
-            return (
-              <Link key={x.to} to={x.to} className={path === x.to ? "active" : ""}>
-                <x.icon />
-                <span className="flex-1">{x.name}</span>
-                {count > 0 && <span className="live-count">{count}</span>}
-              </Link>
-            );
-          })}
+        <nav className="workspace-links workspace-desktop-links" aria-label="Workspace navigation">
+          {navigationLinks}
         </nav>
+        <details className="workspace-mobile-menu">
+          <summary>More {u.role.toLowerCase()} options</summary>
+          <nav className="workspace-links" aria-label="More workspace options">
+            {navigationLinks}
+          </nav>
+        </details>
       </aside>
       <main className="workspace-main">{children}</main>
     </div>

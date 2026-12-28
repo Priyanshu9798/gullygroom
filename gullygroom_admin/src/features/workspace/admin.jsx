@@ -17,7 +17,10 @@ import { Workspace } from "./layout";
 const lifecycleStatus = (shop) => shop.status ?? shop.approval;
 const isCompleteShopPage = (state) =>
   dataMode === "mock" ||
-  (state.shopPage && state.shops.length >= state.shopPage.totalElements && !state.shopPage.hasNext);
+  (state.shopPage &&
+    state.shopPage.page === 0 &&
+    state.shops.length >= state.shopPage.totalElements &&
+    !state.shopPage.hasNext);
 
 // All admin screens; `view` picks which one is showing.
 export function Admin({ view, shopId: propShopId }) {
@@ -26,6 +29,7 @@ export function Admin({ view, shopId: propShopId }) {
 
   const s = useStore();
   const cmd = useCommand();
+  const u = s ? currentUser(s) : null;
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
@@ -42,12 +46,16 @@ export function Admin({ view, shopId: propShopId }) {
     error: null,
   });
 
-  const u = s ? currentUser(s) : null;
   const listed = s?.shops.find((x) => x.id === shopId);
   const detailQuery = useQuery({
     queryKey: ["admin-shop", shopId],
     enabled: dataMode === "http" && view === "application" && !!shopId && !listed,
     queryFn: async () => normalizeShop(await request("/admin/shops/" + shopId)),
+  });
+  const monitoring = useQuery({
+    queryKey: ["admin-monitoring"],
+    enabled: dataMode === "http" && view === "dashboard" && u?.role === "ADMIN",
+    queryFn: () => request("/admin/monitoring"),
   });
   const shop = listed ?? detailQuery.data;
   useEffect(() => {
@@ -101,7 +109,7 @@ export function Admin({ view, shopId: propShopId }) {
       : ["PENDING", "CHANGES_REQUESTED"].includes(x.approval),
   );
   const names = {
-    dashboard: "The marketplace, at a glance",
+    dashboard: "Platform overview",
     approvals: "Salon approval queue",
     application: "Review this application",
     shops: "Your marketplace salons",
@@ -282,6 +290,84 @@ export function Admin({ view, shopId: propShopId }) {
       {/* ===== Screen: Overview ===== */}
       {view === "dashboard" && (
         <>
+          <section
+            className="dashboard-section dashboard-section--priority"
+            aria-labelledby="admin-action-title"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="data-title" id="admin-action-title">
+                Action centre
+              </h2>
+              <Link to="/admin/approvals" className="text-primary font-semibold">
+                Open approvals
+              </Link>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {isCompleteShopPage(s)
+                ? `${pending.length} pending salon approvals`
+                : `${pending.length} pending approvals on the loaded salon page; more pages may exist`}
+              .
+            </p>
+            {dataMode === "http" && monitoring.data && (
+              <div className="stats mt-4 mb-2" aria-label="Financial exceptions">
+                <div className="stat">
+                  <p>Refund REVIEW</p>
+                  <strong>{monitoring.data.reviewRefunds ?? "Unavailable"}</strong>
+                </div>
+                <div className="stat">
+                  <p>Payment REVIEW</p>
+                  <strong>{monitoring.data.paymentReviews ?? "Unavailable"}</strong>
+                </div>
+                <div className="stat">
+                  <p>Failed payments</p>
+                  <strong>{monitoring.data.failedPayments ?? "Unavailable"}</strong>
+                </div>
+                <div className="stat">
+                  <p>Failed settlements</p>
+                  <strong>{monitoring.data.failedSettlements ?? "Unavailable"}</strong>
+                </div>
+              </div>
+            )}
+            {dataMode === "http" && !monitoring.data && (
+              <p className="notice-box">
+                Financial exception counts are {monitoring.isError ? "unavailable" : "loading"}.
+                Open financial review for the full detail and retry controls.
+              </p>
+            )}
+            {dataMode === "http" && monitoring.data && (
+              <p className="text-xs text-muted-foreground mb-3">
+                Monitoring fetched {new Date(monitoring.dataUpdatedAt).toLocaleString()}. Oldest
+                refund REVIEW: {monitoring.data.oldestReviewRefundSeconds ?? "unavailable"} seconds.
+              </p>
+            )}
+            {dataMode === "http" && (
+              <Link to="/admin/finance" className="text-primary font-semibold">
+                Open financial review
+              </Link>
+            )}
+          </section>
+          <section className="dashboard-section" aria-labelledby="admin-health-title">
+            <h2 className="data-title" id="admin-health-title">
+              Platform health
+            </h2>
+            {dataMode !== "http" ? (
+              <p className="notice-box">Monitoring is unavailable in demo mode.</p>
+            ) : monitoring.isPending ? (
+              <p role="status">Loading current monitoring status…</p>
+            ) : monitoring.isError ? (
+              <div className="notice-box" role="alert">
+                Monitoring unavailable.{" "}
+                <Button variant="outline" onClick={() => void monitoring.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <p className="notice-box">
+                Dependency status: <strong>{monitoring.data?.dependencyHealth ?? "Unknown"}</strong>
+                . This is the current endpoint response, not an uptime guarantee.
+              </p>
+            )}
+          </section>
           {dataMode === "http" && (
             <>
               <Sessions />

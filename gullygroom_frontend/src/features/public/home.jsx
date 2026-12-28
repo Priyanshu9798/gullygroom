@@ -1,7 +1,7 @@
 // The home page: big photo with search, categories, featured salons, how it works and questions.
 
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -12,12 +12,11 @@ import {
   Heart,
   Crown,
   Leaf,
-  MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SearchBar, ShopCard } from "./catalog";
-import { images, variants } from "@/features/media/presets";
-import OptimizedImage from "@/features/media/OptimizedImage";
+import { ShopCard } from "./catalog";
+import { CinematicHero } from "./CinematicHero";
+import { PhotoEditorial, IllustratedEditorial } from "./HomeArtwork";
 import { ErrorState, Empty } from "@/components/shared/ui";
 import { useStore } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
@@ -47,10 +46,8 @@ const featuredTabs = [
 
 // The home page itself.
 export function Home() {
-  const nav = useNavigate();
   const state = useStore();
   const now = useLiveNow();
-  const [heroFailed, setHeroFailed] = useState(false);
   const [featuredFilter, setFeaturedFilter] = useState("ALL");
 
   const shops = useQuery({
@@ -61,10 +58,6 @@ export function Home() {
 
   const allItems = shops.data?.items ?? [];
   const openCount = allItems.filter((s) => isOpen(s, now)).length;
-  const totalServices = allItems.reduce(
-    (sum, s) => sum + s.services.filter((v) => v.active).length,
-    0,
-  );
 
   const filteredItems = (() => {
     const base = [...allItems];
@@ -90,128 +83,44 @@ export function Home() {
 
   return (
     <>
-      <section className="hero">
-        {!heroFailed && (
-          <OptimizedImage
-            sources={variants.hero}
-            sizes="100vw"
-            priority
-            className="hero-image"
-            src={images.hero}
-            alt="A sunlit modern salon with walnut counters and warm brass mirrors"
-            width={1376}
-            height={768}
-            referrerPolicy="no-referrer"
-            fetchPriority="high"
-            onError={() => setHeroFailed(true)}
-          />
-        )}
-        <div className="container-page hero-inner">
-          <div className="hero-eyebrow">Good grooming. Your time.</div>
-          <h1>
-            {dataMode === "http" ? (
-              <>
-                Find your <em>local salon.</em>
-              </>
-            ) : (
-              <>
-                Your next salon
-                <br />
-                appointment,
-                <br />
-                <em>without the wait.</em>
-              </>
-            )}
-          </h1>
-          <p>
-            {dataMode === "http" ? (
-              "Explore salons and their opening hours."
-            ) : (
-              <>
-                Discover local salons, find your favorite stylist,
-                <br className="hidden md:block" /> and book a little time for yourself.
-              </>
-            )}
-          </p>
-          <SearchBar
-            hero
-            onSearch={(q) => nav(q ? `/shops?q=${encodeURIComponent(q)}` : "/shops")}
-          />
-          {dataMode === "mock" && (
-            <div className="hero-ai-prompts" aria-label="Quick day and occasion plans">
-              <span>Plan by occasion &amp; day:</span>
-              {[
-                "Marriage today evening",
-                "Haircut & beard tomorrow morning",
-                "Facial & spa this afternoon",
-              ].map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => nav(`/shops?ai=${encodeURIComponent(prompt)}`)}
-                >
-                  <Sparkles size={11} />
-                  {prompt}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="hero-note">
-            <MapPin size={13} />
-            <span>
-              {dataMode === "mock" && allItems.length
-                ? `${openCount} of ${allItems.length} salons open now in ${brand.city}`
-                : `Made for ${brand.city}`}
-            </span>
-            <span className="mx-1">·</span>
-            <span>
-              {dataMode === "http" ? (
-                "Check availability by salon"
-              ) : (
-                <>{totalServices ? `${totalServices} services` : "Book online"} · Pay at the shop</>
-              )}
-            </span>
-          </div>
+      <CinematicHero />
+      <div className="home-benefits" aria-label="How GullyGroom helps">
+        <div className="container-page">
+          <span>Discover local salons</span>
+          <span>Compare services and prices</span>
+          <span>Choose an available visit</span>
         </div>
-        <div className="hero-bottom">
-          <Scissors size={14} />A fresh look starts here
+      </div>
+      <section className="section container-page home-service-section" id="home-services">
+        <div className="section-title">
+          <div>
+            <div className="eyebrow">Explore services</div>
+            <h2>A little care goes a long way.</h2>
+          </div>
+          <Link className="text-xs font-semibold text-primary flex items-center gap-2" to="/shops">
+            Explore all <ArrowRight size={15} />
+          </Link>
+        </div>
+        <div className="categories">
+          {categories.map((c) => (
+            <Button key={c.name} variant="outline" className="category-button" asChild>
+              <Link to={`/shops?category=${encodeURIComponent(c.name)}`}>
+                <span className="category-icon">
+                  <c.icon />
+                </span>
+                {c.label || c.name}
+              </Link>
+            </Button>
+          ))}
         </div>
       </section>
-      {dataMode === "mock" && (
-        <section className="section container-page">
-          <div className="section-title">
-            <div>
-              <div className="eyebrow">Your kind of self-care</div>
-              <h2>What are you in the mood for?</h2>
-            </div>
-            <Link
-              className="text-xs font-semibold text-primary flex items-center gap-2"
-              to="/shops"
-            >
-              Explore all <ArrowRight size={15} />
-            </Link>
-          </div>
-          <div className="categories">
-            {categories.map((c) => (
-              <Button key={c.name} variant="outline" className="category-button" asChild>
-                <Link to={`/shops?category=${encodeURIComponent(c.name)}`}>
-                  <span className="category-icon">
-                    <c.icon />
-                  </span>
-                  {c.label || c.name}
-                </Link>
-              </Button>
-            ))}
-          </div>
-        </section>
-      )}
-      <section className="section featured-band">
+      <section className="section featured-band" id="home-salons">
         <div className="container-page">
           <div className="section-title">
             <div>
-              <div className="eyebrow">Around the neighborhood</div>
-              <h2>A good place for a fresh start</h2>
-              <p>Discover {brand.city} salons ready to welcome you right now.</p>
+              <div className="eyebrow">Salons in {brand.city}</div>
+              <h2>Great grooming, closer to home.</h2>
+              <p>Explore salon profiles, services and current details.</p>
             </div>
             <Button variant="outline" size="sm" asChild>
               <Link to="/shops">
@@ -263,43 +172,45 @@ export function Home() {
           )}
         </div>
       </section>
-      {dataMode === "mock" && (
-        <section className="section container-page">
-          <div className="section-title">
-            <div>
-              <div className="eyebrow">Less waiting. More living.</div>
-              <h2>Your next appointment, in three steps</h2>
+      <PhotoEditorial />
+      <section className="section container-page" id="home-how">
+        <div className="section-title">
+          <div>
+            <div className="eyebrow">How GullyGroom works</div>
+            <h2>Your next appointment, made simple.</h2>
+          </div>
+        </div>
+        <div className="steps">
+          {[
+            {
+              title: "Find your place",
+              text: "Explore salons, compare services and choose the right fit for you.",
+            },
+            {
+              title: "Pick your time",
+              text: "Review services and available times in the salon's booking flow.",
+            },
+            {
+              title: "Show up. Feel good.",
+              text: "Visit your salon and enjoy your appointment. Payment details are shown during booking.",
+            },
+          ].map((s, i) => (
+            <div className="step" key={s.title}>
+              <div className="step-number">0{i + 1}</div>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
             </div>
-          </div>
-          <div className="steps">
-            {[
-              {
-                title: "Find your place",
-                text: "Explore salons, compare services and choose the right fit for you.",
-              },
-              {
-                title: "Pick your time",
-                text: "Choose your services, a stylist and an available appointment.",
-              },
-              {
-                title: "Show up. Feel good.",
-                text: "Visit your salon, enjoy your appointment and pay at the shop.",
-              },
-            ].map((s, i) => (
-              <div className="step" key={s.title}>
-                <div className="step-number">0{i + 1}</div>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+          ))}
+        </div>
+      </section>
+      <IllustratedEditorial />
       <section className="owner-band">
         <div className="container-page">
           <div>
-            <h2>A chair in your salon. A place on our platform.</h2>
-            <p>Bring your salon online and make more time for your craft.</p>
+            <h2>Your talent. A bigger reach.</h2>
+            <p>
+              Set up your salon profile, services and appointment schedule in the owner workspace.
+            </p>
           </div>
           <Button asChild size="lg">
             <Link to="/register/owner">
@@ -351,6 +262,20 @@ export function Home() {
               </details>
             ))}
           </div>
+        </div>
+      </section>
+      <section className="home-final-cta" aria-labelledby="home-final-title">
+        <div className="container-page">
+          <div>
+            <span className="eyebrow">Good grooming. Your time.</span>
+            <h2 id="home-final-title">Make time for yourself.</h2>
+            <p>Explore local salons and find a visit that works for you.</p>
+          </div>
+          <Button asChild size="lg">
+            <Link to="/shops">
+              Explore salons <ArrowRight size={16} />
+            </Link>
+          </Button>
         </div>
       </section>
     </>

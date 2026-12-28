@@ -173,7 +173,7 @@ export function Owner({ view, staffId: propStaffId }) {
     </div>
   ) : null;
   const titles = {
-    dashboard: "Your salon, at a glance",
+    dashboard: "Business overview",
     calendar: "The appointment book",
     "walk-ins": "A chair for your walk-in",
     services: "Your service menu",
@@ -188,7 +188,9 @@ export function Owner({ view, staffId: propStaffId }) {
   };
 
   const bookings = visibleBookings(s).filter((b) => b.shopId === shop?.id);
-  const today = bookings.filter((b) => indiaDate(new Date(b.startAt)) === indiaDate());
+  const today = bookings
+    .filter((b) => indiaDate(new Date(b.startAt)) === indiaDate())
+    .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
   const team = s.staff.filter((x) => x.shopId === shop?.id);
   const activeStaff = team.filter((x) => x.active);
   const menu = shop?.services ?? [];
@@ -1021,6 +1023,49 @@ export function Owner({ view, staffId: propStaffId }) {
                     </div>
                   </div>
 
+                  <section
+                    className="dashboard-section dashboard-section--priority"
+                    aria-label="Pending actions and today's schedule"
+                  >
+                    <h2 className="data-title">Requires your attention</h2>
+                    {pendingRequests.length ? (
+                      pendingRequests.map((b) => (
+                        <div key={b.id} className="mb-2">
+                          <BookingRow booking={b} state={s} />
+                          <div className="flex justify-end gap-2 bg-card px-4 py-2 border-x border-b border-border rounded-b">
+                            <Button
+                              size="sm"
+                              disabled={cmd.isPending}
+                              onClick={() =>
+                                void cmd.mutateAsync({
+                                  kind: "transition",
+                                  bookingId: b.id,
+                                  status: "CONFIRMED",
+                                })
+                              }
+                            >
+                              <Check size={14} />
+                              Quick accept
+                            </Button>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <Empty
+                        title="No pending requests"
+                        description="Customer requests will appear here. Pending requests reserve capacity for 15 minutes."
+                      />
+                    )}
+                    <h2 className="data-title mt-8">Today’s appointment book</h2>
+                    {today.length ? (
+                      today.map((b) => <BookingRow key={b.id} booking={b} state={s} />)
+                    ) : (
+                      <Empty
+                        title="A little room in your day"
+                        description="No appointments scheduled for today."
+                      />
+                    )}
+                  </section>
                   <div className="dashboard-quick-grid" aria-label="Quick salon actions">
                     <Link to="/owner/calendar" className="dashboard-quick-tile">
                       <span className="dashboard-quick-icon">
@@ -1085,44 +1130,6 @@ export function Owner({ view, staffId: propStaffId }) {
                   )}
                   <h2 className="data-title">Appointments in the next 7 days</h2>
                   <BookingsChart bookings={bookings} />
-                  <h2 className="data-title">Requests waiting for you</h2>
-                  {pendingRequests.length ? (
-                    pendingRequests.map((b) => (
-                      <div key={b.id} className="mb-2">
-                        <BookingRow booking={b} state={s} />
-                        <div className="flex justify-end gap-2 bg-card px-4 py-2 border-x border-b border-border rounded-b">
-                          <Button
-                            size="sm"
-                            disabled={cmd.isPending}
-                            onClick={() =>
-                              void cmd.mutateAsync({
-                                kind: "transition",
-                                bookingId: b.id,
-                                status: "CONFIRMED",
-                              })
-                            }
-                          >
-                            <Check size={14} />
-                            Quick accept
-                          </Button>
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <Empty
-                      title="No pending requests"
-                      description="Customer requests will appear here. Pending requests reserve capacity for 15 minutes."
-                    />
-                  )}
-                  <h2 className="data-title mt-8">Today’s appointment book</h2>
-                  {today.length ? (
-                    today.map((b) => <BookingRow key={b.id} booking={b} state={s} />)
-                  ) : (
-                    <Empty
-                      title="A little room in your day"
-                      description="No appointments scheduled for today."
-                    />
-                  )}
                   <h2 className="data-title mt-8">Upcoming appointments</h2>
                   {bookings
                     .filter(

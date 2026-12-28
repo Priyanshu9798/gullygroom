@@ -462,6 +462,20 @@ export function MyTeam({ view = "dashboard", barber = false }) {
             const person = rows[0];
             return (
               <>
+                {view === "dashboard" && (
+                  <section
+                    className="dashboard-section dashboard-section--priority"
+                    aria-labelledby="staff-workday-title"
+                  >
+                    <h2 className="data-title" id="staff-workday-title">
+                      Salon membership
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Your assigned services and read-only schedule are below. Today's appointment
+                      list and authorized actions follow in your workday.
+                    </p>
+                  </section>
+                )}
                 <h2>{person.shop_name}</h2>
                 <Reputation />
                 <MediaPanel label="Manage barber photos">

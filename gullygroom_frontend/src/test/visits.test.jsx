@@ -39,12 +39,45 @@ it.each(["customer", "owner", "staff"])(
         <Visits owner={owner} staff={staff} />
       </MemoryRouter>,
     );
-    expect(await screen.findByText(/Trim/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Trim/)).length).toBeGreaterThan(0);
+    expect(
+      screen.getByLabelText("Appointment overview from current results page"),
+    ).toBeInTheDocument();
     expect(request.mock.calls[0][0]).toBe("/visits?owner=" + owner + "&staff=" + staff);
     expect(!!screen.queryByText("Approve")).toBe(owner);
     expect(!!screen.queryByText("Book again")).toBe(!owner && !staff);
   },
 );
+
+it("keeps owner pending counts scoped to the fetched page when paging", async () => {
+  request.mockImplementation(async (url) => ({
+    shops: [],
+    hasMore: !url.includes("page=1"),
+    rows: url.includes("page=1")
+      ? []
+      : [
+          {
+            id: "pending-first-page",
+            salon: "Studio",
+            treatment: "Trim",
+            starts: "2030-01-01T09:00:00Z",
+            state: "REQUESTED",
+          },
+        ],
+  }));
+  render(
+    <MemoryRouter>
+      <Visits owner />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText(/1 pending decisions on this results page/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByText(/0 pending decisions on this results page/)).toBeInTheDocument();
+  expect(
+    screen.getByRole("heading", { name: "Appointments on this results page" }),
+  ).toBeInTheDocument();
+  expect(request).toHaveBeenCalledWith(expect.stringContaining("page=1"), expect.any(Object));
+});
 
 it("shows walk-in entry for delegated staff", async () => {
   request
@@ -247,7 +280,7 @@ it.each([
         <Visits owner />
       </MemoryRouter>,
     );
-    await screen.findByText(/Fixture cut/);
+    await screen.findAllByText(/Fixture cut/);
     expect(!!screen.queryByText("Check in")).toBe(canCheck);
     expect(!!screen.queryByText("No show")).toBe(canMark);
     expect(screen.queryByText("Suggest another time")).toBeNull();

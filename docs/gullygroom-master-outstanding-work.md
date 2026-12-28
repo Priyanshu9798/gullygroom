@@ -1,6 +1,6 @@
 # GullyGroom master outstanding-work register
 
-**Reviewed 28 December 2026.** This register consolidates incomplete acceptance and optional decisions across Phase 07–09 reports and findings. The [CSV](gullygroom-master-outstanding-work.csv) is the field-complete canonical register; IDs and statuses below are generated from the same entries. A phase commit is not closure evidence. Recheck source evidence before closing any entry.
+**Reviewed 28 December 2026.** This register consolidates incomplete acceptance and optional decisions across Phase 07–10 reports and findings. The [CSV](gullygroom-master-outstanding-work.csv) is the field-complete canonical register; IDs and statuses below are generated from the same entries. A phase commit is not closure evidence. Recheck source evidence before closing any entry.
 
 ## Status rules
 
@@ -10,15 +10,15 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 
 | Status | Entries |
 | --- | ---: |
-| BLOCKED | 18 |
+| BLOCKED | 19 |
 | CONDITIONAL | 7 |
 | DEFERRED | 4 |
-| OPEN | 3 |
-| PARTIAL | 10 |
+| OPEN | 4 |
+| PARTIAL | 13 |
 | UNVERIFIED | 5 |
-| **Total** | **47** |
+| **Total** | **52** |
 
-**Production-blocking entries:** 22. A production-blocking flag records a gate that must be addressed for release; conditional architecture choices are not blockers.
+**Production-blocking entries:** 25. A production-blocking flag records a gate that must be addressed for release; conditional architecture choices are not blockers.
 
 ## Outstanding items by category
 
@@ -53,7 +53,12 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 | Docker runtime | GG-OUT-035 BLOCKED |
 | Comparative backend performance | GG-OUT-036 BLOCKED |
 | Hosted performance | GG-OUT-037 UNVERIFIED; GG-OUT-038 UNVERIFIED |
-| Phase 10 frontend redesign | GG-OUT-039 OPEN |
+| Phase 10 frontend redesign | GG-OUT-039 PARTIAL |
+| Frontend accessibility | GG-OUT-048 OPEN |
+| Frontend visual acceptance | GG-OUT-049 OPEN |
+| Optional 3D chair assessment | GG-OUT-050 PARTIAL |
+| Frontend asset rights | GG-OUT-051 BLOCKED |
+| Dashboard design and local implementation | GG-OUT-052 PARTIAL |
 | Phase 11 production acceptance | GG-OUT-040 OPEN |
 | Deferred architecture | GG-OUT-041 CONDITIONAL; GG-OUT-042 CONDITIONAL; GG-OUT-043 CONDITIONAL; GG-OUT-044 CONDITIONAL; GG-OUT-045 CONDITIONAL; GG-OUT-046 CONDITIONAL; GG-OUT-047 CONDITIONAL |
 
@@ -67,7 +72,7 @@ Browser items GG-OUT-018–020 require a working isolated browser; Chrome and Ed
 
 ## Deferred architecture decisions
 
-GG-OUT-041–047 remain conditional. Option A retains React Query and optimized PostgreSQL; Redis remains for security and SMS spending. Public Redis caching, Caffeine, a new Redis instance, media variant pipeline, alternative storage, booking-service extraction and paid infrastructure need new evidence and separate approval. They are not automatically defects or release blockers.
+GG-OUT-041–047 remain CONDITIONAL. GG-OUT-050 began as a conditional chair choice; the later approved Phase 10B direction authorized a local lazy GLB pilot, so its current status is PARTIAL. Further 3D expansion remains optional and evidence-dependent. Option A retains React Query and optimized PostgreSQL; Redis remains for security and SMS spending. Public Redis caching, Caffeine, a new Redis instance, media variant pipeline, alternative storage, booking-service extraction and paid infrastructure need new evidence and separate approval. GLB and editorial-image redistribution rights are a separate mandatory release gate under GG-OUT-051.
 
 ## Recovery policy and future maintenance
 
@@ -78,3 +83,35 @@ Every subsequent phase must read this register; identify affected IDs; update ev
 ## Phase 09F.1 preparation update
 
 The [benchmark plan](phase-09f1-benchmark-plan.md), [workload catalogue](phase-09f1-workload-catalogue.md), [result schema](phase-09f1-benchmark-result-schema.csv) and [unexecuted runbook](phase-09f1-execution-runbook.md) define future measurement for GG-OUT-022–036. Their CSV evidence and next actions now note preparation only. All 15 entries remain **BLOCKED** pending adequate host memory and Docker access; no runtime measurement or closure evidence was added. GG-OUT-018–020 browser blockers and GG-OUT-037–038 hosted gaps are unchanged. Totals remain 47 entries and 22 production blockers.
+
+## Phase 10A audit update
+
+The [architecture audit](phase-10a-frontend-architecture-audit.md), [route inventory](phase-10a-route-feature-inventory.csv) and [design proposal](phase-10a-design-system.md) are source-level planning evidence for GG-OUT-039. Implementation remains OPEN. New stable IDs GG-OUT-048 and GG-OUT-049 track WCAG 2.2 AA journey verification and approved visual/mobile acceptance; both are OPEN and production blocking. Browser performance GG-OUT-018–020 remains BLOCKED, including LCP, CLS, transfer and image selection. The current register has **49 entries, 18 BLOCKED and 24 production blockers**. No backend item closed and no optional architecture decision was promoted to mandatory work.
+
+## Phase 10A.1 feasibility update
+
+The [chair assessment](phase-10a-3d-webgl-feasibility.md) is source-level planning evidence. GG-OUT-050 tracks optional 3D selection as CONDITIONAL and nonblocking; it adds no runtime acceptance claim. The register now has **50 entries, 18 BLOCKED and 24 production blockers**. GG-OUT-018–020, GG-OUT-039 and GG-OUT-048/049 remain unchanged. A static functional hero is the default while any 3D enhancement awaits licensed assets, browser measurements and separate approval.
+
+## Phase 10B integration update
+
+The later approved creative direction superseded the earlier static-only planning preference. The [local homepage report](phase-10b-premium-homepage-integration.md) records a lazy GLB enhancement with static poster fallback, retained real customer API and routing behavior, a passing build and lint, and 145 unique passing customer test methods across the full-suite and focused routing evidence. Chrome failed before rendering, so GG-OUT-039 and GG-OUT-050 are PARTIAL. GG-OUT-048/049 and browser performance GG-OUT-018–020 remain open or blocked. [Asset rights](phase-10b-assets.md) are a new release gate GG-OUT-051; [role dashboard proposals](phase-10b-dashboard-design-proposals.md) require approval under GG-OUT-052. The current register contains **52 entries, 19 BLOCKED and 25 production blockers**. No earlier security, financial, recovery or hosted gate was closed.
+
+## Phase 10B.1 acceptance preparation update
+
+The [homepage acceptance handoff](phase-10b1-homepage-visual-acceptance.md) supplies exact local startup commands and desktop/mobile review criteria. Source evidence does not establish rendered visual, accessibility or performance acceptance. GG-OUT-049 now explicitly tracks desktop and mobile homepage visual approval; GG-OUT-048 tracks browser accessibility journeys; GG-OUT-019/020 track actual browser performance and requests. GG-OUT-051 tracks chair GLB and editorial-image rights. The [isolated dashboard wireframes](phase-10b1-dashboard-wireframes.md) require four separate approvals under GG-OUT-052 and change no workspace source. All statuses and earlier production gates remain: **52 entries, 19 BLOCKED and 25 production blockers**.
+
+## Phase 10B.1 preliminary dashboard feedback
+
+The user identified preliminary priorities for each role: customer upcoming appointment with a useful salon discovery fallback; owner today's business overview together with urgent pending actions; staff next appointment followed by today's chronological schedule; administrator critical exceptions together with platform health and operational overview. These are not final layout approvals. GG-OUT-052 remains DEFERRED for four separate visual approvals, and no dashboard or later frontend phase may start yet. GG-OUT-039 explicitly retains missing broader grooming-tool animation review; GG-OUT-049 mobile and desktop visual acceptance, GG-OUT-048 browser accessibility, GG-OUT-019/020 browser performance, and GG-OUT-051 asset licensing remain incomplete. All earlier production gates and counts remain unchanged.
+
+## Phase 10 dashboard implementation update
+
+The later [approved implementation brief](phase-10b2-dashboard-implementation.md) expressly approves all four dashboard layouts and the light theme, superseding the preliminary feedback status above. Local customer, owner, staff and administrator dashboard work now reuses existing role routes and booking/monitoring APIs. Focused tests and builds pass, but browser rendering, 320–1440 px responsive screenshots, keyboard journeys, touch checks and live role data acceptance remain pending. GG-OUT-052 is PARTIAL; GG-OUT-048/049 and browser performance GG-OUT-018–020 remain open or blocked. The register still has **52 entries, 19 BLOCKED and 25 production blockers**. Missing grooming animation review, chair/photo licensing, backend runtime, financial, security, CI and hosted gates remain unresolved.
+
+## Phase 10B.2 navigation and summary refinement
+
+The customer app's existing bottom navigation now uses supported primary destinations per role; each workspace exposes secondary links through a disclosure. The admin app uses a compact protected navigation disclosure on mobile. Owner/customer booking summaries remain scoped to the fetched page. Administrator financial exception counts come from the existing aggregate monitoring endpoint, while approval counts remain page-scoped unless the first page is complete. A two-page booking regression passed. GG-OUT-052 stays PARTIAL until rendered mobile/desktop, touch, keyboard and protected-role review. The 52 entries, 19 BLOCKED statuses and 25 production blockers remain unchanged; GG-OUT-050 remains PARTIAL and asset rights GG-OUT-051 remains BLOCKED.
+
+## Safe local checkpoint asset boundary
+
+The reproducible homepage now defaults to the original static SVG chair. The untracked user-supplied GLB is loaded only with an explicit local environment opt-in; a production build with that file absent passed and emitted no GLB. Search and salon discovery passed focused routing checks. GG-OUT-050 remains PARTIAL for the optional local 3D pilot; GG-OUT-051 remains BLOCKED until chair and editorial-image rights are established. A Git checkpoint changes no visual, accessibility, performance, security or production acceptance status. All 52 entries and 25 production blockers remain.

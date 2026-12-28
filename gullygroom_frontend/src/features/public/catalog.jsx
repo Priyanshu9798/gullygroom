@@ -222,7 +222,12 @@ export function ShopCard({ shop, eager = false }) {
   const saved = isFavorite(shop.id);
   const r = state ? rating(state, shop.id) : { count: 0, average: null };
   const services = shop.services.filter((x) => x.active);
-  const min = services.length ? Math.min(...services.map((x) => x.price)) : null;
+  const prices = services
+    .map((service) => service.price)
+    .filter((price) => price !== null && price !== undefined && price !== "")
+    .map(Number)
+    .filter(Number.isFinite);
+  const min = prices.length ? Math.min(...prices) : null;
   const openInfo =
     dataMode === "http" && !shop.hours
       ? { badge: "Hours unavailable", detail: "" }
@@ -314,10 +319,8 @@ export function ShopCard({ shop, eager = false }) {
         </div>
         <div className="shop-footer">
           <span className="shop-price">
-            {dataMode === "http" ? "Service menu" : min ? "From" : "Price"}
-            <strong className="tabular-nums">
-              {dataMode === "http" ? "View details" : min ? money(min) : "unavailable"}
-            </strong>
+            {min !== null ? "From" : "Service menu"}
+            <strong className="tabular-nums">{min !== null ? money(min) : "View details"}</strong>
           </span>
           <div className="flex items-center gap-3">
             <Link to={`/shops/${shop.id}`} className="py-2">

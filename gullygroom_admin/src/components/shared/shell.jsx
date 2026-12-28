@@ -279,7 +279,10 @@ export function Shell({ children }) {
           </div>
         </footer>
       )}
-      <nav className="mobile-nav" aria-label="Mobile navigation">
+      <nav
+        className={`mobile-nav ${workspace && user?.role === "ADMIN" ? "mobile-nav--hidden" : ""}`}
+        aria-label="Mobile navigation"
+      >
         <Link to="/" className={path === "/" ? "active" : ""}>
           <Home />
           <span>Home</span>

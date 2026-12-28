@@ -605,7 +605,7 @@ export function Account({ view }) {
   if (!s || !u) return null;
 
   const titles = {
-    bookings: "Your appointments",
+    bookings: "Your grooming space",
     favorites: "Saved favorites",
     profile: "A little about you",
     notifications: "Your notifications",
@@ -708,6 +708,10 @@ export function Account({ view }) {
   const nextShop = nextVisit ? s.shops.find((x) => x.id === nextVisit.shopId) : null;
   const nextStaff = nextVisit ? s.staff.find((x) => x.id === nextVisit.staffId) : null;
   const nextReminder = nextVisit ? normalizeReminder(nextVisit, u) : null;
+  const listRecords =
+    tab === "Upcoming" && nextVisit && nextShop
+      ? records.filter((booking) => booking.id !== nextVisit.id)
+      : records;
 
   const savedShops = favorites
     .map((id) =>
@@ -725,7 +729,7 @@ export function Account({ view }) {
           <h1>{titles[view]}</h1>
           <p>
             {view === "bookings"
-              ? "Re-book past haircuts in one tap or track your upcoming visits."
+              ? "Manage your appointments and favourite salons."
               : view === "favorites"
                 ? "Your bookmarked barber shops and studios for faster booking."
                 : view === "support"
@@ -748,39 +752,6 @@ export function Account({ view }) {
       {/* ===== Screen: Appointments, Overview & Quick Re-book ===== */}
       {view === "bookings" && (
         <>
-          <div className="stats dashboard-stats" aria-label="Appointment summary">
-            <div className="stat">
-              <p>Upcoming visits</p>
-              <strong className="tabular-nums">{tabCounts.Upcoming}</strong>
-              <span className="stat-sub">
-                {tabCounts.Upcoming === 1
-                  ? "1 active booking"
-                  : `${tabCounts.Upcoming} active bookings`}
-              </span>
-            </div>
-            <div className="stat">
-              <p>Next slot</p>
-              <strong className="tabular-nums text-[22px]">
-                {nextVisit ? formatTime(nextVisit.startAt) : "Open"}
-              </strong>
-              <span className="stat-sub">
-                {nextVisit ? formatDate(nextVisit.startAt) : "Ready when you are"}
-              </span>
-            </div>
-            <div className="stat">
-              <p>Completed visits</p>
-              <strong className="tabular-nums">{tabCounts.Past}</strong>
-              <span className="stat-sub">
-                {pastRebooks.length ? `${pastRebooks.length} ready to re-book` : "History saved"}
-              </span>
-            </div>
-            <Link to="/account/favorites" className="stat stat-link">
-              <p>Saved salons</p>
-              <strong className="tabular-nums">{savedShops.length}</strong>
-              <span className="stat-sub text-primary font-semibold">Open favorites →</span>
-            </Link>
-          </div>
-
           {nextVisit && nextShop && (
             <section className="next-visit-spotlight" aria-label="Next appointment spotlight">
               <div className="next-visit-main">
@@ -843,6 +814,53 @@ export function Account({ view }) {
             </section>
           )}
 
+          {(!nextVisit || !nextShop) && (
+            <section className="dashboard-discovery" aria-labelledby="next-look-title">
+              <div>
+                <h2 id="next-look-title">Ready for your next fresh look?</h2>
+                <p>Discover a salon and choose a time that works for you.</p>
+              </div>
+              <Button asChild>
+                <Link to="/shops">Explore salons</Link>
+              </Button>
+            </section>
+          )}
+
+          <section className="dashboard-section">
+            <div className="stats dashboard-stats" aria-label="Appointment summary">
+              <div className="stat">
+                <p>Upcoming visits</p>
+                <strong className="tabular-nums">{tabCounts.Upcoming}</strong>
+                <span className="stat-sub">
+                  {tabCounts.Upcoming === 1
+                    ? "1 active booking"
+                    : `${tabCounts.Upcoming} active bookings`}
+                </span>
+              </div>
+              <div className="stat">
+                <p>Next slot</p>
+                <strong className="tabular-nums text-[22px]">
+                  {nextVisit ? formatTime(nextVisit.startAt) : "Open"}
+                </strong>
+                <span className="stat-sub">
+                  {nextVisit ? formatDate(nextVisit.startAt) : "Ready when you are"}
+                </span>
+              </div>
+              <div className="stat">
+                <p>Completed visits</p>
+                <strong className="tabular-nums">{tabCounts.Past}</strong>
+                <span className="stat-sub">
+                  {pastRebooks.length ? `${pastRebooks.length} ready to re-book` : "History saved"}
+                </span>
+              </div>
+              <Link to="/account/favorites" className="stat stat-link">
+                <p>Saved salons</p>
+                <strong className="tabular-nums">{savedShops.length}</strong>
+                <span className="stat-sub text-primary font-semibold">Open favorites →</span>
+              </Link>
+            </div>
+          </section>
+
           <section className="quick-rebook-section" aria-labelledby="quick-rebook-heading">
             <div className="quick-rebook-head">
               <div>
@@ -886,15 +904,22 @@ export function Account({ view }) {
 
           <UpcomingRemindersSection state={s} user={u} bookings={allBookings} />
 
-          <div className="tabs-row">
+          <div className="tabs-row" role="group" aria-label="Booking history filters">
             {["Upcoming", "Past", "Cancelled"].map((v) => (
-              <Button key={v} variant={tab === v ? "default" : "outline"} onClick={() => setTab(v)}>
+              <Button
+                key={v}
+                aria-pressed={tab === v}
+                variant={tab === v ? "default" : "outline"}
+                onClick={() => setTab(v)}
+              >
                 {v} ({tabCounts[v]})
               </Button>
             ))}
           </div>
-          {records.length ? (
-            records.map((b) => <BookingRow booking={b} state={s} key={b.id} />)
+          {listRecords.length ? (
+            listRecords.map((b) => <BookingRow booking={b} state={s} key={b.id} />)
+          ) : tab === "Upcoming" && nextVisit && nextShop ? (
+            <p className="notice-box">Your next appointment is shown above.</p>
           ) : (
             <Empty
               title={tab === "Upcoming" ? "Your calendar is open" : "No appointments in this view"}
@@ -906,6 +931,30 @@ export function Account({ view }) {
               }
             />
           )}
+          <section className="dashboard-section" aria-labelledby="dashboard-saved-title">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className="data-title" id="dashboard-saved-title">
+                Your saved salons
+              </h2>
+              <Link to="/account/favorites" className="text-primary font-semibold">
+                View all saved salons
+              </Link>
+            </div>
+            {savedShops.length ? (
+              <div className="shop-grid">
+                {savedShops.slice(0, 2).map((shop) => (
+                  <ShopCard key={shop.id} shop={shop} />
+                ))}
+              </div>
+            ) : (
+              <p className="notice-box">
+                Save salons you like while exploring.{" "}
+                <Link to="/shops" className="text-primary font-semibold">
+                  Explore salons
+                </Link>
+              </p>
+            )}
+          </section>
         </>
       )}
 

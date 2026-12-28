@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { AppRoutes } from "@/App";
@@ -26,7 +26,25 @@ describe("App routing & dynamic discovery features", () => {
 
   it("renders the home page for / instead of falling back to not found", async () => {
     renderApp(["/"]);
-    expect(await screen.findByText(/Your next salon/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Your style.*Your gully/i }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".market-hero-chair img")).toHaveAttribute(
+      "src",
+      "/chair-poster.svg",
+    );
+  });
+
+  it("keeps homepage search connected to the existing salon discovery route", async () => {
+    renderApp(["/"]);
+    fireEvent.change(screen.getByRole("combobox", { name: /Search salons, services or areas/i }), {
+      target: { value: "Haircut" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Find a salon/i }));
+    expect(await screen.findByRole("heading", { name: /Salons in Jabalpur/i })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /Search salons, services or areas/i })).toHaveValue(
+      "Haircut",
+    );
   });
 
   it("renders discovery sliders, neighborhood filters, and smart occasion planner on /shops", async () => {
@@ -101,7 +119,9 @@ describe("App routing & dynamic discovery features", () => {
     expect(pwInput).toHaveAttribute("type", "password");
 
     fireEvent.click(screen.getByRole("button", { name: /Customer/i }));
-    expect(await screen.findByRole("heading", { name: /Your appointments/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Your grooming space/i }),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /Notifications/i }).length).toBeGreaterThan(0);
   });
 
@@ -124,6 +144,65 @@ describe("App routing & dynamic discovery features", () => {
       }),
     ).toBeInTheDocument();
     expect(snapshot().bookings.length).toBe(beforeCount + 1);
+  });
+
+  it("places the next customer visit before booking summaries and keeps saved salons reachable", async () => {
+    await api.command({ kind: "demoLogin", role: "CUSTOMER" });
+    renderApp(["/account/bookings"]);
+    const visit = await screen.findByLabelText("Next appointment spotlight");
+    const summary = screen.getByLabelText("Appointment summary");
+    expect(visit.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your saved salons" })).toBeInTheDocument();
+    fireEvent.click(screen.getByText("More customer options"));
+    const mobile = within(screen.getByRole("navigation", { name: "More workspace options" }));
+    expect(mobile.getByRole("link", { name: "Saved favorites" })).toHaveAttribute(
+      "href",
+      "/account/favorites",
+    );
+    expect(mobile.getByRole("link", { name: "My profile" })).toHaveAttribute(
+      "href",
+      "/account/profile",
+    );
+    expect(screen.getByText("More customer options")).toBeInTheDocument();
+  });
+
+  it("shows owner decisions and schedule before management shortcuts", async () => {
+    await api.command({ kind: "demoLogin", role: "OWNER" });
+    renderApp(["/owner/dashboard"]);
+    const decisions = await screen.findByRole(
+      "heading",
+      { name: "Requires your attention" },
+      { timeout: 5000 },
+    );
+    const shortcuts = screen.getByLabelText("Quick salon actions");
+    expect(
+      decisions.compareDocumentPosition(shortcuts) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText("More owner options"));
+    const mobile = within(screen.getByRole("navigation", { name: "More workspace options" }));
+    expect(mobile.getByRole("link", { name: "Calendar" })).toHaveAttribute(
+      "href",
+      "/owner/calendar",
+    );
+    expect(mobile.getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/owner/staff");
+  });
+
+  it("leads the staff workspace with the next assigned appointment and today's timeline", async () => {
+    await api.command({ kind: "demoLogin", role: "STAFF" });
+    renderApp(["/staff/dashboard"]);
+    const next = await screen.findByRole("heading", { name: "Next appointment" });
+    const timeline = screen.getByRole("heading", { name: "Today's timeline" });
+    expect(next.compareDocumentPosition(timeline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByText("More staff options"));
+    const mobile = within(screen.getByRole("navigation", { name: "More workspace options" }));
+    expect(mobile.getByRole("link", { name: "My agenda" })).toHaveAttribute(
+      "href",
+      "/staff/dashboard",
+    );
+    expect(mobile.getByRole("link", { name: "My profile" })).toHaveAttribute(
+      "href",
+      "/staff/profile",
+    );
   });
 
   it("lets customers manage SMS and push notification reminders for upcoming appointments", async () => {
@@ -190,6 +269,15 @@ describe("App routing & dynamic discovery features", () => {
     );
     expect(await screen.findByRole("heading", { name: /Saved Favorites/i })).toBeInTheDocument();
     expect(screen.getByText(/1 bookmarked barber shop/i)).toBeInTheDocument();
+    const bottomNav = within(screen.getByRole("navigation", { name: "Mobile navigation" }));
+    expect(bottomNav.getByRole("link", { name: "Saved" })).toHaveAttribute(
+      "href",
+      "/account/favorites",
+    );
+    expect(bottomNav.getByRole("link", { name: "Profile" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     const openFavLink = screen.getByRole("link", { name: /Open Saved Favorites/i });
     fireEvent.click(openFavLink);

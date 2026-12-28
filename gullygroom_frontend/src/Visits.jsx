@@ -252,6 +252,18 @@ function VisitScreen({ book, owner, staff }) {
   const dateKey = (value) =>
     new Date(value).toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
   const rows = data?.rows;
+  const currentRows = Array.isArray(rows) ? rows : [];
+  const todayRows = currentRows
+    .filter((visit) => dateKey(visit.starts) === dateKey(now))
+    .sort((a, b) => Date.parse(a.starts) - Date.parse(b.starts));
+  const nextOnPage = [...currentRows]
+    .filter(
+      (visit) =>
+        Date.parse(visit.starts) >= Date.now() &&
+        !["DONE", "CANCELLED", "EXPIRED", "DECLINED", "NO_SHOW"].includes(visit.state),
+    )
+    .sort((a, b) => Date.parse(a.starts) - Date.parse(b.starts))[0];
+  const pendingOnPage = currentRows.filter((visit) => visit.state === "REQUESTED");
   const offers = book && Array.isArray(data) ? data : [];
   const services = [...new Map(offers.map((x) => [x.service, x])).values()];
   const selected = choice ?? (wanted || services[0]?.service);
@@ -331,7 +343,9 @@ function VisitScreen({ book, owner, staff }) {
     });
   }
   return (
-    <main className="mx-auto grid max-w-2xl gap-5 px-4 py-8 text-stone-900">
+    <main
+      className={`mx-auto grid w-full gap-5 px-4 py-8 text-stone-900 ${book || bookingId ? "max-w-2xl" : "max-w-6xl"}`}
+    >
       <Link to={owner ? "/owner/dashboard" : "/shops"}>
         ← {owner ? "Owner dashboard" : "Salons"}
       </Link>
@@ -345,6 +359,100 @@ function VisitScreen({ book, owner, staff }) {
               : "My appointments"}
       </h1>
       <p className="text-sm">Test checkout · Review your booking fee before reserving.</p>
+      {!book && !bookingId && Array.isArray(rows) && (
+        <section
+          className="dashboard-section dashboard-section--priority"
+          aria-label="Appointment overview from current results page"
+        >
+          {owner ? (
+            <>
+              <h2 className="data-title">Appointments on this results page</h2>
+              <p className="text-sm">
+                {todayRows.length} appointments today and {pendingOnPage.length} pending decisions
+                on this results page.
+              </p>
+              <h3 className="font-semibold mt-3">Pending decisions on this page</h3>
+              {pendingOnPage.length ? (
+                pendingOnPage.slice(0, 3).map((visit) => (
+                  <p key={visit.id}>
+                    <Link className="text-primary font-semibold" to={`/owner/bookings/${visit.id}`}>
+                      {visit.salon} · {visit.treatment} · {when(visit.starts)}
+                    </Link>
+                  </p>
+                ))
+              ) : (
+                <p>No pending decisions on this page.</p>
+              )}
+              <h3 className="font-semibold mt-3">Today's schedule</h3>
+              {todayRows.length ? (
+                todayRows.slice(0, 3).map((visit) => (
+                  <p key={visit.id}>
+                    {when(visit.starts)} · {visit.treatment} · {visit.state}
+                  </p>
+                ))
+              ) : (
+                <p>No appointments today on this page.</p>
+              )}
+            </>
+          ) : staff ? (
+            <>
+              <h2 className="data-title">Your workday</h2>
+              <h3 className="font-semibold">Next appointment in current results</h3>
+              {nextOnPage ? (
+                <Link
+                  className="text-primary font-semibold"
+                  to={`/staff/bookings/${nextOnPage.id}`}
+                >
+                  {when(nextOnPage.starts)} · {nextOnPage.treatment} · {nextOnPage.state}
+                </Link>
+              ) : (
+                <p>No active assignment on this page.</p>
+              )}
+              <h3 className="font-semibold mt-3">Today's timeline</h3>
+              {todayRows.length ? (
+                todayRows.slice(0, 3).map((visit) => (
+                  <p key={visit.id}>
+                    {when(visit.starts)} · {visit.treatment} · {visit.state}
+                  </p>
+                ))
+              ) : (
+                <p>No appointments today on this page.</p>
+              )}
+            </>
+          ) : (
+            <>
+              <h2 className="data-title">Your grooming space</h2>
+              {nextOnPage ? (
+                <>
+                  <h3 className="font-semibold">Next appointment in current results</h3>
+                  <Link
+                    className="text-primary font-semibold"
+                    to={`/account/bookings/${nextOnPage.id}`}
+                  >
+                    {nextOnPage.salon} · {nextOnPage.treatment} · {when(nextOnPage.starts)} ·{" "}
+                    {nextOnPage.state}
+                  </Link>
+                </>
+              ) : (
+                <div className="dashboard-discovery">
+                  <div>
+                    <h3>Ready for your next fresh look?</h3>
+                    <p>No active appointment on this results page.</p>
+                  </div>
+                  <Link className="text-primary font-semibold" to="/shops">
+                    Explore salons
+                  </Link>
+                </div>
+              )}
+              <p className="mt-3">
+                <Link className="text-primary font-semibold" to="/account/favorites">
+                  Your saved salons
+                </Link>
+              </p>
+            </>
+          )}
+        </section>
+      )}
       {error && (
         <p role="alert" className="text-red-800">
           {error}{" "}

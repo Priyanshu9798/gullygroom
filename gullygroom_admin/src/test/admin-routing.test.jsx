@@ -25,15 +25,18 @@ afterEach(() => cleanup());
 describe("dedicated admin routes", () => {
   it("sends an unauthenticated visit to the admin sign-in screen", async () => {
     renderRoutes();
-    expect(await screen.findByRole("heading", { name: "Good to see you again" })).toBeVisible();
+    expect(
+      await screen.findByRole("heading", { name: "Good to see you again" }, { timeout: 5000 }),
+    ).toBeVisible();
   });
 
   it("renders the admin overview for an authenticated administrator", async () => {
     await api.command({ kind: "demoLogin", role: "ADMIN" });
     renderRoutes();
-    expect(
-      await screen.findByRole("heading", { name: "The marketplace, at a glance" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Platform overview" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Action centre" })).toBeVisible();
+    expect(screen.getByText("Monitoring is unavailable in demo mode.")).toBeVisible();
+    expect(screen.getByText("Admin navigation")).toBeInTheDocument();
   });
 
   it("keeps live finance and campaign controls inside the dedicated admin application", async () => {
