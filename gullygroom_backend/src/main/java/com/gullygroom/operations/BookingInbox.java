@@ -67,7 +67,8 @@ class BookingInbox {
     @GetMapping
     public Object page(@RequestParam(defaultValue = "0") long before) {
         long actor = a.actor();
-        var rows = a.db.queryForList("""
+        var rows = a.db.queryForList(
+            """
             select n.id,n.visit,n.event,n.title,n.message,n.created,n.read_at,n.audience,n.shop,
             case n.audience when 'CUSTOMER' then '/account/bookings/'
                 when 'OWNER' then '/owner/bookings/'
@@ -80,7 +81,8 @@ class BookingInbox {
                 and r.payment=split_part(n.occurrence,':',1)) else null end amount_paise,
             case when n.audience='ADMIN' then '/admin/finance' else null end admin_link
             from booking_inbox n where n.recipient=? and not n.obsolete
-            and (?=0 or n.id<?) and """ + VISIBLE + " order by n.id desc limit 21",
+            and (?=0 or n.id<?) and
+            """ + VISIBLE + " order by n.id desc limit 21",
             actor, before, before);
         return Map.of(
             "rows",

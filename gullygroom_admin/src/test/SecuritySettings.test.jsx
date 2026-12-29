@@ -10,11 +10,14 @@ const sessions = [{ id: "s1", deviceLabel: "Browser" }];
 
 beforeEach(() => {
   request.mockReset();
-  request.mockImplementation((path) => ({
-    "/users/me": profile,
-    "/admin/mfa/status": { enrolled: true, remainingRecoveryCodes: 2 },
-    "/users/me/sessions": sessions,
-  }[path] || {}));
+  request.mockImplementation(
+    (path) =>
+      ({
+        "/users/me": profile,
+        "/admin/mfa/status": { enrolled: true, remainingRecoveryCodes: 2 },
+        "/users/me/sessions": sessions,
+      })[path] || {},
+  );
 });
 
 describe("SecuritySettings", () => {
@@ -25,11 +28,12 @@ describe("SecuritySettings", () => {
   });
 
   it("starts and confirms a replacement, then displays recovery codes", async () => {
-    request.mockImplementation(async (path, options) => {
+    request.mockImplementation(async (path, _options) => {
       if (path === "/users/me") return profile;
       if (path === "/admin/mfa/status") return { enrolled: true, remainingRecoveryCodes: 2 };
       if (path === "/users/me/sessions") return sessions;
-      if (path.endsWith("/replacement/start")) return { challengeId: "c1", otpauthUri: "otpauth://test" };
+      if (path.endsWith("/replacement/start"))
+        return { challengeId: "c1", otpauthUri: "otpauth://test" };
       if (path.endsWith("/replacement/confirm")) return { recoveryCodes: ["NEW-1"] };
       return {};
     });
@@ -50,7 +54,10 @@ describe("SecuritySettings", () => {
       if (path === "/users/me") return profile;
       if (path === "/admin/mfa/status") return { enrolled: true, remainingRecoveryCodes: 2 };
       if (path === "/users/me/sessions") return sessions;
-      if (path.endsWith("/replacement/start")) return new Promise((r) => { resolve = r; });
+      if (path.endsWith("/replacement/start"))
+        return new Promise((r) => {
+          resolve = r;
+        });
       return {};
     });
     render(<SecuritySettings />);
@@ -61,15 +68,25 @@ describe("SecuritySettings", () => {
     resolve({ challengeId: "c1", otpauthUri: "uri" });
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Replace authenticator" })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Replace authenticator" })).toBeInTheDocument(),
+    );
   });
 
   it("revokes an individual session and signs out all sessions", async () => {
     render(<SecuritySettings />);
     await screen.findByText(/Browser/);
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
-    await waitFor(() => expect(request).toHaveBeenCalledWith("/users/me/sessions/s1", expect.objectContaining({ method: "DELETE" })));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        "/users/me/sessions/s1",
+        expect.objectContaining({ method: "DELETE" }),
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Sign out all devices" }));
-    expect(request).toHaveBeenCalledWith("/auth/logout-all", expect.objectContaining({ method: "POST" }));
+    expect(request).toHaveBeenCalledWith(
+      "/auth/logout-all",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });

@@ -310,12 +310,14 @@ it("keeps the authenticated user after a temporary refresh failure", async () =>
 function fixtureMfaToken(verified) {
   return [
     btoa(JSON.stringify({ alg: "RS256", typ: "JWT" })),
-    btoa(JSON.stringify({
-      sub: "1",
-      role: "ADMIN",
-      mfa_verified: verified
-    })),
-    "fixture-signature"
+    btoa(
+      JSON.stringify({
+        sub: "1",
+        role: "ADMIN",
+        mfa_verified: verified,
+      }),
+    ),
+    "fixture-signature",
   ].join(".");
 }
 
@@ -331,14 +333,12 @@ it("MFA pending admin cannot hydrate privileged workspace", async () => {
   await api.command({
     kind: "login",
     email: "admin@example.test",
-    password: "fixture"
+    password: "fixture",
   });
 
   expect(snapshot().mfaPending).toBe(true);
   expect(snapshot().shops).toEqual([]);
-  expect(fetchMock.mock.calls.some(
-    ([url]) => url.includes("/admin/shops")
-  )).toBe(false);
+  expect(fetchMock.mock.calls.some(([url]) => url.includes("/admin/shops"))).toBe(false);
 });
 
 it("MFA verified admin can hydrate privileged workspace", async () => {
@@ -353,11 +353,9 @@ it("MFA verified admin can hydrate privileged workspace", async () => {
   await api.command({
     kind: "login",
     email: "admin@example.test",
-    password: "fixture"
+    password: "fixture",
   });
 
   expect(snapshot().mfaPending).toBe(false);
-  expect(fetchMock.mock.calls.some(
-    ([url]) => url.includes("/admin/shops")
-  )).toBe(true);
+  expect(fetchMock.mock.calls.some(([url]) => url.includes("/admin/shops"))).toBe(true);
 });

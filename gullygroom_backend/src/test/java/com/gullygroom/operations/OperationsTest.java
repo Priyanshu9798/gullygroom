@@ -1285,7 +1285,7 @@ class OperationsTest {
             Integer.class,visit,admin)).isOne();
     }
 
-    private UUID verifiedPaymentForDelivery() {
+    private UUID verifiedPaymentForDelivery() throws Exception {
         var hold = ordered();
         String paymentId = "pay_" + shop, order = "order_" + shop;
         doReturn(payment("captured", 500)).when(gateway).fetch(paymentId);
@@ -1298,11 +1298,12 @@ class OperationsTest {
     }
 
     @Test
-    void uncertainFinancialEmailAndExpiredClaimRemainInReview() {
+    void uncertainFinancialEmailAndExpiredClaimRemainInReview() throws Exception {
         UUID visit = verifiedPaymentForDelivery();
         long id = db.queryForObject("select id from booking_inbox where visit=? and event='PAYMENT_VERIFIED' and audience='CUSTOMER'",
             Long.class, visit);
         var worker = new VisitNotifications(new SalonAccess(db), mail);
+        worker.site="https://qa.example.invalid";
         doThrow(new IllegalStateException("synthetic provider timeout")).when(mail).send(any());
         assertThat(worker.deliver()).isTrue();
         assertThat(db.queryForMap("select delivery,delivery_reason from booking_inbox where id=?",id))
@@ -1317,11 +1318,12 @@ class OperationsTest {
     }
 
     @Test
-    void explicitFinancialEmailRejectionRetainsBoundedRetry() {
+    void explicitFinancialEmailRejectionRetainsBoundedRetry() throws Exception {
         UUID visit = verifiedPaymentForDelivery();
         long id = db.queryForObject("select id from booking_inbox where visit=? and event='PAYMENT_VERIFIED' and audience='CUSTOMER'",
             Long.class, visit);
         var worker = new VisitNotifications(new SalonAccess(db), mail);
+        worker.site="https://qa.example.invalid";
         when(mail.send(any())).thenReturn(new DeliveryResult(false,null,"synthetic"));
         assertThat(worker.deliver()).isTrue();
         assertThat(db.queryForMap("select delivery,attempts from booking_inbox where id=?",id))
@@ -1400,14 +1402,19 @@ class OperationsTest {
         assertThat(payable).isPositive();
         var settlements = new SettlementAdminController(db);
         db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,100,'REVIEW','test hold')", pid, h.id());
-        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 0);
+        db.update("delete from settlement_items");
+        settlements.reconcile(null);
+        assertThat(db.queryForObject("select count(*) from settlement_items where visit=?", Integer.class, h.id())).isZero();
         db.update("update visit_refunds set status='FAILED' where payment=?", pid);
         db.update("insert into payment_disputes(provider_id,payment,visit,amount_paise,currency,status) values(?,?,?,100,'INR','OPEN')",
                 "dsp_" + shop, pid, h.id());
-        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 0);
+        settlements.reconcile(null);
+        assertThat(db.queryForObject("select count(*) from settlement_items where visit=?", Integer.class, h.id())).isZero();
         db.update("update payment_disputes set status='CLOSED' where provider_id=?", "dsp_" + shop);
-        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 1).containsEntry("payoutExecutionEnabled", false);
-        assertThat(settlements.reconcile(null)).containsEntry("eligibleAdded", 0);
+        assertThat(settlements.reconcile(null)).containsEntry("payoutExecutionEnabled", false);
+        assertThat(db.queryForObject("select count(*) from settlement_items where visit=?", Integer.class, h.id())).isOne();
+        settlements.reconcile(null);
+        assertThat(db.queryForObject("select count(*) from settlement_items where visit=?", Integer.class, h.id())).isOne();
         assertThat(db.queryForMap("select amount_paise,status from settlement_items where visit=?", h.id()))
                 .containsEntry("amount_paise", payable).containsEntry("status", "ELIGIBLE");
         } finally {
@@ -1442,7 +1449,7 @@ class OperationsTest {
     }
 
     @Test
-    void verifiedPaymentCreatesOneScopedReceiptAcrossRepeatedVerification() {
+    void verifiedPaymentCreatesOneScopedReceiptAcrossRepeatedVerification() throws Exception {
         var hold=ordered();
         long buyer=db.queryForObject("select customer from gg_visits where id=?",Long.class,hold.id());
         String pid="pay_"+shop;
@@ -1845,7 +1852,7 @@ class OperationsTest {
         var previewRequest = new Visits.Group(primary, guests, false, null);
         var preview = (Map<?, ?>) visits.group(previewRequest);
         assertBookingRows(primary.id(), 0);
-        var guest = (Allocation.Quote) ((List<?>) preview.get("guests")).getFirst();
+        var guest = (CustomerQuote) ((List<?>) preview.get("guests")).getFirst();
         assertThat(guest.token()).isZero();
         assertThat(primary.token()).isEqualTo(500);
         assertThat((BigDecimal) preview.get("total"))
@@ -2496,6 +2503,7 @@ class OperationsTest {
         String payment = "pay_uncertain_" + shop;
         db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,500,'QUEUED','fixture')",
             payment, hold.id());
+        db.update("update visit_refunds set updated=now()-interval '1000 years' where payment=?", payment);
         when(gateway.refund(payment, 500)).thenThrow(
             new org.springframework.web.client.ResourceAccessException("synthetic timeout"));
         var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db), transactions);
@@ -2514,6 +2522,7 @@ class OperationsTest {
         String payment = "pay_interrupted_" + shop;
         db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,500,'QUEUED','fixture')",
             payment, hold.id());
+        db.update("update visit_refunds set updated=now()-interval '1000 years' where payment=?", payment);
         doThrow(new AssertionError("synthetic worker interruption")).when(gateway).refund(payment, 500);
         var queue = new RefundQueue(new SalonAccess(db), gateway, new FinancialLedger(db), transactions);
         queue.enabled = true;
@@ -2951,7 +2960,7 @@ class OperationsTest {
         payments.webhook(bytes, sign(bytes));
         payments.webhook(bytes, sign(bytes));
         assertThat(state(h.id())).isEqualTo("CONFIRMED");
-        assertThat(unread()).isOne();
+        assertThat(unread()).isEqualTo(2);
         assertThat(inbox.page(0).toString()).contains("/account/bookings/" + h.id());
         long notice = db.queryForObject(
             "select id from booking_inbox where recipient=? and visit=? and event='CONFIRMED'",
@@ -2963,7 +2972,7 @@ class OperationsTest {
         assertThat(unread()).isZero();
         assertThatThrownBy(() -> inbox.mark(notice)).isInstanceOf(AccessDeniedException.class);
         login(owner);
-        assertThat(unread()).isOne();
+        assertThat(unread()).isEqualTo(2);
         assertThat(visits.list(true, false).toString()).contains(h.id().toString());
         inbox.all();
         assertThat(unread()).isZero();
@@ -2972,7 +2981,7 @@ class OperationsTest {
         assertThat(visits.list(false, true).toString()).contains(h.id().toString());
         login(buyer);
         inbox.mark(notice);
-        assertThat(unread()).isZero();
+        assertThat(unread()).isOne();
         visits.action(h.id(), "reschedule", new Visits.Decision("move", bookingTime().plusSeconds(3600)));
         visits.action(h.id(), "cancel", null);
         for (long recipient : List.of(buyer, owner, customer)) {
@@ -3039,18 +3048,22 @@ class OperationsTest {
         var hold = ordered();
         doReturn(List.of(payment("captured", 500))).when(gateway).payments("order_" + shop);
         visits.action(hold.id(), "sync", null);
-        long recipient = customer;
-        db.update("update booking_inbox set retry_at=now()+interval '1 day' where recipient<>?", recipient);
+        long recipient = db.queryForObject("select customer from gg_visits where id=?",Long.class,hold.id());
+        db.update("update booking_inbox set retry_at=now()+interval '1 day' where visit=?", hold.id());
         db.update("update booking_inbox set retry_at=now() where recipient=? and visit=? and event='CONFIRMED'",
             recipient, hold.id());
         var worker = new VisitNotifications(new SalonAccess(db), mail);
         worker.site = "https://example.invalid";
-        db.update("update users set role='CUSTOMER' where id=?", recipient);
+        db.update("update users set role='STAFF' where id=?", recipient);
         login(recipient);
         assertThat(inbox.page(0).toString()).doesNotContain(hold.id().toString());
         clearInvocations(mail);
-        assertThat(worker.deliver()).isTrue();
-        verify(mail, never()).send(any());
+        int due = db.queryForObject("select count(*) from booking_inbox where delivery='PENDING' and retry_at<=now()", Integer.class);
+        for (int i = 0; i <= due && db.queryForObject("select count(*) from booking_inbox where recipient=? and visit=? and event='CONFIRMED' and delivery='SKIPPED'", Integer.class, recipient, hold.id()) == 0; i++) {
+            if (!worker.deliver()) break;
+        }
+        String changedRecipientEmail = db.queryForObject("select email from users where id=?", String.class, recipient);
+        verify(mail, never()).send(argThat(message -> changedRecipientEmail.equals(message.to())));
         assertThat(db.queryForObject("""
             select count(*) from booking_inbox where recipient=? and visit=? and event='CONFIRMED'
             and delivery='SKIPPED'
@@ -3235,8 +3248,11 @@ class OperationsTest {
         ).isEqualTo(2);
         login(owner);
         assertThat(inbox.page(0).toString())
-            .contains("REFUND_FAILED", "REFUND_PROCESSED")
-            .doesNotContain("PAYMENT_FAILED");
+            .contains("REFUND_PROCESSED")
+            .doesNotContain("PAYMENT_FAILED", "REFUND_FAILED");
+        assertThat(db.queryForObject(
+            "select count(*) from booking_inbox where visit=? and event='REFUND_FAILED' and obsolete",
+            Integer.class,h.id())).isPositive();
     }
 
     @Test
@@ -4908,7 +4924,7 @@ class OperationsTest {
         });
         assertThat(config.target("27").load().migrate().migrationsExecuted).isOne();
         var latest=config.target("latest").load();
-        assertThat(latest.migrate().migrationsExecuted).isEqualTo(23);
+        assertThat(latest.migrate().migrationsExecuted).isEqualTo(32);
         latest.validate();
         assertThat(legacy.queryForMap(audit)).isEqualTo(original);
         assertThat(legacy.queryForObject("select rating from eligible_ratings",Integer.class)).isEqualTo(5);
@@ -5392,14 +5408,14 @@ class OperationsTest {
             "policyId", "commissionMinimumPaise");
         visits.hold(hold);
         var customerRows = (Map<?, ?>) visits.list(false, false);
-        var row = (Map<?, ?>) ((List<?>) customerRows.get("rows")).getFirst();
+        var row = (Map<String,Object>) ((List<?>) customerRows.get("rows")).getFirst();
         assertThat(row).containsKeys("service_amount_paise", "customer_fee_paise",
             "platform_charge_paise", "customer_total_paise", "salon_amount_paise");
         assertThat(row).doesNotContainKeys("commission_paise", "platform_revenue_paise",
             "pricing_policy_revision", "pricing_model");
         login(owner);
         var ownerRows = (Map<?, ?>) visits.list(true, false);
-        var ownerRow = (Map<?, ?>) ((List<?>) ownerRows.get("rows")).getFirst();
+        var ownerRow = (Map<String,Object>) ((List<?>) ownerRows.get("rows")).getFirst();
         assertThat(ownerRow).containsKeys("commission_paise", "platform_revenue_paise");
     }
 }

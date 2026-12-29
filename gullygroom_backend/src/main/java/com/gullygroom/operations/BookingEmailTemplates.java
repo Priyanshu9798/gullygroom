@@ -12,7 +12,7 @@ final class BookingEmailTemplates {
     EmailMessage render(Map<String, Object> row, String trustedSite) {
         String audience = (String) row.get("audience");
         String event = (String) row.get("event");
-        Copy copy = copy(event, audience);
+        Copy copy = copy(event, audience, row);
         String link = switch (audience) {
             case "CUSTOMER" -> "/account/bookings/" + row.get("visit");
             case "OWNER" -> "/owner/bookings/" + row.get("visit");
@@ -70,7 +70,7 @@ final class BookingEmailTemplates {
         return value.toString();
     }
 
-    private static Copy copy(String event, String audience) {
+    private static Copy copy(String event, String audience, Map<String, Object> row) {
         if (event == null || audience == null) throw new IllegalArgumentException("Missing booking event");
         if ("PREVIOUS".equals(audience) && "REASSIGNED".equals(event))
             return new Copy("GullyGroom appointment reassigned", "An assignment changed",

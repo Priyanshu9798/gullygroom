@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /** Fixed-cardinality operational signals. No identifiers or exception text become labels. */
 @Component
-class OperationalMetrics {
+public class OperationalMetrics {
     private static final Set<String> JOBS = Set.of("financial_incidents", "visit_notifications", "settlement_digest",
         "visit_expiry", "refund_dispatch");
     private static final Set<String> OUTCOMES = Set.of("success", "failure");
@@ -27,7 +27,7 @@ class OperationalMetrics {
     private final Map<String, AtomicLong> oldest = new ConcurrentHashMap<>();
     private final Map<String, AtomicLong> lastSuccess = new ConcurrentHashMap<>();
 
-    OperationalMetrics(MeterRegistry registry) {
+    public OperationalMetrics(MeterRegistry registry) {
         this.registry = registry;
         for (String kind : BACKLOGS) {
             backlog.put(kind, new AtomicLong());

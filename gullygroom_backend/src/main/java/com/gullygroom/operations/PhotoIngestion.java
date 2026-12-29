@@ -64,11 +64,19 @@ class PhotoIngestion {
         } catch(IOException | ExecutionException e) { throw unavailable(); }
         catch(TimeoutException e) { throw timeout(); }
         finally {
-            if(child!=null && child.isAlive()) {
-                // Termination is asynchronous. Keep admission closed until the OS confirms exit.
-                child.onExit().thenRun(slot::release);
-                child.destroyForcibly();
-            } else slot.release();
+            if(child==null || !child.isAlive()) slot.release();
+            else {
+                try {
+                    child.destroyForcibly();
+                    if(child.waitFor(1,TimeUnit.SECONDS)) slot.release();
+                    else child.onExit().thenRun(slot::release);
+                } catch(InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    child.onExit().thenRun(slot::release);
+                } catch(RuntimeException e) {
+                    child.onExit().thenRun(slot::release);
+                }
+            }
         }
     }
 

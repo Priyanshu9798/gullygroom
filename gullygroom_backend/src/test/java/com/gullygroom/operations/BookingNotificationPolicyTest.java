@@ -199,11 +199,18 @@ class BookingNotificationPolicyTest {
     }
 
     @Test void disputeLifecycleEmailRequiresCurrentStoredState() {
-        var row=row("CUSTOMER","DISPUTE_WON","CUSTOMER");
+        var row=row("ADMIN","DISPUTE_WON","ADMIN");
+        row.put("admin_allowed",true);
+        row.put("admin_mfa_enabled",true);
         row.put("booking_customer",true);
         assertFalse(policy.eligible(row));
         row.put("dispute_matches",true);
         assertTrue(policy.eligible(row));
+        row.put("audience","CUSTOMER");
+        row.put("role","CUSTOMER");
+        assertFalse(policy.eligible(row));
+        row.put("audience","ADMIN");
+        row.put("role","ADMIN");
         row.put("dispute_matches",false);
         assertFalse(policy.eligible(row));
     }

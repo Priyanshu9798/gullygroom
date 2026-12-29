@@ -101,16 +101,7 @@ class PhotoIngestionTest {
                     });
                 if(mode.equals("timeout")) assertThat(System.nanoTime()-start).isGreaterThanOrEqualTo(9900000000L);
             }
-            long deadline=System.nanoTime()+3000000000L;
-            while(true) {
-                try {
-                    assertThat(processor.sanitize(new ByteArrayInputStream(png),5000000,6000,20000000)).isNotEmpty();
-                    break;
-                } catch(com.gullygroom.common.exception.ServiceUnavailableException busy) {
-                    if(System.nanoTime()>=deadline) throw busy;
-                    Thread.sleep(25);
-                }
-            }
+            assertThat(processor.sanitize(new ByteArrayInputStream(png),5000000,6000,20000000)).isNotEmpty();
         }
     }
 

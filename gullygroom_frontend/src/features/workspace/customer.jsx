@@ -1235,9 +1235,7 @@ export function Account({ view }) {
             </form>
           </div>
 
-          {u.role === "CUSTOMER" && (
-            <NotificationPreferences customerId={u.id} />
-          )}
+          {u.role === "CUSTOMER" && <NotificationPreferences customerId={u.id} />}
           {u.role === "CUSTOMER" && (
             <section
               className="profile-favorites-panel"

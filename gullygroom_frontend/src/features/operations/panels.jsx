@@ -35,8 +35,10 @@ function Invites({ path, zone }) {
                 </p>
                 {r.delivery_status && <p>Invitation email: {r.delivery_status}</p>}
                 {r.reissue_required && (
-                  <Action path={path + "/" + r.id + "/reissue?version=" + r.version}
-                    confirm="Create a new invitation for this invalidated legacy code?">
+                  <Action
+                    path={path + "/" + r.id + "/reissue?version=" + r.version}
+                    confirm="Create a new invitation for this invalidated legacy code?"
+                  >
                     Reissue invitation
                   </Action>
                 )}
@@ -413,18 +415,38 @@ function Inbox() {
                 <h3 className="font-semibold">{r.salon}</h3>
                 <p>Invitation expires {new Date(r.expires_at).toLocaleString()}.</p>
                 <p>Sign in with the invited verified email and use the latest six-digit code.</p>
-                <Form path="/staff/invitations/accept" label="Join salon"
-                  build={(values) => ({ ...values, invitation: r.id })}>
-                  <Field name="otp" label="Six-digit invitation code" inputMode="numeric"
-                    pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="one-time-code" />
+                <Form
+                  path="/staff/invitations/accept"
+                  label="Join salon"
+                  build={(values) => ({ ...values, invitation: r.id })}
+                >
+                  <Field
+                    name="otp"
+                    label="Six-digit invitation code"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    minLength={6}
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                  />
                   <Field name="displayName" label="Public display name" maxLength={100} />
                 </Form>
                 <Action path={"/staff/invitations/" + r.id + "/resend"}>Request a new code</Action>
-                <Form path="/staff/invitations/decline" label="Decline invitation"
+                <Form
+                  path="/staff/invitations/decline"
+                  label="Decline invitation"
                   confirm="Decline this invitation?"
-                  build={(values) => ({ invitation: r.id, otp: values.otp })}>
-                  <Field name="otp" label="Six-digit code to decline" inputMode="numeric"
-                    pattern="[0-9]{6}" minLength={6} maxLength={6} autoComplete="one-time-code" />
+                  build={(values) => ({ invitation: r.id, otp: values.otp })}
+                >
+                  <Field
+                    name="otp"
+                    label="Six-digit code to decline"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    minLength={6}
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                  />
                 </Form>
               </section>
             ))
@@ -433,7 +455,10 @@ function Inbox() {
           )
         }
       </Load>
-      <p>Joining one salon cancels your other pending invitations. Requesting a new code has a 60-second cooldown.</p>
+      <p>
+        Joining one salon cancels your other pending invitations. Requesting a new code has a
+        60-second cooldown.
+      </p>
     </Card>
   );
 }

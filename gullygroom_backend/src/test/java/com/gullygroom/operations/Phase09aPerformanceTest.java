@@ -9,6 +9,7 @@ import com.gullygroom.auth.RefreshSessionService;
 import com.gullygroom.user.UserAccountRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.DeserializationFeature;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.List;
@@ -302,6 +303,9 @@ class Phase09aPerformanceTest {
     }
 
     private void bookingQuoteAndHold() throws Exception {
+        var roundTripJson = json.rebuild()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .build();
         String originalBearer = bearer;
         long newCustomer = db.queryForObject("""
             insert into users(email,password_hash,role,account_status,email_verified)
@@ -331,8 +335,8 @@ class Phase09aPerformanceTest {
         System.out.printf(Locale.ROOT,
             "PHASE09A_BOOKING operation=quote n=24 p50Us=%d p95Us=%d sqlPerRequest=%.2f responseBytes=%d%n",
             elapsed[11], elapsed[22], (sqlAfter-sqlBefore)/24.0, quote.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
-        var q = json.readValue(quote, Allocation.Quote.class);
-        var repriced = json.readValue(postJson("/api/v1/visits/quote", json.writeValueAsString(q.pick())), Allocation.Quote.class);
+        var q = roundTripJson.readValue(quote, Allocation.Quote.class);
+        var repriced = roundTripJson.readValue(postJson("/api/v1/visits/quote", roundTripJson.writeValueAsString(q.pick())), Allocation.Quote.class);
         assertThat(repriced.pick()).isEqualTo(q.pick());
         assertThat(repriced.price()).isEqualByComparingTo(q.price());
         assertThat(repriced.release()).isEqualTo(q.release());

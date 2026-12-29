@@ -21,9 +21,14 @@ import com.gullygroom.security.JwtUserStatusConverter;
 import com.gullygroom.security.ProblemDetailAccessDeniedHandler;
 import com.gullygroom.security.ProblemDetailAuthenticationEntryPoint;
 import com.gullygroom.security.SecurityConfig;
+import com.gullygroom.security.RedisRateLimiter;
+import com.gullygroom.security.TrustedProxyIpResolver;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import com.gullygroom.operations.OperationalMetrics;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +78,26 @@ class GlobalExceptionHandlerTest {
 
     @TestConfiguration
     static class TestBeans {
+        @Bean
+        RedisRateLimiter redisRateLimiter() {
+            return org.mockito.Mockito.mock(RedisRateLimiter.class);
+        }
+
+        @Bean
+        TrustedProxyIpResolver trustedProxyIpResolver() {
+            return org.mockito.Mockito.mock(TrustedProxyIpResolver.class);
+        }
+
+        @Bean
+        OperationalMetrics operationalMetrics(MeterRegistry registry) {
+            return new OperationalMetrics(registry);
+        }
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
+
         @Bean
         AuthProperties authProperties() {
             return new AuthProperties(

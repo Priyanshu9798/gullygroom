@@ -14,7 +14,7 @@ export function AdminMfaGate({
   const [status, setStatus] = useState(null);
   const [loading, setLoading] = useState(dataMode === "http");
   const [error, setError] = useState("");
-  const [mfaVerified, setMfaVerified] = useState(dataMode !== "http");
+  const [mfaVerified, _setMfaVerified] = useState(dataMode !== "http");
 
   // Enrollment state
   const [enrollData, setEnrollData] = useState(null);
@@ -63,7 +63,9 @@ export function AdminMfaGate({
   if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center p-6">
-        <div className="text-sm text-muted-foreground">Verifying administrator security status…</div>
+        <div className="text-sm text-muted-foreground">
+          Verifying administrator security status…
+        </div>
       </div>
     );
   }
@@ -127,9 +129,7 @@ export function AdminMfaGate({
     setSubmitting(true);
     try {
       const endpoint = recoveryMode ? "/admin/mfa/recovery" : "/admin/mfa/verify";
-      const payload = recoveryMode
-        ? { recoveryCode: recoveryCode.trim() }
-        : { code: code.trim() };
+      const payload = recoveryMode ? { recoveryCode: recoveryCode.trim() } : { code: code.trim() };
       const res = await apiRequest(endpoint, {
         method: "POST",
         body: JSON.stringify(payload),
@@ -155,7 +155,8 @@ export function AdminMfaGate({
             <h1 className="text-lg font-semibold">Save Your Recovery Codes</h1>
           </div>
           <p className="text-sm text-muted-foreground">
-            Store these single-use recovery codes in a secure password manager. Each code can only be used once.
+            Store these single-use recovery codes in a secure password manager. Each code can only
+            be used once.
           </p>
           <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted p-3 font-mono text-xs">
             {recoveryCodes.map((c) => (
@@ -164,14 +165,17 @@ export function AdminMfaGate({
               </div>
             ))}
           </div>
-          <Button onClick={async () => {
+          <Button
+            onClick={async () => {
               setError("");
               try {
                 await onVerified();
               } catch (err) {
                 setError(err?.message || "Unable to load workspace.");
               }
-            }} className="w-full">
+            }}
+            className="w-full"
+          >
             I have saved these codes — Continue
           </Button>
         </div>
@@ -195,7 +199,10 @@ export function AdminMfaGate({
         </div>
 
         {error && (
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          >
             {error}
           </div>
         )}
@@ -204,7 +211,8 @@ export function AdminMfaGate({
           !enrollData ? (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Administrator accounts require TOTP multi-factor authentication (Google Authenticator or compatible app).
+                Administrator accounts require TOTP multi-factor authentication (Google
+                Authenticator or compatible app).
               </p>
               <Button onClick={handleStartEnroll} disabled={submitting} className="w-full">
                 {submitting ? "Generating secret…" : "Set up Authenticator App"}
@@ -232,7 +240,11 @@ export function AdminMfaGate({
                     }}
                     aria-label="Copy setup key"
                   >
-                    {copiedSecret ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedSecret ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
                   </Button>
                 </div>
               </div>
@@ -343,17 +355,28 @@ export function AdminReauthDialog({ open, onClose, apiRequest, onReauthenticated
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="reauth-title">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reauth-title"
+    >
       <div className="max-w-sm w-full rounded-2xl border bg-card p-6 space-y-4">
         <div className="flex items-center gap-2">
           <RefreshCw className="h-5 w-5 text-primary" />
-          <h2 id="reauth-title" className="text-base font-semibold">Confirm Sensitive Action</h2>
+          <h2 id="reauth-title" className="text-base font-semibold">
+            Confirm Sensitive Action
+          </h2>
         </div>
         <p className="text-sm text-muted-foreground">
-          Enter a fresh 6-digit authenticator code to authorize this financial or security operation.
+          Enter a fresh 6-digit authenticator code to authorize this financial or security
+          operation.
         </p>
         {error && (
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive">
+          <div
+            role="alert"
+            className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-xs text-destructive"
+          >
             {error}
           </div>
         )}

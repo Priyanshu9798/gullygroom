@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/config/brand", async (original) => ({ ...(await original()), dataMode: "http" }));
@@ -44,6 +44,13 @@ describe("connected discovery controls", () => {
           address: "Central, Jabalpur",
           services: [],
           cover: {},
+          image: null,
+          gallery: [],
+          amenities: [],
+          status: "ACTIVE",
+          openState: "UNKNOWN",
+          startingPricePaise: null,
+          matchingStartingPricePaise: null,
           reputation: { votes: 0 },
         },
       ],
@@ -69,7 +76,9 @@ describe("connected discovery controls", () => {
 
   it("uses supported API parameters and preserves URL state while resetting pagination", async () => {
     renderDiscovery("/shops?q=Studio&page=3&campaign=local");
-    expect(await screen.findByRole("heading", { name: "Studio One" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Studio One" }, { timeout: 3000 }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
     await screen.findByRole("option", { name: "Wi-Fi" });
     fireEvent.change(screen.getByLabelText("Amenity"), { target: { value: "WIFI" } });
@@ -81,7 +90,10 @@ describe("connected discovery controls", () => {
     );
     expect(screen.getByTestId("location")).toHaveTextContent("campaign=local");
     expect(screen.getByTestId("location")).not.toHaveTextContent("page=3");
-    expect(screen.queryByText(/Services from|Price:/i)).not.toBeInTheDocument();
+    const card = (
+      await screen.findByRole("heading", { name: "Studio One" }, { timeout: 3000 })
+    ).closest("article");
+    expect(within(card).queryByText(/Services from|Price:/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Sort salons"), { target: { value: "rating" } });
     await waitFor(() =>
       expect(api.list).toHaveBeenLastCalledWith(

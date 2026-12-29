@@ -72,46 +72,46 @@ class SettlementDigestWorker {
         ZonedDateTime from=day.atStartOfDay(ZONE);
         ZonedDateTime to=day.plusDays(1).atStartOfDay(ZONE);
         // One reporting-day window per call; run() bounds catch-up after interruptions.
-        db.update("""
-            insert into settlement_digest(recipient,shop,report_day,completed_count,completed_paise,
-                processing_count,processing_paise,failed_count,reversed_count)
-            select s.owner_user_id,v.shop,?,
-                count(*) filter(where x.status='SETTLED'),
-                coalesce(sum(x.amount_paise) filter(where x.status='SETTLED'),0),
-                count(*) filter(where x.status in ('ELIGIBLE','QUEUED','PROCESSING')),
-                coalesce(sum(x.amount_paise) filter(where x.status in ('ELIGIBLE','QUEUED','PROCESSING')),0),
-                count(*) filter(where x.status='FAILED'),
-                count(*) filter(where x.status='REVERSED')
-            from settlement_items x join gg_visits v on v.id=x.visit
-            join shops s on s.id=v.shop join users u on u.id=s.owner_user_id
-            where x.updated>=? and x.updated<? and u.role='OWNER' and u.account_status='ACTIVE'
-              and u.email_verified
-              and not exists(select 1 from settlement_digest d where d.recipient=s.owner_user_id
-                  and d.shop=v.shop and d.report_day=?)
-            group by s.owner_user_id,v.shop order by v.shop limit 50
-            on conflict(recipient,shop,report_day) do nothing
-            "",Date.valueOf(day),java.sql.Timestamp.from(from.toInstant()),
+        db.update(
+            "insert into settlement_digest(recipient,shop,report_day,completed_count,completed_paise,"
+                +"processing_count,processing_paise,failed_count,reversed_count)"
+                +" select s.owner_user_id,v.shop,?,"
+                +" count(*) filter(where x.status='SETTLED'),"
+                +" coalesce(sum(x.amount_paise) filter(where x.status='SETTLED'),0),"
+                +" count(*) filter(where x.status in ('ELIGIBLE','QUEUED','PROCESSING')),"
+                +" coalesce(sum(x.amount_paise) filter(where x.status in ('ELIGIBLE','QUEUED','PROCESSING')),0),"
+                +" count(*) filter(where x.status='FAILED'),"
+                +" count(*) filter(where x.status='REVERSED')"
+                +" from settlement_items x join gg_visits v on v.id=x.visit"
+                +" join shops s on s.id=v.shop join users u on u.id=s.owner_user_id"
+                +" where x.updated>=? and x.updated<? and u.role='OWNER' and u.account_status='ACTIVE'"
+                +" and u.email_verified"
+                +" and not exists(select 1 from settlement_digest d where d.recipient=s.owner_user_id"
+                +" and d.shop=v.shop and d.report_day=?)"
+                +" group by s.owner_user_id,v.shop order by v.shop limit 50"
+                +" on conflict(recipient,shop,report_day) do nothing",
+            Date.valueOf(day),java.sql.Timestamp.from(from.toInstant()),
             java.sql.Timestamp.from(to.toInstant()),Date.valueOf(day));
     }
 
     boolean deliverOne() {
         UUID lease=UUID.randomUUID();
-        var rows=db.queryForList("""
-            update settlement_digest set delivery='SENDING',claim=?,attempts=attempts+1,
-              retry_at=now()+interval '3 minutes'
-            where id=(select id from settlement_digest where delivery='PENDING'
-              and retry_at<=now() and attempts<3 order by retry_at,id limit 1 for update skip locked)
-            returning id,recipient,shop,report_day,completed_count,completed_paise,
-              processing_count,processing_paise,failed_count,reversed_count,attempts
-            """,lease);
+        var rows=db.queryForList(
+            "update settlement_digest set delivery='SENDING',claim=?,attempts=attempts+1,"
+                +" retry_at=now()+interval '3 minutes'"
+                +" where id=(select id from settlement_digest where delivery='PENDING'"
+                +" and retry_at<=now() and attempts<3 order by retry_at,id limit 1 for update skip locked)"
+                +" returning id,recipient,shop,report_day,completed_count,completed_paise,"
+                +" processing_count,processing_paise,failed_count,reversed_count,attempts",
+            lease);
         if (rows.isEmpty()) return false;
         Map<String,Object> row=rows.getFirst();
-        var eligible=db.queryForList("""
-            select u.email,s.name salon from settlement_digest d join shops s on s.id=d.shop
-              join users u on u.id=d.recipient
-            where d.id=? and s.owner_user_id=u.id and u.role='OWNER'
-              and u.account_status='ACTIVE' and u.email_verified
-            "",row.get("id"));
+        var eligible=db.queryForList(
+            "select u.email,s.name salon from settlement_digest d join shops s on s.id=d.shop"
+                +" join users u on u.id=d.recipient"
+                +" where d.id=? and s.owner_user_id=u.id and u.role='OWNER'"
+                +" and u.account_status='ACTIVE' and u.email_verified",
+            row.get("id"));
         String outcome="SKIPPED",provider=null,reason=null;
         if (!eligible.isEmpty()) {
             try {
@@ -136,11 +136,11 @@ class SettlementDigestWorker {
             }
         }
         if ("FAILED".equals(outcome) && ((Number)row.get("attempts")).intValue()<3) outcome="PENDING";
-        int updated = db.update("""
-            update settlement_digest set delivery=?,provider_id=?,claim=null,delivery_reason=?,
-              accepted_at=case when ?='ACCEPTED' then now() end,
-              retry_at=now()+interval '1 minute'*attempts*attempts where id=? and claim=?
-            """,outcome,provider,reason,outcome,row.get("id"),lease);
+        int updated = db.update(
+            "update settlement_digest set delivery=?,provider_id=?,claim=null,delivery_reason=?,"
+                +" accepted_at=case when ?='ACCEPTED' then now() end,"
+                +" retry_at=now()+interval '1 minute'*attempts*attempts where id=? and claim=?",
+            outcome,provider,reason,outcome,row.get("id"),lease);
         if (metrics != null && updated == 1) metrics.delivery("settlement_digest", switch (outcome) {
             case "ACCEPTED" -> "accepted";
             case "PENDING" -> "retry";

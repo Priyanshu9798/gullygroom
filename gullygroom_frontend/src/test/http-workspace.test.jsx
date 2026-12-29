@@ -157,11 +157,30 @@ it("cancels during backoff", async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 it("filters drafts and tolerates missing public fields", async () => {
-  fetchMock.mockResolvedValueOnce(
-    json({
-      items: [null, { slug: "secret", status: "DRAFT" }, { slug: "studio", name: "Studio" }],
-    }),
-  );
+  fetchMock.mockImplementation(async (url) => {
+    if (url.endsWith("/amenities")) return json([]);
+    if (url.endsWith("/refresh")) return json({}, 401);
+    if (url.includes("/shops?")) {
+      return json({
+        items: [
+          null,
+          { slug: "secret", status: "DRAFT" },
+          {
+            slug: "studio",
+            name: "Studio",
+            status: "ACTIVE",
+            openState: "UNKNOWN",
+            cover: {},
+            gallery: [],
+            amenities: [],
+            services: [],
+            reputation: { votes: 0 },
+          },
+        ],
+      });
+    }
+    return route(url);
+  });
   show(<Discovery />);
   expect(await screen.findByText("Studio")).toBeVisible();
   const guestSave = screen.getByRole("button", { name: "Sign in to save Studio" });
@@ -170,7 +189,9 @@ it("filters drafts and tolerates missing public fields", async () => {
   expect(screen.queryByRole("button", { name: "Remove Studio from saved" })).toBeNull();
   localStorage.removeItem("gullygroom-favorites-v1");
   expect(screen.queryByText("secret")).toBeNull();
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(
+    fetchMock.mock.calls.filter(([url]) => url.includes("/amenities") || url.includes("/shops?")),
+  ).toHaveLength(2);
 });
 it("renders public detail without hours or coordinates", async () => {
   fetchMock.mockResolvedValueOnce(json({ slug: "studio", name: "Studio" }));
@@ -276,9 +297,15 @@ it("prevents incomplete submission before creating a draft", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 it("shows empty discovery after a successful empty response", async () => {
-  fetchMock.mockResolvedValueOnce(json({ items: [], totalElements: 0 }));
+  fetchMock.mockImplementation(async (url) => {
+    if (url.endsWith("/amenities")) return json([]);
+    if (url.includes("/shops?"))
+      return json({ items: [], page: 0, hasNext: false, totalElements: 0 });
+    return route(url);
+  });
   show(<Discovery />);
-  expect(await screen.findByText("No salons found.")).toBeVisible();
+  expect(await screen.findByText("No salons match", {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.getByText("Try another name or clear your filters.")).toBeVisible();
 });
 it("keeps the authenticated user after a temporary refresh failure", async () => {
   await refreshHttpWorkspace();
