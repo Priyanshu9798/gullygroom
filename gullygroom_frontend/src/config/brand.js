@@ -22,6 +22,15 @@ export const money = (paise) =>
     maximumFractionDigits: 0,
   }).format(paise / 100);
 
+// Published catalogue prices retain paise; the existing whole-rupee helper remains unchanged.
+export const moneyExact = (paise) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(paise / 100);
+
 // Today's date in India, written as 2026-12-11.
 export const indiaDate = (date = new Date()) =>
   new Intl.DateTimeFormat("en-CA", {

@@ -253,7 +253,12 @@ public final class ShopDtos {
             BigDecimal latitude,
             BigDecimal longitude,
             List<AmenityResponse> amenities,
-            com.gullygroom.operations.MediaLibrary.Delivery coverDelivery, java.util.Map<Integer,String> cover, java.util.Map<String,Object> reputation
+            com.gullygroom.operations.MediaLibrary.Delivery coverDelivery,
+            java.util.Map<Integer,String> cover,
+            java.util.Map<String,Object> reputation,
+            Long startingPricePaise,
+            Long matchingStartingPricePaise,
+            String openState
     ) {
     }
 

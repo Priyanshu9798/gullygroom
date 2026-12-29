@@ -11,6 +11,7 @@ import { Directory } from "@/features/operations/directory";
 import { PublishedReviews } from "@/VisitReview";
 import { api, request } from "@/lib/api/client";
 import { useFavorites } from "@/lib/favourites";
+import { usePublicSalonHead } from "@/config/publicHead";
 
 function GalleryViewer({ photos, open, setOpen, index, setIndex }) {
   const [touchStart, setTouchStart] = useState(null);
@@ -91,6 +92,7 @@ export function PublicShopDetail({ id }) {
     staleTime: 60000,
   });
   const shop = shopQuery.data;
+  usePublicSalonHead(shop);
   const slug = shop?.slug || id;
   const mediaQuery = useQuery({
     queryKey: ["public-media", id],

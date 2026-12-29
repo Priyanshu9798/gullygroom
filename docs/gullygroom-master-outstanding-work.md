@@ -20,6 +20,8 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 
 **Production-blocking entries:** 33. A release gate remains open until its acceptance evidence is recorded. The earlier 54-entry/25-blocker baseline is preserved; BE.1/BE.2 added GG-OUT-055 through GG-OUT-062 without closing earlier entries.
 
+29 December pre-verification source update: PV.2-PV.6 source is prepared but unexecuted. See preverification-feature-completion.md and preverification-feature-test-ledger.csv. All 62 entries and 33 production blockers retain their statuses; BE.3-BE.7 stay pending and BE.8 is not started.
+
 ## Outstanding items by category
 
 | Category | IDs and current status |
@@ -176,3 +178,15 @@ GG-OUT-060 and GG-OUT-061 remain PARTIAL and production blocking. Approved V58 i
 ## BE.7 acceptance preparation review
 
 BE.7 remains PARTIAL. V58 compatibility was reviewed against V14 and V57 in source only; no PostgreSQL migration has run. The OPEN-only fanout defect was corrected, and current financial-state checks were tightened. Eleven new unique JUnit methods are now written but unexecuted, and one existing monitoring unit method was updated but unexecuted. The BE.7 ledger identifies full HTTP, real database audit, migration-upgrade and provider crash-gap cases that are still partial. The uncertain-email REVIEW operator runbook is prepared without a resend or release API. Administrator incident UI is an outstanding operational usability proposal; the approved roadmap explicitly requires BE.6 administrator inbox pagination but does not explicitly mandate a dedicated BE.7 incident UI. BE.8 is the roadmap's next phase, planning only. No BE.6 or BE.7 acceptance criterion closed. The CSV statuses and blocker flags remain unchanged: 62 unresolved entries and 33 production blockers.
+
+## Pre-verification source quality review
+
+The [item-by-item classification](preverification-source-quality-review.md) distinguishes confirmed source defects, missing approved implementation, code quality debt, runtime/hosted acceptance, optional enhancements and owner decisions. On the separate development branch, BE.6 administrator inbox cursor pagination and three focused frontend tests are prepared, not executed. GG-OUT-060 remains PARTIAL; V57 and all financial/recipient/worker acceptance are still pending. The HomeChairStage hook-capture correction is source-prepared; lint, browser and regression evidence remain pending under GG-OUT-021 and the existing frontend gates. Booking cancellation disclosure needs a customer-safe authoritative contract; the dedicated BE.7 incident UI and new metrics require separate approval. The [search and discovery plan](preverification-search-discovery-plan.md) is proposal only. No existing entry or production blocker was closed: 62 unresolved entries and 33 production blockers remain.
+
+## PV.7 source preparation update (29 December 2026)
+
+No entry or production gate is closed: 62 unresolved entries and 33 production blockers remain. GG-OUT-012 still lacks booking/payment transition and notification retry outcome metrics; existing fixed-label gauges are last-observed and may be stale. GG-OUT-062 includes unexecuted PV.7 public discovery and price/open-now HTTP, authorization, pagination and query-plan journeys. PV.7 adds four written but unexecuted tests and six additional unexecuted or blocked acceptance rows in the PV ledger. Precise near-me is blocked by unverified salon coordinate provenance and URL-query log privacy. The customer quote continues to expose internal `commissionPaise` pending approved versioned compatibility migration and Android consumer inventory. PV.5 hosted SEO acceptance remains open. BE.3-BE.7 remain PARTIAL and BE.8 NOT STARTED. See `preverification-feature-completion.md`, `preverification-feature-test-ledger.csv` and the second-laptop handoff.
+
+## Final pre-verification source freeze proposal (29 December 2026)
+
+The approved customer financial projection and fixed-label metric source are prepared but unexecuted. Customer quote/slots/group preview and appointment rows require role-specific HTTP serialization and Android DTO compatibility acceptance; internal pricing calculations and financial records have not changed. PVF-01 through PVF-07 in the PV ledger capture the new written tests and pending journeys. The PV.7 near-me privacy gate, query-plan work, browser and SEO checks remain open. No entry or blocker status changes: **62 outstanding entries and 33 production blockers**. BE.3-BE.7 remain PARTIAL and BE.8 NOT STARTED. Feature freeze pauses optional changes before regression; it does not close acceptance.

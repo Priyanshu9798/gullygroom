@@ -20,12 +20,20 @@ class VisitPayments {
     final RazorpayGateway gateway;
     final ObjectMapper mapper;
     final FinancialLedger ledger;
+    final OperationalMetrics metrics;
 
     VisitPayments(SalonAccess a, RazorpayGateway gateway, ObjectMapper mapper, FinancialLedger ledger) {
+        this(a, gateway, mapper, ledger, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    VisitPayments(SalonAccess a, RazorpayGateway gateway, ObjectMapper mapper, FinancialLedger ledger,
+            OperationalMetrics metrics) {
         this.a = a;
         this.gateway = gateway;
         this.mapper = mapper;
         this.ledger = ledger;
+        this.metrics = metrics;
     }
 
     Object order(Map<String, Object> v) {
@@ -66,7 +74,9 @@ class VisitPayments {
         );
         var payment = gateway.fetch(pid);
         check(pid.equals(payment.get("id")));
-        return Map.of("received", record(v, payment));
+        boolean confirmed = record(v, payment);
+        if (metrics != null) metrics.paymentVerification(confirmed);
+        return Map.of("received", confirmed);
     }
 
     @PostMapping("/webhook")

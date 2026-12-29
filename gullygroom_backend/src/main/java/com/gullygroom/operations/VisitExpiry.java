@@ -9,13 +9,24 @@ import org.springframework.stereotype.Component;
 class VisitExpiry {
 
     private final SalonAccess access;
+    private final OperationalMetrics metrics;
 
     VisitExpiry(SalonAccess access) {
+        this(access, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    VisitExpiry(SalonAccess access, OperationalMetrics metrics) {
         this.access = access;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelay = 30000)
     public void release() {
+        if (metrics == null) releaseWork(); else metrics.job("visit_expiry", this::releaseWork);
+    }
+
+    private void releaseWork() {
         access.db.update(
             """
             with due as (

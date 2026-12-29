@@ -44,6 +44,7 @@ import { useFavorites } from "@/lib/favourites";
 import { useLiveNow } from "@/lib/utils";
 import {
   money,
+  moneyExact,
   brand,
   indiaDate,
   nextDate,
@@ -236,9 +237,25 @@ export function ShopCard({ shop, eager = false, compact = false }) {
     .map(Number)
     .filter(Number.isFinite);
   const min = prices.length ? Math.min(...prices) : null;
+  const matchingPrice = Number.isSafeInteger(shop.matchingStartingPricePaise)
+    ? shop.matchingStartingPricePaise
+    : null;
+  const publishedPrice = Number.isSafeInteger(shop.startingPricePaise)
+    ? shop.startingPricePaise
+    : null;
+  const displayedPrice = dataMode === "http" ? (matchingPrice ?? publishedPrice) : min;
+  const priceLabel = matchingPrice !== null ? "Matching services from" : "Services from";
   const openInfo =
-    dataMode === "http" && !shop.hours
-      ? { badge: "Hours unavailable", detail: "" }
+    dataMode === "http"
+      ? {
+          badge:
+            shop.openState === "OPEN"
+              ? "Open now"
+              : shop.openState === "CLOSED"
+                ? "Closed now"
+                : "Hours unavailable",
+          detail: "Business hours, not slot availability",
+        }
       : shopOpenSummary(shop, now);
 
   if (compact) {
@@ -286,8 +303,11 @@ export function ShopCard({ shop, eager = false, compact = false }) {
               ? `${Number(reviewAverage).toFixed(1)} (${reviewCount})`
               : "Rating unavailable"}
           </p>
-          {dataMode === "mock" && min !== null && (
-            <p className="shop-card--compact-meta">Services from {money(min)}</p>
+          {displayedPrice !== null && (
+            <p className="shop-card--compact-meta">
+              {priceLabel}{" "}
+              {dataMode === "http" ? moneyExact(displayedPrice) : money(displayedPrice)}
+            </p>
           )}
           <Link className="shop-card--compact-link" to={`/shops/${shop.id}`}>
             {dataMode === "http" ? "View services and prices" : "View salon"}{" "}
@@ -384,8 +404,14 @@ export function ShopCard({ shop, eager = false, compact = false }) {
         </div>
         <div className="shop-footer">
           <span className="shop-price">
-            {min !== null ? "From" : "Service menu"}
-            <strong className="tabular-nums">{min !== null ? money(min) : "View details"}</strong>
+            {displayedPrice !== null ? priceLabel : "Service menu"}
+            <strong className="tabular-nums">
+              {displayedPrice !== null
+                ? dataMode === "http"
+                  ? moneyExact(displayedPrice)
+                  : money(displayedPrice)
+                : "View details"}
+            </strong>
           </span>
           <div className="flex items-center gap-3">
             <Link to={`/shops/${shop.id}`} className="py-2">
@@ -409,18 +435,136 @@ export function ShopCard({ shop, eager = false, compact = false }) {
   );
 }
 
+export function ServiceSearchField({ value, onSearch }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  return (
+    <form
+      className="text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSearch(text.trim() || undefined);
+      }}
+    >
+      <label htmlFor="service-name-search">Search service names</label>
+      <div className="mt-1 flex gap-2">
+        <input
+          id="service-name-search"
+          className="w-full rounded-lg border border-stone-200 bg-white p-3"
+          type="search"
+          maxLength={80}
+          value={text}
+          placeholder="e.g. beard trim"
+          onChange={(event) => setText(event.target.value)}
+        />
+        <Button type="submit" variant="outline">
+          Apply
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const paiseToRupees = (value) => (value == null ? "" : (value / 100).toFixed(2));
+const parseRupees = (value) => {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(trimmed)) return null;
+  const [rupees, paise = ""] = trimmed.split(".");
+  const amount = Number(rupees) * 100 + Number(paise.padEnd(2, "0"));
+  return amount <= 999_999_999_999 ? amount : null;
+};
+
+export function PriceRangeField({ minPaise, maxPaise, onApply }) {
+  const [minimum, setMinimum] = useState(paiseToRupees(minPaise));
+  const [maximum, setMaximum] = useState(paiseToRupees(maxPaise));
+  const [error, setError] = useState("");
+  useEffect(() => setMinimum(paiseToRupees(minPaise)), [minPaise]);
+  useEffect(() => setMaximum(paiseToRupees(maxPaise)), [maxPaise]);
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const min = parseRupees(minimum);
+        const max = parseRupees(maximum);
+        if (min === null || max === null || (min !== undefined && max !== undefined && min > max)) {
+          setError("Enter valid rupee amounts; minimum must not exceed maximum.");
+          return;
+        }
+        setError("");
+        onApply(min, max);
+      }}
+    >
+      <div className="grid grid-cols-2 gap-2">
+        <label>
+          Minimum price (₹)
+          <input
+            className="w-full rounded border p-2"
+            type="text"
+            inputMode="decimal"
+            value={minimum}
+            onChange={(event) => setMinimum(event.target.value)}
+          />
+        </label>
+        <label>
+          Maximum price (₹)
+          <input
+            className="w-full rounded border p-2"
+            type="text"
+            inputMode="decimal"
+            value={maximum}
+            onChange={(event) => setMaximum(event.target.value)}
+          />
+        </label>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" variant="outline">
+          Apply price
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setMinimum("");
+            setMaximum("");
+            setError("");
+            onApply(undefined, undefined);
+          }}
+        >
+          Reset price
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 // The connected catalogue exposes only controls supported by the public search contract.
 export function PublicDiscovery() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const urlPaise = (key) => {
+    const value = searchParams.get(key);
+    if (!value || !/^\d+$/.test(value)) return undefined;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed <= 999_999_999_999 ? parsed : undefined;
+  };
   const filters = {
     q: searchParams.get("q") || undefined,
+    serviceQ: searchParams.get("serviceQ") || undefined,
+    serviceCategory: searchParams.get("serviceCategory") || undefined,
+    minPricePaise: urlPaise("minPricePaise"),
+    maxPricePaise: urlPaise("maxPricePaise"),
+    openNow: searchParams.get("openNow") === "true",
     area: searchParams.get("area") || undefined,
     city: searchParams.get("city") || undefined,
     type: searchParams.get("type") || undefined,
     rating: searchParams.get("rating") ? Number(searchParams.get("rating")) : undefined,
     amenity: searchParams.get("amenity") || undefined,
-    sort: searchParams.get("sort") === "rating" ? "rating" : undefined,
+    sort: ["rating", "price-asc", "price-desc"].includes(searchParams.get("sort"))
+      ? searchParams.get("sort")
+      : undefined,
   };
   const saved = searchParams.get("saved") === "true";
   const change = (key, value) => {
@@ -430,11 +574,33 @@ export function PublicDiscovery() {
     next.delete("page");
     setSearchParams(next);
   };
+  const changePrice = (min, max) => {
+    const next = new URLSearchParams(searchParams);
+    if (min === undefined) next.delete("minPricePaise");
+    else next.set("minPricePaise", String(min));
+    if (max === undefined) next.delete("maxPricePaise");
+    else next.set("maxPricePaise", String(max));
+    next.delete("page");
+    setSearchParams(next);
+  };
   const reset = () => {
     const next = new URLSearchParams(searchParams);
-    ["area", "city", "type", "rating", "amenity", "saved", "page"].forEach((key) =>
-      next.delete(key),
-    );
+    [
+      "area",
+      "city",
+      "q",
+      "type",
+      "rating",
+      "amenity",
+      "serviceQ",
+      "serviceCategory",
+      "minPricePaise",
+      "maxPricePaise",
+      "openNow",
+      "sort",
+      "saved",
+      "page",
+    ].forEach((key) => next.delete(key));
     setSearchParams(next);
   };
   const amenities = useQuery({
@@ -462,6 +628,11 @@ export function PublicDiscovery() {
     filters.type,
     filters.rating,
     filters.amenity,
+    filters.serviceQ,
+    filters.serviceCategory,
+    filters.minPricePaise !== undefined,
+    filters.maxPricePaise !== undefined,
+    filters.openNow,
     saved,
   ].filter(Boolean).length;
   const selectedAmenity = Array.isArray(amenities.data)
@@ -487,6 +658,27 @@ export function PublicDiscovery() {
           onSearch={(value) => change("q", value.trim() || undefined)}
         />
       </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <ServiceSearchField
+          value={filters.serviceQ || ""}
+          onSearch={(value) => change("serviceQ", value)}
+        />
+        <label className="text-sm">
+          Service category
+          <select
+            className="mt-1 w-full rounded-lg border border-stone-200 bg-white p-3"
+            value={filters.serviceCategory || ""}
+            onChange={(event) => change("serviceCategory", event.target.value || undefined)}
+          >
+            <option value="">All categories</option>
+            <option value="HAIR">Hair</option>
+            <option value="BEARD">Beard</option>
+            <option value="FACE">Face</option>
+            <option value="KIDS">Kids</option>
+            <option value="OTHER">Other</option>
+          </select>
+        </label>
+      </div>
       <div className="discovery-controls">
         <Button
           type="button"
@@ -503,11 +695,13 @@ export function PublicDiscovery() {
             aria-label="Sort salons"
             value={filters.sort || "default"}
             onChange={(event) =>
-              change("sort", event.target.value === "rating" ? "rating" : undefined)
+              change("sort", event.target.value === "default" ? undefined : event.target.value)
             }
           >
             <option value="default">Recommended</option>
             <option value="rating">Top rated</option>
+            <option value="price-asc">Price: low to high</option>
+            <option value="price-desc">Price: high to low</option>
           </select>
         </label>
       </div>
@@ -518,6 +712,14 @@ export function PublicDiscovery() {
         aria-label="Salon filters"
       >
         <div className="discovery-filter-grid">
+          <label>
+            City
+            <input
+              value={filters.city || ""}
+              placeholder="City"
+              onChange={(event) => change("city", event.target.value || undefined)}
+            />
+          </label>
           <label>
             Salon type
             <select
@@ -573,7 +775,20 @@ export function PublicDiscovery() {
             </select>
           </label>
         </div>
+        <PriceRangeField
+          minPaise={filters.minPricePaise}
+          maxPaise={filters.maxPricePaise}
+          onApply={changePrice}
+        />
         <div className="discovery-filter-bottom">
+          <label>
+            <input
+              type="checkbox"
+              checked={filters.openNow}
+              onChange={(event) => change("openNow", event.target.checked ? "true" : undefined)}
+            />{" "}
+            Open now (business hours)
+          </label>
           <label>
             <input
               type="checkbox"
@@ -603,9 +818,22 @@ export function PublicDiscovery() {
         <div className="discovery-active-filters" aria-label="Active filters">
           {[
             ["type", filters.type],
+            ["q", filters.q && `Salon: ${filters.q}`],
+            ["city", filters.city],
             ["area", filters.area],
             ["rating", filters.rating && `${filters.rating}+ stars`],
             ["amenity", selectedAmenity?.name || filters.amenity],
+            ["serviceQ", filters.serviceQ && `Service: ${filters.serviceQ}`],
+            ["serviceCategory", filters.serviceCategory],
+            [
+              "minPricePaise",
+              filters.minPricePaise !== undefined && `Min ${moneyExact(filters.minPricePaise)}`,
+            ],
+            [
+              "maxPricePaise",
+              filters.maxPricePaise !== undefined && `Max ${moneyExact(filters.maxPricePaise)}`,
+            ],
+            ["openNow", filters.openNow && "Open now"],
             ["saved", saved && "Saved"],
           ]
             .filter(([, value]) => value)

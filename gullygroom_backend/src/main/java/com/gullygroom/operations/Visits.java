@@ -139,14 +139,18 @@ class Visits {
     record Search(Pick pick, LocalDate date) {}
 
     @PostMapping("/slots")
-    public List<Quote> slots(@RequestBody Search search) {
+    public List<CustomerQuote> slots(@RequestBody Search search) {
         long customer=a.customer();
         return availability.find(search.pick, search.date, customer, null, false).stream()
-            .map(q->promote(q,customer)).toList();
+            .map(q->CustomerQuote.from(promote(q,customer))).toList();
     }
 
     @PostMapping("/quote")
-    public Quote quote(@RequestBody Pick p) {
+    public CustomerQuote customerQuote(@RequestBody Pick p) {
+        return CustomerQuote.from(quote(p));
+    }
+
+    Quote quote(Pick p) {
         long customer=a.customer();
         return promote(availability.quote(p, customer, null, false),customer);
     }
@@ -418,7 +422,7 @@ class Visits {
         String signature = hash(quotes);
         if (g.signature == null) {
             org.springframework.transaction.interceptor.TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-            return Map.of("total", total, "signature", signature, "guests", quotes);
+            return Map.of("total", total, "signature", signature, "guests", quotes.stream().map(CustomerQuote::from).toList());
         }
         require(signature.equals(g.signature));
         savePricingSnapshot(h.id(), pricing.introductoryWaivers(shop,user,pricing.calculate(shop, total, false)), true);
@@ -452,6 +456,12 @@ class Visits {
             : owner
               ? "s.owner_user_id=? and exists(select 1 from users where id=s.owner_user_id and role='OWNER' and account_status='ACTIVE')"
               : "coalesce(v.customer,(select g.customer from gg_visits g where g.id=v.group_id))=?";
+        String financialColumns = owner || staff
+            ? "v.pricing_model,v.payment_mode,v.pricing_policy_revision,v.service_amount_paise,v.customer_fee_paise,"
+                + "v.commission_paise,v.platform_revenue_paise,v.platform_charge_paise,v.customer_total_paise,v.salon_amount_paise,"
+            : "v.payment_mode,v.service_amount_paise,v.customer_fee_paise,"
+                + "v.platform_charge_paise,v.customer_total_paise,"
+                + "case when v.payment_mode='SPLIT' then v.salon_amount_paise else 0 end salon_amount_paise,";
         var rows = a.db.queryForList(
             """
                        select * from (select s.grace_minutes,v.id,split_part(trim(profile.full_name),' ',1) customer_name,(select string_agg(to_char(n.created at time zone 'Asia/Kolkata','DD Mon HH24:MI')||' '||n.event,' → ' order by n.id) from visit_notifications n where n.visit=v.id) timeline,
@@ -459,8 +469,7 @@ class Visits {
             case when v.state='DONE' and v.source='ONLINE' and v.group_id is null then
               (select string_agg(i.service::text,',' order by i.position) from visit_items i where i.visit=v.id)
             end repeat_services,s.name salon,t.display_name barber,(select string_agg(i.name,', ' order by position) from visit_items i where i.visit=v.id) treatment,c.number seat,v.price,v.token,v.notes,
-                       v.pricing_model,v.payment_mode,v.pricing_policy_revision,v.service_amount_paise,v.customer_fee_paise,
-                       v.commission_paise,v.platform_revenue_paise,v.platform_charge_paise,v.customer_total_paise,v.salon_amount_paise,
+                       """ + financialColumns + """
                        v.starts,v.finishes,v.deadline,v.payment is not null paid,v.gateway_order is not null ordered,
                        case when v.state in ('PAY','REQUESTED') and v.deadline<=clock_timestamp() then 'EXPIRED' else v.state end state
                        from gg_visits v left join user_profiles profile on profile.user_id=v.customer join shops s on s.id=v.shop join shop_staff t on t.id=v.staff

@@ -19,21 +19,33 @@ class RefundQueue {
     final RazorpayGateway gateway;
     final FinancialLedger ledger;
     final TransactionTemplate tx;
+    final OperationalMetrics metrics;
 
     @Value("${BOOKING_TEST_REFUNDS:false}")
     boolean enabled;
 
     RefundQueue(SalonAccess a, RazorpayGateway gateway, FinancialLedger ledger,
                 PlatformTransactionManager transactions) {
+        this(a, gateway, ledger, transactions, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    RefundQueue(SalonAccess a, RazorpayGateway gateway, FinancialLedger ledger,
+                PlatformTransactionManager transactions, OperationalMetrics metrics) {
         this.a = a;
         this.gateway = gateway;
         this.ledger = ledger;
+        this.metrics = metrics;
         this.tx = new TransactionTemplate(transactions);
         this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Scheduled(fixedDelay = 60000)
     public void dispatch() {
+        if (metrics == null) dispatchWork(); else metrics.job("refund_dispatch", this::dispatchWork);
+    }
+
+    private void dispatchWork() {
         if (!enabled) return;
         Claim claim = tx.execute(status -> {
             var rows = a.db.queryForList(

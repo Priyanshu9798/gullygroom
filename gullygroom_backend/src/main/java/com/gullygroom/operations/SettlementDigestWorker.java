@@ -23,16 +23,27 @@ class SettlementDigestWorker {
     private static final ZoneId ZONE = ZoneId.of("Asia/Kolkata");
     private final JdbcTemplate db;
     private final EmailSender email;
+    private final OperationalMetrics metrics;
     @Value("${BOOKING_EMAIL_ENABLED:false}") boolean enabled;
     @Value("${BOOKING_SITE_URL:https://gullygroom.anonymouschat.online}") String site;
 
     SettlementDigestWorker(JdbcTemplate db, EmailSender email) {
+        this(db, email, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    SettlementDigestWorker(JdbcTemplate db, EmailSender email, OperationalMetrics metrics) {
         this.db=db;
         this.email=email;
+        this.metrics=metrics;
     }
 
     @Scheduled(fixedDelayString="${SETTLEMENT_DIGEST_POLL_MS:900000}")
     void run() {
+        if (metrics == null) runWork(); else metrics.job("settlement_digest", this::runWork);
+    }
+
+    private void runWork() {
         ZonedDateTime now=ZonedDateTime.now(ZONE);
         LocalDate enabledFrom=db.queryForObject(
             "select enabled_from from settlement_digest_control where singleton=true",Date.class).toLocalDate();
@@ -48,11 +59,13 @@ class SettlementDigestWorker {
     }
 
     int recoverExpiredClaims() {
-        return db.update("""
+        int recovered = db.update("""
             update settlement_digest set delivery='REVIEW',claim=null,
               delivery_reason='LEASE_EXPIRED'
             where delivery='SENDING' and retry_at<=now()
             """);
+        if (metrics != null) metrics.delivery("settlement_digest", "review", recovered);
+        return recovered;
     }
 
     void generate(LocalDate day) {
@@ -123,11 +136,18 @@ class SettlementDigestWorker {
             }
         }
         if ("FAILED".equals(outcome) && ((Number)row.get("attempts")).intValue()<3) outcome="PENDING";
-        db.update("""
+        int updated = db.update("""
             update settlement_digest set delivery=?,provider_id=?,claim=null,delivery_reason=?,
               accepted_at=case when ?='ACCEPTED' then now() end,
               retry_at=now()+interval '1 minute'*attempts*attempts where id=? and claim=?
             """,outcome,provider,reason,outcome,row.get("id"),lease);
+        if (metrics != null && updated == 1) metrics.delivery("settlement_digest", switch (outcome) {
+            case "ACCEPTED" -> "accepted";
+            case "PENDING" -> "retry";
+            case "REVIEW" -> "review";
+            case "SKIPPED" -> "skipped";
+            default -> "failed";
+        }, 1);
         return true;
     }
 

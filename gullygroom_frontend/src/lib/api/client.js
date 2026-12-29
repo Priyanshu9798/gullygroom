@@ -442,6 +442,9 @@ function mapShop(shop) {
     cover: shop.cover,
     coverDelivery: shop.coverDelivery,
     reputation: shop.reputation,
+    startingPricePaise: shop.startingPricePaise ?? null,
+    matchingStartingPricePaise: shop.matchingStartingPricePaise ?? null,
+    openState: shop.openState ?? "UNKNOWN",
     publicId: shop.publicId,
     slug: shop.slug,
     ownerId: null,
@@ -925,6 +928,15 @@ export const api = {
       await ready();
       const params = new URLSearchParams();
       if (filters.q) params.set("q", filters.q);
+      if (filters.serviceQ) params.set("serviceQ", filters.serviceQ);
+      if (filters.serviceCategory) params.set("serviceCategory", filters.serviceCategory);
+      if (filters.minPricePaise !== undefined)
+        params.set("minPricePaise", String(filters.minPricePaise));
+      if (filters.maxPricePaise !== undefined)
+        params.set("maxPricePaise", String(filters.maxPricePaise));
+      if (filters.sort === "price-asc") params.set("priceSort", "PRICE_ASC");
+      if (filters.sort === "price-desc") params.set("priceSort", "PRICE_DESC");
+      if (filters.openNow) params.set("openNow", "true");
       if (filters.rating) params.set("minimumRating", filters.rating);
       if (filters.sort === "rating") params.set("topRated", "true");
       if (filters.area) params.set("locality", filters.area);

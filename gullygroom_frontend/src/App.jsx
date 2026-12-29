@@ -12,7 +12,9 @@ import { StatusPage } from "@/features/public/status";
 import { RequireRole } from "@/features/auth/RequireRole";
 const AuthPage = lazy(() => import("@/features/auth/auth").then((m) => ({ default: m.AuthPage })));
 const Notifications = lazy(() => import("./Notifications"));
-const PromotionDetail = lazy(() => import("./Promotions").then((m) => ({ default: m.PromotionDetail })));
+const PromotionDetail = lazy(() =>
+  import("./Promotions").then((m) => ({ default: m.PromotionDetail })),
+);
 const Unsubscribe = lazy(() => import("./Promotions").then((m) => ({ default: m.Unsubscribe })));
 const Visits = lazy(() => import("./Visits"));
 const Wizard = lazy(() => import("@/features/booking/wizard").then((m) => ({ default: m.Wizard })));
@@ -49,6 +51,26 @@ function ScrollToTop() {
   return null;
 }
 
+function PrivateRouteIndexing() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    let robots = document.querySelector('meta[name="robots"]');
+    if (!robots) {
+      robots = document.createElement("meta");
+      robots.name = "robots";
+      document.head.appendChild(robots);
+    }
+    // Salon detail stays noindex until its ACTIVE public record has loaded.
+    const publicSalonLoaded =
+      /^\/shops\/[^/]+$/.test(pathname) && document.getElementById("public-salon-structured-data");
+    robots.content =
+      pathname === "/" || pathname === "/shops" || publicSalonLoaded
+        ? "index, follow"
+        : "noindex, nofollow";
+  }, [pathname]);
+  return null;
+}
+
 class AppErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -77,8 +99,24 @@ export function AppRoutes() {
       }
     >
       <Routes>
-        <Route path="/unsubscribe" element={<TitledRoute title="Unsubscribe"><Unsubscribe /></TitledRoute>} />
-        <Route path="/promotions/:id" element={<RequireRole role="CUSTOMER"><TitledRoute title="Offer details"><PromotionDetail /></TitledRoute></RequireRole>} />
+        <Route
+          path="/unsubscribe"
+          element={
+            <TitledRoute title="Unsubscribe">
+              <Unsubscribe />
+            </TitledRoute>
+          }
+        />
+        <Route
+          path="/promotions/:id"
+          element={
+            <RequireRole role="CUSTOMER">
+              <TitledRoute title="Offer details">
+                <PromotionDetail />
+              </TitledRoute>
+            </RequireRole>
+          }
+        />
         {/* Public pages */}
         <Route
           path="/"
@@ -574,6 +612,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter basename={routerBase}>
         <ScrollToTop />
+        <PrivateRouteIndexing />
         <AppErrorBoundary>
           <Shell>
             <Suspense

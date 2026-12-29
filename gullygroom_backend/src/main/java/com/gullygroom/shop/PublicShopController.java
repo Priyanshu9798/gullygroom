@@ -28,13 +28,20 @@ public class PublicShopController {
             @RequestParam(required = false) String locality,
             @RequestParam(required = false) ShopType shopType,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String serviceQ,
+            @RequestParam(required = false) String serviceCategory,
+            @RequestParam(required = false) Long minPricePaise,
+            @RequestParam(required = false) Long maxPricePaise,
+            @RequestParam(required = false) String priceSort,
+            @RequestParam(defaultValue = "false") boolean openNow,
             @RequestParam(required = false) String amenity,
             @RequestParam(defaultValue = "0") int minimumRating,
             @RequestParam(defaultValue = "false") boolean topRated,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return publicService.listPublicShops(city, locality, shopType, q, amenity, minimumRating, topRated, page, size);
+        return publicService.listPublicShops(city, locality, shopType, q, amenity, minimumRating, topRated, page, size,
+                serviceQ, serviceCategory, minPricePaise, maxPricePaise, priceSort, openNow);
     }
 
     @GetMapping("/shops/{slug}")

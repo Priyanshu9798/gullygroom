@@ -12,6 +12,7 @@ class VisitNotifications {
 
     final SalonAccess a;
     final EmailSender email;
+    private final OperationalMetrics metrics;
     private final BookingNotificationPolicy policy = new BookingNotificationPolicy();
     private final BookingEmailTemplates templates = new BookingEmailTemplates();
 
@@ -22,12 +23,22 @@ class VisitNotifications {
     String site;
 
     VisitNotifications(SalonAccess a, EmailSender email) {
+        this(a, email, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    VisitNotifications(SalonAccess a, EmailSender email, OperationalMetrics metrics) {
         this.a = a;
         this.email = email;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelay = 60000)
     public void send() {
+        if (metrics == null) sendWork(); else metrics.job("visit_notifications", this::sendWork);
+    }
+
+    private void sendWork() {
         // Lock each candidate through the single SQL statement so a move cannot leave a stale reminder.
         a.db.execute(
             """
@@ -50,11 +61,13 @@ class VisitNotifications {
     }
 
     int recoverExpiredFinancialClaims() {
-        return a.db.update("""
+        int recovered = a.db.update("""
             update booking_inbox set delivery='REVIEW',claim=null,delivery_reason='LEASE_EXPIRED'
             where delivery='SENDING' and retry_at<=now()
               and event ~ '^(PAYMENT|REFUND|SETTLEMENT|DISPUTE|RECONCILIATION)_'
             """);
+        if (metrics != null) metrics.delivery("booking_email", "review", recovered);
+        return recovered;
     }
 
     boolean deliver() {
@@ -167,7 +180,7 @@ class VisitNotifications {
             );
             if ((int) row.get("attempts") < 3) outcome = "PENDING";
         }
-        a.db.update(
+        int updated = a.db.update(
             """
             update booking_inbox set delivery=?,provider_id=?,claim=null,delivery_reason=?,
             accepted_at=case when ?='ACCEPTED' then now() end,
@@ -180,6 +193,13 @@ class VisitNotifications {
             row.get("id"),
             lease
         );
+        if (metrics != null && updated == 1) metrics.delivery("booking_email", switch (outcome) {
+            case "ACCEPTED" -> "accepted";
+            case "PENDING" -> "retry";
+            case "REVIEW" -> "review";
+            case "SKIPPED" -> "skipped";
+            default -> "failed";
+        }, 1);
         return true;
     }
 

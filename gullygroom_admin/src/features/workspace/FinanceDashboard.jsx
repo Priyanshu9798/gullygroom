@@ -1,7 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, AlertTriangle, CircleDollarSign, Database, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/api/client";
+import { useStore } from "@/lib/api/hooks";
+import { currentUser } from "@/mocks/engine";
+import FinanceIncidents from "@/features/workspace/FinanceIncidents";
 import { useState } from "react";
 
 const currency = (paise) =>
@@ -26,6 +29,8 @@ function Metric({ label, value, hint, icon: Icon }) {
 
 export default function FinanceDashboard() {
   const queryClient = useQueryClient();
+  const state = useStore();
+  const user = state ? currentUser(state) : null;
   const [triageError, setTriageError] = useState("");
   const [providerMessage, setProviderMessage] = useState("");
   const [preview, setPreview] = useState(null);
@@ -51,9 +56,20 @@ export default function FinanceDashboard() {
     queryKey: ["admin-finance-disputes"],
     queryFn: () => request("/admin/finance/disputes?limit=100"),
   });
-  const exceptions = useQuery({
-    queryKey: ["admin-financial-notifications"],
-    queryFn: () => request("/notifications?before=0"),
+  const exceptions = useInfiniteQuery({
+    queryKey: ["admin-financial-notifications", user?.id],
+    enabled: user?.role === "ADMIN",
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) => request(`/notifications?before=${pageParam}`, { signal }),
+    getNextPageParam: (lastPage, _pages, lastCursor) => {
+      const nextCursor = lastPage?.rows?.at(-1)?.id;
+      return lastPage?.more &&
+        Number.isSafeInteger(nextCursor) &&
+        nextCursor > 0 &&
+        (lastCursor === 0 || nextCursor < lastCursor)
+        ? nextCursor
+        : undefined;
+    },
   });
   const readException = useMutation({
     mutationFn: (id) => request(`/notifications/${id}/read`, { method: "POST" }),
@@ -187,6 +203,14 @@ export default function FinanceDashboard() {
   const data = reconciliation.data;
   const infra = monitoring.data;
   const rows = settlements.data;
+  const seenExceptionIds = new Set();
+  const exceptionRows = (exceptions.data?.pages ?? [])
+    .flatMap((page) => (Array.isArray(page.rows) ? page.rows : []))
+    .filter((notice) => {
+      if (!Number.isSafeInteger(notice.id) || seenExceptionIds.has(notice.id)) return false;
+      seenExceptionIds.add(notice.id);
+      return true;
+    });
 
   return (
     <main className="container-page section space-y-7">
@@ -216,18 +240,64 @@ export default function FinanceDashboard() {
           </Button>
         </section>
       )}
-      <section className="rounded-xl border bg-card p-5 shadow-sm" aria-label="Financial exception notifications">
+      <section
+        className="rounded-xl border bg-card p-5 shadow-sm"
+        aria-label="Financial exception notifications"
+      >
         <h2 className="font-semibold">Financial exception notifications</h2>
         {exceptions.isPending && <p role="status">Loading exception notifications…</p>}
-        {exceptions.isError && <p role="alert">Exception notifications are unavailable. <button className="underline" onClick={() => void exceptions.refetch()}>Retry</button></p>}
-        {readException.isError && <p role="alert">Could not mark the notification as read. Please retry.</p>}
-        {exceptions.data?.rows?.length === 0 && <p className="text-sm text-muted-foreground">No current exception notifications.</p>}
-        {exceptions.data?.rows?.length > 0 && <ul className="mt-3 space-y-2">{exceptions.data.rows.map((notice) => <li key={notice.id} className="rounded-lg border p-3">
-          <p className="font-medium">{notice.title}</p><p className="text-sm text-muted-foreground">{notice.message}</p>
-          <p className="text-xs text-muted-foreground">{new Date(notice.created).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {notice.read_at ? "Read" : "Unread"}</p>
-          {!notice.read_at && <button className="text-sm underline" disabled={readException.isPending} onClick={() => readException.mutate(notice.id)}>Mark as read</button>}
-        </li>)}</ul>}
+        {exceptions.isError && (
+          <p role="alert">
+            Could not load exception notifications.{" "}
+            {exceptionRows.length > 0 && "Loaded notices remain visible. "}
+            <button className="underline" onClick={() => void exceptions.refetch()}>
+              Retry
+            </button>
+          </p>
+        )}
+        {readException.isError && (
+          <p role="alert">Could not mark the notification as read. Please retry.</p>
+        )}
+        {exceptions.isSuccess && exceptionRows.length === 0 && (
+          <p className="text-sm text-muted-foreground">No current exception notifications.</p>
+        )}
+        {exceptionRows.length > 0 && (
+          <ul className="mt-3 space-y-2">
+            {exceptionRows.map((notice) => (
+              <li key={notice.id} className="rounded-lg border p-3">
+                <p className="font-medium">{notice.title}</p>
+                <p className="text-sm text-muted-foreground">{notice.message}</p>
+                <p className="text-xs text-muted-foreground">
+                  {new Date(notice.created).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}{" "}
+                  IST · {notice.read_at ? "Read" : "Unread"}
+                </p>
+                {!notice.read_at && (
+                  <button
+                    className="text-sm underline"
+                    disabled={readException.isPending}
+                    onClick={() => readException.mutate(notice.id)}
+                  >
+                    Mark as read
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {exceptions.hasNextPage && (
+          <Button
+            className="mt-4"
+            variant="outline"
+            disabled={exceptions.isFetchingNextPage}
+            onClick={() => void exceptions.fetchNextPage()}
+          >
+            {exceptions.isFetchingNextPage
+              ? "Loading more notifications…"
+              : "Load more notifications"}
+          </Button>
+        )}
       </section>
+      <FinanceIncidents monitoring={infra} />
       {!failed && (!data || !infra || !rows || !ledger.data) && (
         <p role="status" className="text-muted-foreground">
           Loading current financial data…

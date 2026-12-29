@@ -20,5 +20,9 @@ export function usePageTitle(title, description) {
     if (meta) {
       meta.setAttribute("content", info.description);
     }
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", info.title);
+    document
+      .querySelector('meta[property="og:description"]')
+      ?.setAttribute("content", info.description);
   }, [title, description]);
 }

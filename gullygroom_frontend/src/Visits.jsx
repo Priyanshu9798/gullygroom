@@ -1,5 +1,5 @@
 import { VisitReview } from "./VisitReview";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Scissors } from "lucide-react";
 import WalkIn from "./WalkIn";
 import { useEffect, useRef, useState } from "react";
@@ -39,6 +39,58 @@ const customerStatus = {
   DONE: ["Appointment completed", "Your visit is complete."],
   NO_SHOW: ["Marked as no-show", "View the appointment details below."],
 };
+
+export function CancellationPolicyNotice({ slug }) {
+  const policy = useQuery({
+    queryKey: ["customer-cancellation-policy", slug],
+    queryFn: ({ signal }) =>
+      request("/visits/cancellation-policy?slug=" + encodeURIComponent(slug), {
+        signal,
+        cache: "no-store",
+      }),
+    staleTime: 0,
+  });
+  const terms = policy.data;
+  const available =
+    Number.isSafeInteger(terms?.freeBeforeMinutes) &&
+    terms.freeBeforeMinutes >= 0 &&
+    Number.isSafeInteger(terms?.lateDeductionPaise) &&
+    terms.lateDeductionPaise >= 0 &&
+    Number.isSafeInteger(terms?.revision);
+  return (
+    <section
+      className="rounded-xl border border-stone-200 bg-stone-50 p-4"
+      aria-label="Cancellation policy"
+    >
+      <h2 className="font-semibold">Cancellation policy</h2>
+      {policy.isPending && <p role="status">Loading the salon's current policy…</p>}
+      {(policy.isError || (policy.isSuccess && !available)) && (
+        <p role="alert">
+          Current cancellation terms are unavailable. Check again before requesting.
+          <button type="button" className="ml-2 underline" onClick={() => policy.refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
+      {available && (
+        <>
+          <p>
+            Free cancellation applies at least {terms.freeBeforeMinutes} minutes before the
+            appointment starts.
+          </p>
+          <p>
+            After that window, the current policy's late-cancellation deduction is ₹
+            {(terms.lateDeductionPaise / 100).toFixed(2)}.
+          </p>
+          <p className="text-sm text-stone-600">
+            These are policy terms, not a refund quote. Any actual refund is calculated by the
+            server when cancellation is processed. Policy revision {terms.revision}.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
 
 async function checkout() {
   if (window.Razorpay) return;
@@ -816,8 +868,6 @@ function VisitScreen({ book, owner, staff }) {
                     <dd>₹{(reviewPricing.serviceAmountPaise / 100).toFixed(2)}</dd>
                     <dt>Customer booking fee</dt>
                     <dd>₹{(reviewPricing.customerFeePaise / 100).toFixed(2)}</dd>
-                    <dt>Salon commission</dt>
-                    <dd>₹{(reviewPricing.commissionPaise / 100).toFixed(2)}</dd>
                     <dt>Pay online</dt>
                     <dd>₹{(reviewPricing.platformChargePaise / 100).toFixed(2)}</dd>
                     {reviewPricing.paymentMode === "SPLIT" && (
@@ -953,6 +1003,7 @@ function VisitScreen({ book, owner, staff }) {
                   {review.instant ? "Instant approval." : "Owner approval required."} Pay before the
                   displayed deadline.
                 </p>
+                <CancellationPolicyNotice slug={shopId} />
                 <button
                   className={`${button} booking-primary-action`}
                   disabled={busy || !reviewPricing || (groupMode && !guests.length)}
@@ -1251,7 +1302,7 @@ function VisitScreen({ book, owner, staff }) {
                   action("cancel", "Cancel", () => {
                     if (
                       window.confirm(
-                        "Cancel appointment? Captured fees will enter refund processing.",
+                        "Cancel appointment? The server will calculate any applicable refund under the effective policy. Refund processing is not guaranteed to be immediate.",
                       )
                     )
                       return post("/" + v.id + (owner ? "/stop" : "/cancel"));

@@ -1469,7 +1469,7 @@ class OperationsTest {
         db.update("""
             insert into visit_refunds(payment,visit,amount,status,reason)
             values(?, ?, 500, 'QUEUED', 'Synthetic test')
-            "","pay_"+shop,hold.id());
+            ""","pay_"+shop,hold.id());
         db.update("update visit_refunds set status='REVIEW' where payment=?","pay_"+shop);
         assertThat(db.queryForObject("""
             select count(*) from booking_inbox where visit=? and recipient=? and event='REFUND_REVIEW'
@@ -5207,5 +5207,199 @@ class OperationsTest {
             assertThatThrownBy(()->reviews.publish(guest,subject,score)).isInstanceOf(ResourceNotFoundException.class);
             assertThat(reviews.publish(root,subject,score)).isNotNull();
         }
+    }
+    @Test
+    void customerCancellationPolicyUsesGlobalThenSalonOverrideWithoutInternalFields() {
+        long buyer = user(slug + "-policy-buyer@example.invalid", "CUSTOMER");
+        var options = new BookingOptions(new SalonAccess(db), null, cancellationPolicies);
+        login(buyer);
+        var global = options.cancellationPolicy(slug);
+        var effective = cancellationPolicies.effective(shop);
+        assertThat(global.revision()).isEqualTo(effective.revision());
+        assertThat(global.freeBeforeMinutes()).isEqualTo(effective.freeBeforeMinutes());
+        assertThat(global.lateDeductionPaise()).isEqualTo(effective.lateDeductionPaise());
+        assertThat(global.toString()).doesNotContain("shopId", "updatedBy", "commission");
+
+        cancellationPolicies.update(shop, 60, 1250, owner, "Customer policy test");
+        var override = options.cancellationPolicy(slug);
+        assertThat(override.freeBeforeMinutes()).isEqualTo(60);
+        assertThat(override.lateDeductionPaise()).isEqualTo(1250);
+        assertThat(override.revision()).isEqualTo(1);
+    }
+
+    @Test
+    void customerCancellationPolicyRejectsOtherRolesAndInactiveSalon() {
+        var options = new BookingOptions(new SalonAccess(db), null, cancellationPolicies);
+        login(owner);
+        assertThatThrownBy(() -> options.cancellationPolicy(slug)).isInstanceOf(AccessDeniedException.class);
+        login(user(slug + "-policy-buyer@example.invalid", "CUSTOMER"));
+        db.update("update shops set status='SUSPENDED' where id=?", shop);
+        assertThatThrownBy(() -> options.cancellationPolicy(slug)).isInstanceOf(
+            org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void cancellationBoundaryUsesStoredPolicyAndCapturedAmount() {
+        cancellationPolicies.update(shop, 60, 1250, owner, "Boundary test");
+        Instant starts = bookingTime();
+        Map<String,Object> visit = new HashMap<>();
+        visit.put("shop", shop);
+        visit.put("payment_amount", 5000);
+        assertThat(cancellationPolicies.refundAmount(visit, "cancel", starts,
+            starts.minusSeconds(3600))).isEqualTo(5000);
+        assertThat(cancellationPolicies.refundAmount(visit, "cancel", starts,
+            starts.minusSeconds(3599))).isEqualTo(3750);
+        visit.put("payment_amount", 1000);
+        assertThat(cancellationPolicies.refundAmount(visit, "cancel", starts,
+            starts.minusSeconds(3599))).isZero();
+    }
+
+    @Test
+    void publicServiceSearchRequiresBookablePublishedAssignmentAndPreservesTotals() {
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','SearchCity','State','482001')", shop);
+        long service = service();
+        long hours = db.queryForObject("insert into shop_business_hours(shop_id,day_of_week) values(?,1) returning id", Long.class, shop);
+        db.update("insert into shop_business_intervals(business_hour_id,start_time,end_time) values(?,'09:00','20:00')", hours);
+        db.update("insert into staff_windows(shop_id,staff_id,weekday,kind,starts,ends) values(?,?,1,'SHIFT','09:00','18:00')", shop, staff);
+        var matching = directoryService.listPublicShops("SearchCity", null, null, "Studio", null,
+            0, false, 0, 10, "uT", "HAIR");
+        assertThat(matching.totalElements()).isZero();
+        assignments.assign(shop, staff, service, new AssignmentService.Link(null, null, true, null));
+        matching = directoryService.listPublicShops("SearchCity", null, null, "Studio", null,
+            0, false, 0, 10, "uT", "HAIR");
+        assertThat(matching.totalElements()).isOne();
+        assertThat(matching.items()).hasSize(1);
+        assertThat(directoryService.listPublicShops("SearchCity", null, null, "Different", null,
+            0, false, 0, 10, "Cut", "HAIR").totalElements()).isZero();
+        assertThat(directoryService.listPublicShops("SearchCity", null, null, null, null,
+            0, false, 1, 10, "Cut", "HAIR").totalElements()).isOne();
+        assertThat(directoryService.listPublicShops("SearchCity", null, null, null, null,
+            0, false, 0, 10, "%", "HAIR").totalElements()).isZero();
+        long second = (Long) catalog.save(shop, null,
+            new CatalogService.Item("Trim", "Description", "BEARD", BigDecimal.TEN, 30,
+                5, true, 0, "ACTIVE", null)).get("id");
+        assignments.assign(shop, staff, second, new AssignmentService.Link(null, null, true, null));
+        assertThat(directoryService.listPublicShops("SearchCity", null, null, null, null,
+            0, false, 0, 10, "Cut", "BEARD").totalElements()).isZero();
+        assertThat(directoryService.listPublicShops("SearchCity", null, null, null, null,
+            0, false, 0, 10, "Trim", "BEARD").totalElements()).isOne();
+        assertThat(directoryService.listPublicShops("SearchCity", null, null, null, null,
+            0, false, 0, 10).totalElements()).isOne();
+        db.update("update shop_services set status='INACTIVE' where id=?", service);
+        assertThat(directoryService.listPublicShops("SearchCity", null, null, null, null,
+            0, false, 0, 10, "Cut", "HAIR").totalElements()).isZero();
+    }
+
+    @Test
+    void publicStartingPriceUsesEffectiveStaffPriceAndMatchingRange() {
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','PriceCity','State','482001')", shop);
+        long day = db.queryForObject("insert into shop_business_hours(shop_id,day_of_week) values(?,1) returning id", Long.class, shop);
+        db.update("insert into shop_business_intervals(business_hour_id,start_time,end_time) values(?,'09:00','20:00')", day);
+        db.update("insert into staff_windows(shop_id,staff_id,weekday,kind,starts,ends) values(?,?,1,'SHIFT','09:00','18:00')", shop, staff);
+        var empty = directoryService.listPublicShops("PriceCity", null, null, null, null, 0, false, 0, 10);
+        assertThat(empty.items().getFirst().startingPricePaise()).isNull();
+        long cut = service();
+        assignments.assign(shop, staff, cut, new AssignmentService.Link(new BigDecimal("5.25"), null, true, null));
+        long trim = (Long) catalog.save(shop, null,
+            new CatalogService.Item("Trim", "Description", "BEARD", new BigDecimal("8.00"), 30,
+                5, true, 0, "ACTIVE", null)).get("id");
+        assignments.assign(shop, staff, trim, new AssignmentService.Link(null, null, true, null));
+        var general = directoryService.listPublicShops("PriceCity", null, null, null, null, 0, false, 0, 10);
+        assertThat(general.items().getFirst().startingPricePaise()).isEqualTo(525);
+        assertThat(general.items().getFirst().matchingStartingPricePaise()).isNull();
+        var matching = directoryService.listPublicShops("PriceCity", null, null, null, null,
+            0, false, 0, 10, "Trim", "BEARD", 800L, 800L, "PRICE_ASC", false);
+        assertThat(matching.totalElements()).isOne();
+        assertThat(matching.items().getFirst().startingPricePaise()).isEqualTo(525);
+        assertThat(matching.items().getFirst().matchingStartingPricePaise()).isEqualTo(800);
+        assertThat(directoryService.listPublicShops("PriceCity", null, null, null, null,
+            0, false, 1, 10, "Trim", "BEARD", 800L, 800L, "PRICE_ASC", false).totalElements()).isOne();
+        assertThat(directoryService.listPublicShops("PriceCity", null, null, null, null,
+            0, false, 0, 10, "Trim", "BEARD", 801L, 900L, null, false).totalElements()).isZero();
+        db.update("update staff_services set custom_price=0 where shop_id=? and staff_id=? and service_id=?",shop,staff,cut);
+        assertThat(directoryService.listPublicShops("PriceCity", null, null, null, null,
+            0, false, 0, 10).items().getFirst().startingPricePaise()).isZero();
+        db.update("update staff_services set active=false where shop_id=? and staff_id=? and service_id=?",shop,staff,cut);
+        assertThat(directoryService.listPublicShops("PriceCity", null, null, null, null,
+            0, false, 0, 10).items().getFirst().startingPricePaise()).isEqualTo(800);
+    }
+
+    @Test
+    void publicPriceBoundsRejectInvalidRangesAndSort() {
+        assertThatThrownBy(() -> directoryService.listPublicShops(null,null,null,null,null,
+            0,false,0,10,null,null,-1L,null,null,false)).isInstanceOf(
+                com.gullygroom.common.exception.BusinessRuleException.class);
+        assertThatThrownBy(() -> directoryService.listPublicShops(null,null,null,null,null,
+            0,false,0,10,null,null,100L,99L,null,false)).isInstanceOf(
+                com.gullygroom.common.exception.BusinessRuleException.class);
+        assertThatThrownBy(() -> directoryService.listPublicShops(null,null,null,null,null,
+            0,false,0,10,null,null,null,null,"UNKNOWN",false)).isInstanceOf(
+                com.gullygroom.common.exception.BusinessRuleException.class);
+    }
+
+    @Test
+    void publicPriceSortKeepsUnknownPricesLastAndTotalsStable() {
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','SortCity','State','482001')", shop);
+        long service = service();
+        assignments.assign(shop, staff, service, new AssignmentService.Link(new BigDecimal("5.25"), null, true, null));
+        long hours = db.queryForObject("insert into shop_business_hours(shop_id,day_of_week) values(?,1) returning id", Long.class, shop);
+        db.update("insert into shop_business_intervals(business_hour_id,start_time,end_time) values(?,'09:00','20:00')", hours);
+        db.update("insert into staff_windows(shop_id,staff_id,weekday,kind,starts,ends) values(?,?,1,'SHIFT','09:00','18:00')", shop, staff);
+        long other = db.queryForObject("insert into shops(public_id,owner_user_id,name,slug,shop_type,status) values(gen_random_uuid(),?,'Unpriced',?,'GENTS','ACTIVE') returning id",
+            Long.class, owner, slug + "-unpriced");
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code) values(?,'Road','Town','SortCity','State','482001')", other);
+        for (String sort : List.of("PRICE_ASC", "PRICE_DESC")) {
+            var page = directoryService.listPublicShops("SortCity",null,null,null,null,
+                0,false,0,1,null,null,null,null,sort,false);
+            assertThat(page.totalElements()).isEqualTo(2);
+            assertThat(page.items()).hasSize(1);
+            assertThat(page.items().getFirst().startingPricePaise()).isEqualTo(525);
+            var second = directoryService.listPublicShops("SortCity",null,null,null,null,
+                0,false,1,1,null,null,null,null,sort,false);
+            assertThat(second.totalElements()).isEqualTo(2);
+            assertThat(second.items().getFirst().startingPricePaise()).isNull();
+        }
+    }
+
+    @Test
+    void publicOpenNowUsesLocalHoursAndHolidayOverride() {
+        db.update("insert into shop_addresses(shop_id,address_line_1,locality,city,state,postal_code,timezone) values(?,'Road','Town','HoursCity','State','482001','Asia/Kolkata')", shop);
+        var unknown = directoryService.listPublicShops("HoursCity",null,null,null,null,0,false,0,10);
+        assertThat(unknown.items().getFirst().openState()).isEqualTo("UNKNOWN");
+        assertThat(directoryService.listPublicShops("HoursCity",null,null,null,null,
+            0,false,0,10,null,null,null,null,null,true).totalElements()).isZero();
+        long hours = db.queryForObject("insert into shop_business_hours(shop_id,day_of_week) values(?,extract(isodow from now() at time zone 'Asia/Kolkata')) returning id", Long.class, shop);
+        db.update("insert into shop_business_intervals(business_hour_id,start_time,end_time) values(?,'00:00','23:59:59')",hours);
+        assertThat(directoryService.listPublicShops("HoursCity",null,null,null,null,
+            0,false,0,10,null,null,null,null,null,true).items().getFirst().openState()).isEqualTo("OPEN");
+        db.update("insert into shop_holidays(id,shop_id,start_date,end_date,closed,reason) select gen_random_uuid(),?,(now() at time zone 'Asia/Kolkata')::date,(now() at time zone 'Asia/Kolkata')::date,true,'Closed fixture'", shop);
+        assertThat(directoryService.listPublicShops("HoursCity",null,null,null,null,
+            0,false,0,10,null,null,null,null,null,true).totalElements()).isZero();
+        assertThat(directoryService.listPublicShops("HoursCity",null,null,null,null,
+            0,false,0,10).items().getFirst().openState()).isEqualTo("CLOSED");
+    }
+
+    @Test
+    void customerFinancialResponsesOmitInternalCommercialFields() throws Exception {
+        prepare();
+        login(user(slug + "financial-buyer@example.invalid", "CUSTOMER"));
+        var hold = request(false);
+        var quote = visits.customerQuote(hold.pick());
+        var json = new tools.jackson.databind.ObjectMapper().writeValueAsString(quote);
+        assertThat(json).contains("serviceAmountPaise", "customerFeePaise", "customerTotalPaise",
+            "platformChargePaise", "salonAmountPaise");
+        assertThat(json).doesNotContain("commissionPaise", "platformRevenuePaise", "commissionRateBps",
+            "policyId", "commissionMinimumPaise");
+        visits.hold(hold);
+        var customerRows = (Map<?, ?>) visits.list(false, false);
+        var row = (Map<?, ?>) ((List<?>) customerRows.get("rows")).getFirst();
+        assertThat(row).containsKeys("service_amount_paise", "customer_fee_paise",
+            "platform_charge_paise", "customer_total_paise", "salon_amount_paise");
+        assertThat(row).doesNotContainKeys("commission_paise", "platform_revenue_paise",
+            "pricing_policy_revision", "pricing_model");
+        login(owner);
+        var ownerRows = (Map<?, ?>) visits.list(true, false);
+        var ownerRow = (Map<?, ?>) ((List<?>) ownerRows.get("rows")).getFirst();
+        assertThat(ownerRow).containsKeys("commission_paise", "platform_revenue_paise");
     }
 }

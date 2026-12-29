@@ -1,0 +1,39 @@
+id,area,test_identity,prepared,executed,result,next_acceptance
+PV2-01,backend,OperationsTest.customerCancellationPolicyUsesGlobalThenSalonOverrideWithoutInternalFields,YES,NO,UNEXECUTED,Run with disposable PostgreSQL and verify response fields
+PV2-02,backend,OperationsTest.customerCancellationPolicyRejectsOtherRolesAndInactiveSalon,YES,NO,UNEXECUTED,Run authenticated role matrix
+PV2-03,frontend,cancellation-policy-notice shows terms,YES,NO,UNEXECUTED,Run focused Vitest and connected booking review
+PV2-04,frontend,cancellation-policy-notice unavailable retry,YES,NO,UNEXECUTED,Run focused Vitest and network failure journey
+PV2-05,integration,free-window boundary and actual server refund impact,NO,NO,UNEXECUTED,Add boundary and financial-state assertions
+PV3-01,frontend,finance-incidents cursor and authoritative total,YES,NO,UNEXECUTED,Run focused Vitest
+PV3-02,frontend,finance-incidents fresh MFA before resolve,YES,NO,UNEXECUTED,Run focused Vitest and actual administrator HTTP flow
+PV3-03,frontend,finance-incidents staff no-fetch,YES,NO,UNEXECUTED,Run focused Vitest and backend authorization denial
+PV3-05,frontend,finance-incidents loaded-row filter and count,YES,NO,UNEXECUTED,Run focused Vitest
+PV3-06,frontend,finance-incidents error retry,YES,NO,UNEXECUTED,Run focused Vitest
+PV3-04,integration,concurrent resolve and matching settlement evidence,NO,NO,UNEXECUTED,Extend BE7 incident acceptance with disposable PostgreSQL
+PV4-01,backend,OperationalMetricsTest.fixedBacklogLabelsAndSuccessfulJob,YES,NO,UNEXECUTED,Run isolated unit test and inspect registry labels
+PV4-02,backend,OperationalMetricsTest.failedJobHasNoNewSuccessTimestamp,YES,NO,UNEXECUTED,Run isolated unit test and failure injection
+PV4-03,integration,metric correctness overhead and protected exposure,NO,NO,UNEXECUTED,Use local backend and capture registry with access checks
+PV5-01,browser,public active inactive and private metadata,NO,NO,UNEXECUTED,Render browser and inspect raw and rendered HTML/HTTP status
+PV5-01a,frontend,public-salon-head publishes only genuine active public salon fields,YES,NO,UNEXECUTED,Run focused Vitest and validate rendered browser head
+PV5-01b,frontend,public-salon-head omits inactive salon markup,YES,NO,UNEXECUTED,Run focused Vitest and validate rendered browser head
+PV5-02,browser,canonical and JSON-LD production origin validation,NO,NO,UNEXECUTED,Verify configured HTTPS origin and rich-result eligibility
+PV6-01,backend,OperationsTest.publicServiceSearchRequiresBookablePublishedAssignmentAndPreservesTotals,YES,NO,UNEXECUTED,Run disposable PostgreSQL fixture and extend matrix
+PV6-02,frontend,service-search-field applies on submit,YES,NO,UNEXECUTED,Run focused Vitest
+PV6-03,integration,service query plans and full visibility pagination matrix,NO,NO,UNEXECUTED,Run representative 100/1000 shop plans and API matrix
+PV7-01,backend,OperationsTest.publicStartingPriceUsesEffectiveStaffPriceAndMatchingRange,YES,NO,UNEXECUTED,Run with disposable PostgreSQL; extend to multiple salons and services
+PV7-02,backend,OperationsTest.publicPriceBoundsRejectInvalidRangesAndSort,YES,NO,UNEXECUTED,Run service validation and local HTTP malformed numeric cases
+PV7-03,backend,OperationsTest.publicOpenNowUsesLocalHoursAndHolidayOverride,YES,NO,UNEXECUTED,Run with disposable PostgreSQL and add midnight break and timezone matrix
+PV7-04,frontend,discovery-price-range applies exact paise bounds and resets,YES,NO,UNEXECUTED,Run focused Vitest and mobile browser control journey
+PV7-05,integration,price sort null last ties duplicate matches and top-rated precedence,NO,NO,UNEXECUTED,Prepare multi-salon PostgreSQL fixture and local HTTP assertions
+PV7-06,integration,open-now midnight break split interval holiday timezone and missing hours,NO,NO,UNEXECUTED,Prepare clock-controlled PostgreSQL matrix and verify no slot claim
+PV7-07,performance,100 and 1000 shop price and open-now query plans,NO,NO,UNEXECUTED,Run EXPLAIN ANALYZE BUFFERS and record SQL counts and latency uncertainty
+PV7-08,privacy,near-me coordinate provenance and URL-log safety,NO,NO,BLOCKED,Verify authorized public coordinates and application proxy hosted logging before implementation
+PV7-09,contract,customer quote commission field consumer and role projection,PARTIAL,NO,UNEXECUTED,Approved projection source prepared; user-provided Android static review found defaulted commission field but runtime and other consumer compatibility remain unverified
+PV7-10,monitoring,booking payment notification retry and remaining job outcomes,PARTIAL,NO,UNEXECUTED,Fixed-label HTTP and payment-result counters plus booking/digest delivery and expiry/refund jobs are source prepared; verify semantics and cover other workers
+PVF-01,backend,OperationsTest.customerFinancialResponsesOmitInternalCommercialFields,YES,NO,UNEXECUTED,Run with disposable PostgreSQL and verify quote serialization plus Customer and Owner list shapes; inspect Android compatibility
+PVF-02,backend,OperationsTest.cancellationBoundaryUsesStoredPolicyAndCapturedAmount,YES,NO,UNEXECUTED,Run boundary assertions then execute authenticated cancellation and refund-state journey
+PVF-03,backend,OperationsTest.publicPriceSortKeepsUnknownPricesLastAndTotalsStable,YES,NO,UNEXECUTED,Run two-salon sort fixture then extend equal-price tie and multiple matching services
+PVF-04,backend,OperationalMetricsTest.fixedRequestDeliveryAndCriticalJobLabels,YES,NO,UNEXECUTED,Run isolated unit test and actual handled HTTP plus notification worker fault injection
+PVF-05,integration,concurrent incident resolution with current settlement evidence,NO,NO,UNEXECUTED,Run two fresh-MFA administrator transactions against one incident; assert one resolver and audit row
+PVF-06,compatibility,customer quote slots group and appointment list response contract,NO,NO,UNEXECUTED,Run Customer A/B Owner A/B STAFF role matrix and compare Android DTO deserialization from reviewed commit
+PVF-07,monitoring,request outcome business confirmation and provider retry metric accuracy,NO,NO,UNEXECUTED,Check 200 received false and rollback semantics and stale sampled gauges under local fault injection

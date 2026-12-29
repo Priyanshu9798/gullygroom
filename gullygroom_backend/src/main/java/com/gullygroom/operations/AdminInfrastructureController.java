@@ -13,9 +13,15 @@ class AdminInfrastructureController {
     private final JdbcTemplate db;
     private final HealthEndpoint health;
     private final DocumentVault vault;
+    private final OperationalMetrics metrics;
 
     AdminInfrastructureController(JdbcTemplate db, HealthEndpoint health, DocumentVault vault) {
-        this.db = db; this.health = health; this.vault = vault;
+        this(db, health, vault, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    AdminInfrastructureController(JdbcTemplate db, HealthEndpoint health, DocumentVault vault, OperationalMetrics metrics) {
+        this.db = db; this.health = health; this.vault = vault; this.metrics = metrics;
     }
 
     @GetMapping
@@ -33,6 +39,7 @@ class AdminInfrastructureController {
         result.put("failedPayments", db.queryForObject("select count(*) from visit_attempts where status='FAILED'", Long.class));
         result.put("paymentReviews", db.queryForObject("select count(*) from visit_attempts where status='REVIEW'", Long.class));
         result.put("failedSettlements", db.queryForObject("select count(*) from settlement_items where status='FAILED'", Long.class));
+        if (metrics != null) metrics.snapshot("settlement_failure", (Long) result.get("failedSettlements"), 0);
         result.put("pendingRefunds", db.queryForObject("select count(*) from visit_refunds where status in ('QUEUED','PENDING','REVIEW')", Long.class));
         // Read only on administrator page load; the existing (status, updated) index supports this.
         var review = db.queryForMap("""
@@ -42,6 +49,7 @@ class AdminInfrastructureController {
             """);
         result.put("reviewRefunds", ((Number) review.get("review_count")).longValue());
         result.put("oldestReviewRefundSeconds", ((Number) review.get("oldest_seconds")).longValue());
+        if (metrics != null) metrics.snapshot("refund_review", ((Number) review.get("review_count")).longValue(), ((Number) review.get("oldest_seconds")).longValue());
         var incidents = db.queryForMap("""
             select count(*) open_count,
               coalesce(extract(epoch from clock_timestamp()-min(opened_at))::bigint,0) oldest_seconds
@@ -49,6 +57,7 @@ class AdminInfrastructureController {
             """);
         result.put("openReconciliationIncidents", ((Number) incidents.get("open_count")).longValue());
         result.put("oldestReconciliationIncidentSeconds", ((Number) incidents.get("oldest_seconds")).longValue());
+        if (metrics != null) metrics.snapshot("reconciliation_open", ((Number) incidents.get("open_count")).longValue(), ((Number) incidents.get("oldest_seconds")).longValue());
         var inboxReview = db.queryForMap("""
             select count(*) review_count,
               coalesce(extract(epoch from clock_timestamp()-min(created))::bigint,0) oldest_seconds
@@ -57,6 +66,7 @@ class AdminInfrastructureController {
             """);
         result.put("financialEmailReviews", ((Number) inboxReview.get("review_count")).longValue());
         result.put("oldestFinancialEmailReviewSeconds", ((Number) inboxReview.get("oldest_seconds")).longValue());
+        if (metrics != null) metrics.snapshot("financial_email_review", ((Number) inboxReview.get("review_count")).longValue(), ((Number) inboxReview.get("oldest_seconds")).longValue());
         var inboxPending = db.queryForMap("""
             select count(*) pending_count,
               coalesce(extract(epoch from clock_timestamp()-min(created))::bigint,0) oldest_seconds

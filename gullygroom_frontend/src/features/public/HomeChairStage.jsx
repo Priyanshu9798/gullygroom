@@ -31,6 +31,8 @@ const mix = (a, b, t) => a + (b - a) * t;
 export default function ChairStage({ progress, reducedMotion, visible }) {
   const mount = useRef(null);
   const sceneState = useRef(null);
+  const visibleRef = useRef(visible);
+  const reducedMotionRef = useRef(reducedMotion);
   const [stageState, setStageState] = useState("loading");
 
   useEffect(() => {
@@ -97,8 +99,8 @@ export default function ChairStage({ progress, reducedMotion, visible }) {
     let disposed = false;
     let frame = 0;
     let canRender = true;
-    let isVisible = visible;
-    let still = reducedMotion;
+    let isVisible = visibleRef.current;
+    let still = reducedMotionRef.current;
     const resize = () => {
       const width = host.clientWidth;
       const height = host.clientHeight;
@@ -196,9 +198,11 @@ export default function ChairStage({ progress, reducedMotion, visible }) {
   }, [progress]);
 
   useEffect(() => {
+    visibleRef.current = visible;
     sceneState.current?.setVisible(visible);
   }, [visible]);
   useEffect(() => {
+    reducedMotionRef.current = reducedMotion;
     sceneState.current?.setReduced(reducedMotion);
   }, [reducedMotion]);
 

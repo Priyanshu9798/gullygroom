@@ -8,13 +8,20 @@ import org.springframework.stereotype.Component;
 @Component
 class FinancialIncidentWorker {
     private final JdbcTemplate db;
+    private final OperationalMetrics metrics;
 
-    FinancialIncidentWorker(JdbcTemplate db) { this.db = db; }
+    FinancialIncidentWorker(JdbcTemplate db) { this(db, null); }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    FinancialIncidentWorker(JdbcTemplate db, OperationalMetrics metrics) { this.db = db; this.metrics = metrics; }
 
     @Scheduled(fixedDelayString="${FINANCIAL_INCIDENT_POLL_MS:300000}")
     void scan() {
-        detectMissingSettlements();
-        fanoutAdministrators();
+        Runnable work = () -> {
+            detectMissingSettlements();
+            fanoutAdministrators();
+        };
+        if (metrics == null) work.run(); else metrics.job("financial_incidents", work);
     }
 
     int detectMissingSettlements() {

@@ -59,6 +59,24 @@ public class ShopPublicService {
             int minimumRating, boolean topRated, int page,
             int size
     ) {
+        return listPublicShops(city, locality, shopType, q, amenityCode, minimumRating, topRated, page, size, null, null);
+    }
+
+    @Transactional(readOnly = true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public PageResponse<ShopDtos.PublicShopSummaryResponse> listPublicShops(
+            String city, String locality, ShopType shopType, String q, String amenityCode,
+            int minimumRating, boolean topRated, int page, int size, String serviceQ, String serviceCategory
+    ) {
+        return listPublicShops(city, locality, shopType, q, amenityCode, minimumRating, topRated,
+            page, size, serviceQ, serviceCategory, null, null, null, false);
+    }
+
+    @Transactional(readOnly = true, isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public PageResponse<ShopDtos.PublicShopSummaryResponse> listPublicShops(
+            String city, String locality, ShopType shopType, String q, String amenityCode,
+            int minimumRating, boolean topRated, int page, int size, String serviceQ, String serviceCategory,
+            Long minPricePaise, Long maxPricePaise, String priceSort, boolean openNow
+    ) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
         PageRequest pageable = PageRequest.of(
@@ -66,7 +84,27 @@ public class ShopPublicService {
 
         if(minimumRating<0 || minimumRating>5)
             throw new com.gullygroom.common.exception.BusinessRuleException("Minimum rating must be between 0 and 5.");
-        Page<ShopRepository.DirectoryRow> result = topRated || minimumRating>0
+        String serviceName = blankToNull(serviceQ);
+        String category = blankToNull(serviceCategory);
+        if (serviceName != null && serviceName.length() > 80)
+            throw new com.gullygroom.common.exception.BusinessRuleException("Service search must be at most 80 characters.");
+        if (category != null && !java.util.Set.of("HAIR", "BEARD", "FACE", "KIDS", "OTHER").contains(category))
+            throw new com.gullygroom.common.exception.BusinessRuleException("Unsupported service category.");
+        final long largestStoredPricePaise = 999_999_999_999L; // numeric(12,2) catalogue field
+        if ((minPricePaise != null && (minPricePaise < 0 || minPricePaise > largestStoredPricePaise))
+            || (maxPricePaise != null && (maxPricePaise < 0 || maxPricePaise > largestStoredPricePaise))
+            || (minPricePaise != null && maxPricePaise != null && minPricePaise > maxPricePaise))
+            throw new com.gullygroom.common.exception.BusinessRuleException("Invalid inclusive service price range.");
+        if (priceSort != null && !java.util.Set.of("PRICE_ASC", "PRICE_DESC").contains(priceSort))
+            throw new com.gullygroom.common.exception.BusinessRuleException("Unsupported price sort.");
+        Page<ShopRepository.DirectoryRow> result = minPricePaise != null || maxPricePaise != null || priceSort != null || openNow
+            ? discovery.advancedPage(blankToNull(city), blankToNull(locality), shopType, blankToNull(q),
+                blankToNull(amenityCode), minimumRating, topRated, serviceName, category,
+                minPricePaise, maxPricePaise, priceSort, openNow, pageable)
+            : serviceName != null || category != null
+            ? discovery.servicePage(blankToNull(city), blankToNull(locality), shopType, blankToNull(q),
+                blankToNull(amenityCode), minimumRating, topRated, serviceName, category, pageable)
+            : topRated || minimumRating>0
             ? discovery.page(blankToNull(city),blankToNull(locality),shopType,blankToNull(q),blankToNull(amenityCode),
                 minimumRating,topRated,pageable)
             : shopRepository.searchPublicShops(
@@ -91,9 +129,12 @@ public class ShopPublicService {
                                 Collectors.toList())));
 
         var scores = discovery.scores(shopIds);
+        var prices = discovery.prices(shopIds, serviceName, category, minPricePaise, maxPricePaise);
+        var openStates = discovery.openStates(shopIds);
         var covers = media.covers(shopIds);
         Page<ShopDtos.PublicShopSummaryResponse> mapped = result.map(row -> {
             Shop s = row.getSalon();
+            var price = prices.getOrDefault(s.getId(), new RatedDiscovery.Prices(null, null));
             return new ShopDtos.PublicShopSummaryResponse(
                     s.getPublicId(),
                     s.getSlug(),
@@ -104,7 +145,8 @@ public class ShopPublicService {
                     row.getCity(),
                     row.getLatitude(),
                     row.getLongitude(),
-                    amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()), covers.get(s.getId())==null ? null : covers.get(s.getId()).sources(), scores.getOrDefault(s.getId(),Map.of("votes",0)));
+                    amenitiesByShop.getOrDefault(s.getId(), List.of()), covers.get(s.getId()), covers.get(s.getId())==null ? null : covers.get(s.getId()).sources(), scores.getOrDefault(s.getId(),Map.of("votes",0)),
+                    price.startingPricePaise(), price.matchingStartingPricePaise(), openStates.getOrDefault(s.getId(), "UNKNOWN"));
         });
         return PageResponse.from(mapped);
     }
