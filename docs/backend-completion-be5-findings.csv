@@ -1,0 +1,9 @@
+id,status,source_evidence,remaining_gate
+BE5-01,PARTIAL,V55 source adds generation and invalidates all pending legacy credentials,Run Flyway and synthetic legacy migration checks on second laptop
+BE5-02,PARTIAL,Purpose-derived HMAC verifier plus prepared tests,Compile and run focused crypto and integration tests
+BE5-03,PARTIAL,V56 AES-GCM outbox and bounded after-commit worker prepared,Run transactional claim retry cleanup and provider-mock tests
+BE5-04,PARTIAL,Legacy public controller route service method DTO and allowlist entry removed,Run negative HTTP and direct-service regression tests
+BE5-05,PARTIAL,Owner and STAFF source screens use queued delivery six-digit OTP resend and reissue,Run frontend tests and desktop/mobile browser acceptance
+BE5-06,PARTIAL,Unknown provider result and expired lease move to REVIEW without blind retry,Verify provider contract and interruption handling in BE.7
+BE5-07,PARTIAL,Claimed job can race with revocation or resend and send a now-useless code,Exercise race tests and document user support handling
+BE5-08,PARTIAL,Source uses separate mandatory delivery encryption secret and version 1 envelope,Provision key safely and verify rotation procedure before runtime

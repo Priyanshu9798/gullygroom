@@ -1,0 +1,3 @@
+# BE.6 financial email catalogue
+
+The shared `GullyGroomEmailTemplates.message` renders branded, escaped HTML and plain text. `BookingEmailTemplates` supplies payment required, failed, verified, pending, refund queued/pending/processed/failed/review, settlement failure/reversal and status-safe dispute lifecycle copy for eligible audiences. The owner digest uses the same template. All links are authenticated application routes; administrator alerts omit links because the customer site URL is not a verified administrator origin. The actual receipt has no PDF or unsupported GST claim. Source tests are prepared but not executed.

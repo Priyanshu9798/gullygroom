@@ -1,0 +1,9 @@
+# BE.4 offer notifications — source prepared, acceptance pending
+
+Existing `salon_offers` are created by owners in DRAFT and activated by the existing administrator status route. Existing `offer_campaigns` are administrator-created with DRAFT/ACTIVE status; a new administrator status route can activate a draft. The approved platform notification audience is **CUSTOMER_FEE_WAIVER only**. `COMMISSION_WAIVER` benefits the salon and produces no customer promotion.
+
+Flyway V53/V54 and Java/React source prepare explicit consent, once-per-offer publication, bounded PostgreSQL fan-out, a separate promotional inbox, role and preference revalidation, an email worker, unsubscribe confirmation and customer settings/detail views. An ACTIVE offer with a future start records campaign intent but waits for its start. Ordinary edits and reactivation retain the unique publication identity; withdrawal or expiry stops pending delivery. A salon offer's FIRST_VISIT requirement is checked against completed visits at fan-out and delivery. COMBO, DAY_SPECIFIC and OFF_PEAK restrictions are presented as stored conditions; the existing booking quote remains the final eligibility authority. No pricing calculation changed.
+
+**Status:** IMPLEMENTED — VERIFICATION PENDING. No Maven, npm, Flyway, HTTP, browser, provider or email-client execution occurred. Promotional email is disabled by default with `PROMOTIONAL_EMAIL_ENABLED=false`. It must not be enabled until the second-laptop regression and authorized provider acceptance gates pass. Existing transactional inbox and email worker remain separate. BE.3 source is also unverified. Production readiness remains blocked.
+
+**Approved favourite eligibility:** Only an explicit salon save (`customer_favourites.staff IS NULL`) qualifies for salon-wide offers. A barber-only save does not. Fan-out and delayed email revalidation apply this rule. Nine backend and six frontend BE.4 tests are prepared; none executed.

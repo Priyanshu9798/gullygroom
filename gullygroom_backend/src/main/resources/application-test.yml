@@ -1,3 +1,6 @@
+# Test fixture only. Production must supply a distinct high-entropy key through the environment.
+STAFF_INVITATION_ENCRYPTION_KEY_BASE64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
 spring:
   datasource:
     hikari:

@@ -1,0 +1,19 @@
+event,authoritative_source,current_behavior,proposed_recipient,channel,status,guard_or_gap
+PAYMENT_REQUIRED,V14 visit transition,In-app and conditional email with stored amount and deadline,Customer,In-app plus booking email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Current PAY state and actual hold deadline rechecked
+ORDER_CREATED,VisitPayments order creation,No dedicated notice,Customer if actionable,In-app conditional,PROPOSED,Do not imply capture
+PAYMENT_CAPTURED,VisitPayments verified provider state and webhook,V57 scoped payment receipt intent plus existing CONFIRMED event,Customer and authorized owner,In-app plus email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Stable payment occurrence and current capture evidence; never browser callback
+PAYMENT_FAILED,V14 visit_attempt transition,In-app and conditional email,Customer,In-app plus email,PARTIAL,No card or sensitive reason in subject
+PAYMENT_UNCERTAIN,visit_attempts REVIEW,V57 immediate in-app and 15-minute delayed customer email,Customer,In-app plus delayed email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Current unresolved status rechecked; no success or retry instruction
+LATE_PAYMENT,VisitPayments late capture path,No dedicated role template,Customer and operational admin exception,In-app plus alert,PROPOSED,Reconcile before definitive refund claim
+DUPLICATE_CAPTURE,VisitPayments duplicate handling,No dedicated notification,Customer and operational admin exception,In-app plus alert,PROPOSED,Do not expose other customer data
+REFUND_INITIATED,visit_refunds QUEUED,V57 scoped refund request notice,Customer and authorized owner,In-app plus conditional email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,No completed claim
+REFUND_PENDING,visit_refunds PENDING,V57 scoped processing notice,Customer and authorized owner,In-app plus conditional email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Use actual status
+REFUND_REVIEW,RefundQueue durable REVIEW claim,V57 immediate in-app and 15-minute delayed email,Customer owner and eligible admin,In-app plus delayed email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Manual provider reconciliation before another POST
+REFUND_PROCESSED,V14 refund status,V57 reuses existing scoped event with stored amount and receipt copy,Customer and authorized owner,In-app plus email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Provider-confirmed status and stable refund identity
+REFUND_FAILED,V14 refund status,V57 adds customer and eligible admin alongside existing owner,Customer owner and eligible admin,In-app plus email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Only authoritative FAILED status; no automatic retry claim
+SETTLEMENT_COMPLETED,Settlement ledger or provider confirmation,No dedicated notification,Authorized owner,In-app plus email,PROPOSED,Payout execution currently disabled
+SETTLEMENT_FAILED,settlement_items FAILED,V57 scoped owner and eligible administrator notice,Authorized owner and eligible admin,In-app plus email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Only actual FAILED row triggers
+SETTLEMENT_REVERSED,settlement_items REVERSED,V57 scoped owner and eligible administrator notice,Authorized owner and eligible admin,In-app plus email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Only current REVERSED state is eligible at delivery
+DISPUTE_CREATED,payment_disputes OPEN,V57 scoped dispute notice,Customer owner and eligible admin,In-app plus email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,Current stored status checked before email
+DISPUTE_LIFECYCLE,payment_disputes status transitions,V57 scoped lifecycle notice,Customer owner and eligible admin; UNDER_REVIEW admin only,In-app plus email,SOURCE_PREPARED_RUNTIME_UNVERIFIED,No refund or settlement outcome inferred from dispute status
+RECONCILIATION_EXCEPTION,Admin reconcile result,Monitoring only or no dedicated event,Operational admin,Alert,PROPOSED,Avoid routine admin transaction flood

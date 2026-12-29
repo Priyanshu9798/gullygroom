@@ -42,6 +42,43 @@ class AdminInfrastructureController {
             """);
         result.put("reviewRefunds", ((Number) review.get("review_count")).longValue());
         result.put("oldestReviewRefundSeconds", ((Number) review.get("oldest_seconds")).longValue());
+        var incidents = db.queryForMap("""
+            select count(*) open_count,
+              coalesce(extract(epoch from clock_timestamp()-min(opened_at))::bigint,0) oldest_seconds
+            from financial_reconciliation_incidents where status='OPEN'
+            """);
+        result.put("openReconciliationIncidents", ((Number) incidents.get("open_count")).longValue());
+        result.put("oldestReconciliationIncidentSeconds", ((Number) incidents.get("oldest_seconds")).longValue());
+        var inboxReview = db.queryForMap("""
+            select count(*) review_count,
+              coalesce(extract(epoch from clock_timestamp()-min(created))::bigint,0) oldest_seconds
+            from booking_inbox where delivery='REVIEW'
+              and event ~ '^(PAYMENT|REFUND|SETTLEMENT|DISPUTE|RECONCILIATION)_'
+            """);
+        result.put("financialEmailReviews", ((Number) inboxReview.get("review_count")).longValue());
+        result.put("oldestFinancialEmailReviewSeconds", ((Number) inboxReview.get("oldest_seconds")).longValue());
+        var inboxPending = db.queryForMap("""
+            select count(*) pending_count,
+              coalesce(extract(epoch from clock_timestamp()-min(created))::bigint,0) oldest_seconds
+            from booking_inbox where delivery='PENDING' and not obsolete
+              and event ~ '^(PAYMENT|REFUND|SETTLEMENT|DISPUTE|RECONCILIATION)_'
+            """);
+        result.put("financialEmailPending", ((Number) inboxPending.get("pending_count")).longValue());
+        result.put("oldestFinancialEmailPendingSeconds", ((Number) inboxPending.get("oldest_seconds")).longValue());
+        var digestReview = db.queryForMap("""
+            select count(*) review_count,
+              coalesce(extract(epoch from clock_timestamp()-min(created))::bigint,0) oldest_seconds
+            from settlement_digest where delivery='REVIEW'
+            """);
+        result.put("settlementDigestEmailReviews", ((Number) digestReview.get("review_count")).longValue());
+        result.put("oldestSettlementDigestEmailReviewSeconds", ((Number) digestReview.get("oldest_seconds")).longValue());
+        var digestPending = db.queryForMap("""
+            select count(*) pending_count,
+              coalesce(extract(epoch from clock_timestamp()-min(created))::bigint,0) oldest_seconds
+            from settlement_digest where delivery='PENDING'
+            """);
+        result.put("settlementDigestEmailPending", ((Number) digestPending.get("pending_count")).longValue());
+        result.put("oldestSettlementDigestEmailPendingSeconds", ((Number) digestPending.get("oldest_seconds")).longValue());
         return result;
     }
 }

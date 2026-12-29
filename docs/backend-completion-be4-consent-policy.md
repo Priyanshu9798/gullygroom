@@ -1,0 +1,5 @@
+# BE.4 promotional consent policy
+
+`marketing_preferences` defaults favourite offers, platform offers and promotional email to false for existing and new accounts. A favourite, registration, verification, booking or unrelated terms never enables marketing. `PATCH /api/v1/users/me/notification-preferences` writes only explicitly submitted booleans under a row lock. Every changed value records account ID, field, new value, timestamp, source and policy label `v1` in `marketing_consent_changes`; no IP or device fingerprint is stored. Opt-out clears its enabled timestamp. Later re-opt-in creates a new timestamp and cannot retroactively join an earlier publication audience.
+
+In-app offer creation requires the relevant category preference and a current eligible CUSTOMER account. Email additionally requires `promotionalEmail`, verified email and the corresponding category preference. Existing appointment reminders and review prompts use their prior controls. Essential booking, financial and account-security notices are unaffected. The `v1` label identifies this technical consent text; final legal copy and retention policy require separate review before production use.

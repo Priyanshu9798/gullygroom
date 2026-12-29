@@ -1,0 +1,18 @@
+event_family,authoritative_source,current_in_app,be3_email_template,recipient_policy,execution_status,deferred_gap
+Booking request,V14 visit state,Existing,Customer and owner copy,Current role and visit or shop,NOT EXECUTED,None
+Approval and payment required,V14 PAY transition,Existing,Customer copy,Current customer and PAY state,NOT EXECUTED,No new financial event
+Payment failed,V14 attempt state,Existing,Customer copy,Current customer and exact visit,NOT EXECUTED,Financial notification expansion BE.6
+Confirmed,V14 confirmed state,Existing,Customer owner staff and reception copy,Current role shop and assignment,NOT EXECUTED,No browser-only success
+Cancelled and declined,V14 visit state,Existing,Scoped customer owner staff copy,Current role shop and relationship,NOT EXECUTED,Refund wording remains state-specific
+Rescheduled and proposed,V14 visit change,Existing,Scoped copy,Current role shop and relationship,NOT EXECUTED,None
+Reassigned,V14 staff change,Existing,Current/previous assignee copy,Current membership and assignment history,NOT EXECUTED,Previous-assignee payload minimized
+Reminder,VisitNotifications scheduled event,Existing,Scoped copy,Preference future confirmed state,NOT EXECUTED,None
+Checked in and done,V14 visit state,Existing,Scoped existing recipient copy,Current role shop and relationship,NOT EXECUTED,None
+Refund processed and failed,V14 refund state,Existing,Existing-state copy only,Customer/owner per existing V14 policy,NOT EXECUTED,New review/pending/settlement/dispute events BE.6
+Email verification,VerificationChallengeService,None,Shared layout with existing OTP,Existing account challenge,NOT EXECUTED,Transactional sender coupling
+Password reset and changed,AuthService,None,Shared layout with existing token and alert,Existing account flow,NOT EXECUTED,Transactional sender coupling
+Staff invitation,InvitationService,None,Shared layout with opaque code,Owner-authorized existing invite,NOT EXECUTED,Six-digit invitation migration BE.5
+Administrator MFA replacement,AdminMfaService,None,Shared layout security alert,Existing administrator flow,NOT EXECUTED,Delivery evidence
+Review/rebook prompts,Retention,Existing only,None,Opt-in customer and visit,NOT EXECUTED,Email not activated
+Favourite and administrator offers,None,None,None,No consent or audience policy,NOT IMPLEMENTED,BE.4 approval
+Welcome owner verification admin exceptions,None,None,None,No supported event integration,NOT IMPLEMENTED,Separate event and recipient approval

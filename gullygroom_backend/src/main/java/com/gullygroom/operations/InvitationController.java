@@ -23,15 +23,21 @@ class InvitationController {
     }
 
     @PostMapping(ROOT)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void send(@PathVariable long shop, @RequestBody @Valid InvitationService.Invite p) {
-        invitations.send(shop, p.email(), null, null, p.name());
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Map<String,Object> send(@PathVariable long shop, @RequestBody @Valid InvitationService.Invite p) {
+        return queued(invitations.send(shop, p.email(), null, null, p.name()));
     }
 
     @PostMapping(ROOT + "/{id}/resend")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void resend(@PathVariable long shop, @PathVariable UUID id, @RequestParam long version) {
-        invitations.send(shop, null, id, version);
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Map<String,Object> resend(@PathVariable long shop, @PathVariable UUID id, @RequestParam long version) {
+        return queued(invitations.send(shop, null, id, version));
+    }
+
+    @PostMapping(ROOT + "/{id}/reissue")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Map<String,Object> reissue(@PathVariable long shop, @PathVariable UUID id, @RequestParam long version) {
+        return queued(invitations.reissue(shop,id,version));
     }
 
     @PostMapping(ROOT + "/{id}/revoke")
@@ -43,6 +49,16 @@ class InvitationController {
     @GetMapping("/staff/invitations")
     List<Map<String, Object>> inbox() {
         return invitations.inbox();
+    }
+
+    @PostMapping("/staff/invitations/{id}/resend")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Map<String,Object> resendOwn(@PathVariable UUID id) {
+        return queued(invitations.resendOwn(id));
+    }
+
+    private static Map<String,Object> queued(UUID id) {
+        return Map.of("id",id,"deliveryStatus","QUEUED");
     }
 
     @PostMapping("/staff/invitations/accept")

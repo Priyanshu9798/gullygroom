@@ -1,0 +1,24 @@
+test_class,test_method,test_kind,status,blocker,target_batch
+BookingNotificationPolicyTest.java,currentOwnerCanReceiveOwnShopBooking,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,transferredOwnerCannotReceive,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,formerOwnerRoleCannotReceive,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,currentAssignedStaffCanReceive,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,inactiveOrForeignStaffCannotReceive,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,formerStaffRoleCannotReceiveDespiteMembership,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,previousAssignmentRequiresCurrentShopMembershipAndOnlyReassignment,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,receptionRequiresCurrentShopAuthorityAndActorRelationship,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,customerMustOwnVisitAndHaveCurrentRole,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,disabledOrUnverifiedAccountCannotReceive,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,unknownEventAndAdministratorAudienceFailClosed,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingNotificationPolicyTest.java,staleReminderAndPaymentRequiredDoNotSend,unit policy,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingEmailTemplatesTest.java,requestedAndPaymentRequiredNeverClaimConfirmation,unit booking template,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingEmailTemplatesTest.java,confirmationUsesCustomerCopyAndEscapedSalonData,unit booking template,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingEmailTemplatesTest.java,ownerAndStaffReceiveDifferentCopyWithoutFinancialDetails,unit booking template,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingEmailTemplatesTest.java,previousAssignmentExcludesCurrentVisitDetails,unit booking template,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingEmailTemplatesTest.java,missingVariablesAndUnknownEventsFailClosed,unit booking template,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+BookingEmailTemplatesTest.java,unsafeConfiguredSiteCannotBecomeAnActionLink,unit booking template,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+GullyGroomEmailTemplatesTest.java,rendersBrandedHtmlAndPlainTextWithEscapedValues,unit shared layout,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+GullyGroomEmailTemplatesTest.java,rejectsHeaderInjectionAndUnsafeActionUrls,unit shared layout,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+GullyGroomEmailTemplatesTest.java,actionAndUrlMustBeProvidedTogether,unit shared layout,NOT EXECUTED,No Maven on low-memory laptop,BE.3 recipient/template review
+OperationsTest.java,notificationDeliveryRechecksCurrentRoleAndInboxVisibility,PostgreSQL integration,NOT EXECUTED,Testcontainers PostgreSQL and Maven unavailable,BE.3 migration inbox and worker
+OperationsTest.java,notificationCreationExcludesRoleChangedOwnerAndStaff,PostgreSQL integration,NOT EXECUTED,Testcontainers PostgreSQL and Maven unavailable,BE.3 migration inbox and worker

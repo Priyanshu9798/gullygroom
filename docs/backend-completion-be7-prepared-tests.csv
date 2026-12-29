@@ -1,0 +1,15 @@
+﻿test_id,kind,prepared_identity_or_journey,acceptance,preparation_status,execution_status
+BE7-01,Flyway,V58 fresh migration,REVIEW constraints and incident schema apply after V57,PROCEDURE_PREPARED,NOT_EXECUTED
+BE7-02,Flyway,V58 upgrade migration,Existing booking inbox and digest rows survive migration,PROCEDURE_PREPARED,NOT_EXECUTED
+BE7-03,Unit,BookingNotificationPolicyTest.reconciliationAlertRequiresCurrentAdministratorAndUnblockedOpenIncident,Current ADMIN allowlist MFA and incident state required,TEST_WRITTEN,NOT_EXECUTED
+BE7-04,Integration,OperationsTest.incidentDetectionHonorsDoneGraceAndAuthoritativePayment,Latest DONE 15 minute grace and one authoritative incident,TEST_WRITTEN,NOT_EXECUTED
+BE7-05,Integration,OperationsTest.incidentConcurrentScansCreateOneIncidentAndOneAlertPerEligibleAdmin,Concurrent scans create one incident and one scoped alert,TEST_WRITTEN,NOT_EXECUTED
+BE7-06,Integration,OperationsTest.incidentRemainsOpenAndSuppressesNewAlertWhileRefundBlocks,OPEN retained and new alert suppressed by pending refund or open dispute,TEST_WRITTEN,NOT_EXECUTED
+BE7-07,HTTP,OperationsTest.incidentHttpPageRejectsCustomerOwnerStaffAndBoundsAdministratorPage,MockMvc role denial and bounded admin page; actual JWT allowlist still pending,PARTIAL_TEST_WRITTEN,NOT_EXECUTED
+BE7-08,Unit and HTTP,FinancialIncidentAdminControllerTest.incidentResolutionRequiresFreshMfaAndAuthoritativeRow,Unit verifies MFA invocation and same-payment SQL; actual HTTP and DB audit pending,PARTIAL_TEST_WRITTEN,NOT_EXECUTED
+BE7-09,Integration,OperationsTest.uncertainFinancialEmailAndExpiredClaimRemainInReview,Financial runtime exception and expired lease remain REVIEW after restart simulation,TEST_WRITTEN,NOT_EXECUTED
+BE7-10,Integration,OperationsTest.uncertainSettlementDigestEmailAndExpiredClaimRemainInReview,Digest runtime exception and expired lease remain REVIEW after restart simulation,TEST_WRITTEN,NOT_EXECUTED
+BE7-11,Integration,OperationsTest.explicitFinancialEmailRejectionRetainsBoundedRetry,Explicit rejection retries without being classified as unknown outcome,TEST_WRITTEN,NOT_EXECUTED
+BE7-12,Unit and HTTP,AdminInfrastructureControllerTest.reportsMetadataCountsWithoutClaimingProviderBytes,Prepared monitoring query mocks and count assertions; real database HTTP accuracy pending,PARTIAL_TEST_WRITTEN,NOT_EXECUTED
+BE7-13,Runtime,Provider accepted before acknowledgement then process stops,Restart simulation covers expired lease; actual provider acceptance crash gap untested,PARTIAL_TEST_WRITTEN,NOT_EXECUTED
+BE7-14,Operational,Provider reconciliation and manual release,Runbook prepared; provider lookup and release mechanism require separate approval,PROCEDURE_PREPARED,DEFERRED

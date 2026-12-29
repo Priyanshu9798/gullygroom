@@ -7,6 +7,7 @@ import com.gullygroom.config.AuthProperties;
 import com.gullygroom.notification.DeliveryResult;
 import com.gullygroom.notification.EmailMessage;
 import com.gullygroom.notification.EmailSender;
+import com.gullygroom.notification.GullyGroomEmailTemplates;
 import com.gullygroom.notification.SmsMessage;
 import com.gullygroom.notification.SmsSender;
 import com.gullygroom.security.TokenCryptoService;
@@ -172,12 +173,10 @@ public class VerificationChallengeService {
         long ttlMinutes = Math.max(1L, authProperties.otp().ttlSeconds() / 60L);
         String text = "Your GullyGroom verification code is " + otp
                 + ". It expires in " + ttlMinutes + " minutes. Do not share this code.";
-        String html = "<p>Your GullyGroom verification code is <strong>" + otp + "</strong>.</p>"
-                + "<p>It expires in " + ttlMinutes + " minutes.</p>";
-
         try {
             DeliveryResult result = emailSender.send(
-                    new EmailMessage(email, "Verify your GullyGroom email", html, text));
+                    GullyGroomEmailTemplates.message(email, "Verify your GullyGroom email",
+                            "Verify your email", text, null, null));
             if (result == null || !result.accepted()) {
                 throw new ServiceUnavailableException("Unable to deliver verification email.");
             }

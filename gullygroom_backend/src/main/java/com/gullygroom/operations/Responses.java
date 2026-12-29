@@ -52,14 +52,17 @@ final class Responses {
         }
     }
 
-    record Invitation(UUID id, String email, String status, Instant expires_at, Long version) {
+    record Invitation(UUID id, String email, String status, Instant expires_at, Long version,
+                      boolean reissue_required, String delivery_status) {
         static Invitation from(Map<String, Object> row) {
             return new Invitation(
                 (UUID) row.get("id"),
                 (String) row.get("email"),
                 (String) row.get("status"),
                 time(row.get("expires_at")),
-                (Long) row.get("version")
+                (Long) row.get("version"),
+                Boolean.TRUE.equals(row.get("reissue_required")),
+                (String) row.get("delivery_status")
             );
         }
     }

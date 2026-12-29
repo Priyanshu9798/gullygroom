@@ -7,6 +7,7 @@ import com.gullygroom.config.AuthProperties;
 import com.gullygroom.notification.DeliveryResult;
 import com.gullygroom.notification.EmailMessage;
 import com.gullygroom.notification.EmailSender;
+import com.gullygroom.notification.GullyGroomEmailTemplates;
 import com.gullygroom.notification.SmsLimitService;
 import com.gullygroom.security.PasswordPolicyService;
 import com.gullygroom.security.RedisRateLimiter;
@@ -38,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Core authentication orchestrator for registration, email/mobile verification,
- * password login, refresh rotation, logout, password recovery, and staff invitations.
+ * password login, refresh rotation, logout, and password recovery.
  */
 @Service
 public class AuthService {
@@ -48,7 +49,6 @@ public class AuthService {
     private final UserAccountRepository userAccountRepository;
     private final UserProfileRepository userProfileRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
-    private final StaffInvitationRepository staffInvitationRepository;
     private final PasswordPolicyService passwordPolicyService;
     private final VerificationChallengeService challengeService;
     private final RefreshSessionService refreshSessionService;
@@ -66,7 +66,6 @@ public class AuthService {
             UserAccountRepository userAccountRepository,
             UserProfileRepository userProfileRepository,
             PasswordResetTokenRepository passwordResetTokenRepository,
-            StaffInvitationRepository staffInvitationRepository,
             PasswordPolicyService passwordPolicyService,
             VerificationChallengeService challengeService,
             RefreshSessionService refreshSessionService,
@@ -83,7 +82,6 @@ public class AuthService {
         this.userAccountRepository = userAccountRepository;
         this.userProfileRepository = userProfileRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
-        this.staffInvitationRepository = staffInvitationRepository;
         this.passwordPolicyService = passwordPolicyService;
         this.challengeService = challengeService;
         this.refreshSessionService = refreshSessionService;
@@ -382,49 +380,6 @@ public class AuthService {
                 mobileE164, request, null);
     }
 
-    @Transactional
-    public UserAccount acceptStaffInvitation(
-            String rawInvitationToken,
-            String fullName,
-            String rawPassword,
-            HttpServletRequest request
-    ) {
-        String tokenHash = tokenCryptoService.sha256Hex(rawInvitationToken);
-        Instant now = clock.instant();
-
-        StaffInvitation invitation = staffInvitationRepository.findByTokenHashForUpdate(tokenHash)
-                .orElseThrow(() -> new BusinessRuleException("Staff invitation is invalid or expired."));
-
-        if (!invitation.isRedeemable(now)) {
-            throw new BusinessRuleException("Staff invitation is invalid or expired.");
-        }
-
-        if (userAccountRepository.existsByEmail(invitation.getEmail())) {
-            throw new ConflictException("An account already exists for this invited email.");
-        }
-
-        String hash = passwordPolicyService.hashPassword(rawPassword);
-        UserAccount staffAccount = new UserAccount(
-                invitation.getEmail(),
-                null,
-                hash,
-                UserRole.STAFF,
-                AccountStatus.ACTIVE,
-                true,
-                now,
-                now,
-                now);
-        staffAccount = userAccountRepository.saveAndFlush(staffAccount);
-        userProfileRepository.save(new UserProfile(staffAccount.getId(), fullName.trim()));
-
-        invitation.markAccepted(staffAccount.getId(), now);
-        staffInvitationRepository.save(invitation);
-
-        auditService.record(staffAccount.getId(), "STAFF_INVITATION_ACCEPTED", AuditOutcome.SUCCESS,
-                invitation.getEmail(), request, "Invitation=" + invitation.getId());
-        return staffAccount;
-    }
-
     private String normalizeRateKey(String rawIdentifier) {
         if (IdentifierNormalizer.looksLikeEmail(rawIdentifier)) {
             return IdentifierNormalizer.normalizeEmail(rawIdentifier);
@@ -440,12 +395,10 @@ public class AuthService {
         long ttlMinutes = Math.max(1L, authProperties.passwordReset().ttlSeconds() / 60L);
         String text = "Use this reset token to set a new GullyGroom password: " + rawToken
                 + " (valid for " + ttlMinutes + " minutes).";
-        String html = "<p>Use this reset token to set a new GullyGroom password:</p>"
-                + "<p><code>" + rawToken + "</code></p>"
-                + "<p>Valid for " + ttlMinutes + " minutes.</p>";
         try {
             DeliveryResult result = emailSender.send(
-                    new EmailMessage(email, "Reset your GullyGroom password", html, text));
+                    GullyGroomEmailTemplates.message(email, "Reset your GullyGroom password",
+                            "Reset your password", text, null, null));
             if (result == null || !result.accepted()) {
                 throw new ServiceUnavailableException("Unable to deliver password reset email.");
             }
@@ -459,9 +412,9 @@ public class AuthService {
 
     private void notifyPasswordChanged(String email) {
         String text = "Your GullyGroom password was recently changed. If this was not you, contact support immediately.";
-        String html = "<p>" + text + "</p>";
         try {
-            emailSender.send(new EmailMessage(email, "Your GullyGroom password was changed", html, text));
+            emailSender.send(GullyGroomEmailTemplates.message(email,
+                    "Your GullyGroom password was changed", "Password changed", text, null, null));
         } catch (RuntimeException ex) {
             log.warn("Non-fatal failure sending password change confirmation email [exceptionType={}]", ex.getClass().getSimpleName());
         }

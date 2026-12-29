@@ -17,12 +17,27 @@ const icons = {
   REASSIGNED: CalendarSync,
   PAYMENT_REQUIRED: Wallet,
   PAYMENT_FAILED: Wallet,
+  PAYMENT_VERIFIED: CalendarCheck,
+  PAYMENT_PENDING: Clock,
+  REFUND_QUEUED: Clock,
+  REFUND_PENDING: Clock,
   REFUND_PROCESSED: Wallet,
+  REFUND_REVIEW: Clock,
+  REFUND_FAILED: CalendarX,
+  SETTLEMENT_FAILED: CalendarX,
+  SETTLEMENT_REVERSED: CalendarX,
+  DISPUTE_OPEN: Wallet,
+  DISPUTE_ACTION_REQUIRED: Wallet,
+  DISPUTE_WON: Wallet,
+  DISPUTE_LOST: Wallet,
+  DISPUTE_CLOSED: Wallet,
+  DISPUTE_UNDER_REVIEW: Wallet,
 };
 export default function Notifications() {
   const state = useStore();
   const user = state ? currentUser(state) : null;
   const [pages, setPages] = useState([0]);
+  const [offerPages, setOfferPages] = useState([0]);
   const cursor = pages.at(-1);
   const client = useQueryClient();
   const history = useQuery({
@@ -32,6 +47,26 @@ export default function Notifications() {
       request("/notifications?before=" + cursor, { signal, cache: "no-store" }),
     refetchOnWindowFocus: "always",
     staleTime: 0,
+  });
+  const offers = useQuery({
+    queryKey: ["promotional-inbox", user?.id, offerPages.at(-1)],
+    enabled: user?.role === "CUSTOMER",
+    queryFn: ({ signal }) => request(`/notifications/offers?before=${offerPages.at(-1)}`, { signal, cache: "no-store" }),
+    staleTime: 0,
+  });
+  const settlementDigests = useQuery({
+    queryKey: ["settlement-digests", user?.id],
+    enabled: user?.role === "OWNER",
+    queryFn: ({ signal }) => request("/notifications/settlement-digests", { signal, cache: "no-store" }),
+    staleTime: 0,
+  });
+  const readDigest = useMutation({
+    mutationFn: (id) => request(`/notifications/settlement-digests/${id}/read`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["settlement-digests", user?.id] }),
+  });
+  const readOffer = useMutation({
+    mutationFn: (id) => request(`/notifications/offers/${id}/read`, { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["promotional-inbox", user?.id] }),
   });
   const update = useMutation({
     mutationFn: (path) => request("/notifications/" + path, { method: "POST" }),
@@ -57,6 +92,36 @@ export default function Notifications() {
         </p>
       )}
       {update.isError && <p role="alert">Update failed. Please try again.</p>}
+      {offers.isError && <p role="alert">Could not load offers. <button onClick={() => offers.refetch()}>Retry</button></p>}
+      {settlementDigests.isError && <p role="alert">Could not load settlement summaries. <button onClick={() => settlementDigests.refetch()}>Retry</button></p>}
+      {settlementDigests.data?.rows?.length > 0 && <section className="mt-6" aria-labelledby="settlement-digests-title">
+        <h2 id="settlement-digests-title" className="text-xl font-semibold">Daily settlement summaries</h2>
+        <ul className="mt-3 grid gap-3">{settlementDigests.data.rows.map((digest) => <li key={digest.id} className="rounded-2xl border bg-white p-4">
+          <h3 className="font-semibold">{digest.salon} · {digest.report_day}</h3>
+          <p>Completed: {digest.completed_count} · {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(digest.completed_paise / 100)}</p>
+          <p>Processing: {digest.processing_count} · {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(digest.processing_paise / 100)}</p>
+          <p>Failed: {digest.failed_count}</p>
+          <p>Reversed: {digest.reversed_count}</p>
+          <p className="text-sm text-stone-600">Snapshot of records updated during this day. Processing is excluded from completed totals.</p>
+          <Link className="text-orange-800 underline" to="/owner/dashboard">Open owner dashboard</Link>
+          {!digest.read_at && <button className="ml-4 underline" disabled={readDigest.isPending} onClick={() => readDigest.mutate(digest.id)}>Mark summary as read</button>}
+        </li>)}</ul>
+      </section>}
+      {offers.data?.rows?.length > 0 && <section className="mt-6" aria-labelledby="offer-notice-title">
+        <h2 id="offer-notice-title" className="text-xl font-semibold">Offers</h2>
+        <ul className="mt-3 grid gap-3">{offers.data.rows.map((offer) => <li key={offer.id} className="rounded-2xl border bg-white p-4">
+          <h3 className="font-semibold">{offer.title}</h3><p>{offer.source}</p>
+          {!offer.available && <p className="text-sm text-stone-600">Offer no longer available</p>}
+          <p className="text-sm text-stone-600">{new Date(offer.created).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</p>
+          <div className="mt-2 flex gap-4"><Link to={offer.link} className="text-orange-800 underline">View offer</Link>
+            {!offer.read_at && <button disabled={readOffer.isPending} onClick={() => readOffer.mutate(offer.id)} className="underline">Mark as read</button>}
+          </div>
+        </li>)}</ul>
+        <nav className="mt-3 flex gap-4" aria-label="Offer notification pages">
+          <button disabled={offerPages.length === 1} onClick={() => setOfferPages(offerPages.slice(0,-1))}>Newer offers</button>
+          <button disabled={!offers.data.more} onClick={() => setOfferPages([...offerPages,offers.data.rows.at(-1).id])}>Older offers</button>
+        </nav>
+      </section>}
       {history.data && (
         <>
           <label className="my-5 block">
@@ -100,6 +165,11 @@ export default function Notifications() {
                   <div className="min-w-0">
                     <h2 className="font-bold">{n.title}</h2>
                     <p>{n.message}</p>
+                    {n.amount_paise != null && user?.role !== "STAFF" && (
+                      <p className="font-medium">
+                        {n.event === "PAYMENT_VERIFIED" ? "Verified payment" : "Refund amount"}: {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n.amount_paise / 100)}
+                      </p>
+                    )}
                     <p className="text-sm text-stone-600">
                       {n.read_at ? "Read" : "Unread"} ·{" "}
                       {new Date(n.created).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}{" "}
@@ -110,6 +180,9 @@ export default function Notifications() {
                         <Link className="underline" to={n.link}>
                           View appointment
                         </Link>
+                      )}
+                      {n.admin_link && user?.role === "ADMIN" && (
+                        <Link className="underline" to={n.admin_link}>Investigate in finance</Link>
                       )}
                       {!n.read_at && (
                         <button

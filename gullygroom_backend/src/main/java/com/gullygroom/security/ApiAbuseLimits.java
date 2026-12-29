@@ -46,6 +46,9 @@ public class ApiAbuseLimits implements HandlerInterceptor, WebMvcConfigurer {
             limiter.checkLimit("finance-admin", principal());
         } else if ("POST".equals(method) && path.startsWith("/api/v1/media")) {
             limiter.checkLimit("media-upload", principal());
+        } else if ("POST".equals(method) && (path.startsWith("/api/v1/staff/invitations/")
+                || path.matches("/api/v1/owner/shops/[^/]+/invitations(?:/.*)?"))) {
+            limiter.checkDualLimit("staff-invitation", ipResolver.resolveClientIp(request), principal());
         }
         return true;
     }

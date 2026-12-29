@@ -8,6 +8,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 @RestController
 @RequestMapping("/api/v1/admin/finance")
@@ -48,6 +50,41 @@ class SettlementAdminController {
                    (select count(*) from visit_attempts where status='REVIEW') payment_reviews,
                    (select count(*) from settlement_items where status='FAILED') settlement_failures
             """);
+    }
+
+    @GetMapping("/reconciliation/incidents")
+    List<Map<String,Object>> incidents(@RequestParam(defaultValue="50") int limit,
+                                       @RequestParam(defaultValue="0") long beforeId) {
+        if (limit < 1 || limit > 100 || beforeId < 0)
+            throw new IllegalArgumentException("limit must be 1..100 and beforeId nonnegative");
+        return db.queryForList("""
+            select i.id,i.visit,i.payment,i.kind,i.status,i.opened_at,i.resolved_at,i.resolved_by,
+              exists(select 1 from settlement_items s where s.visit=i.visit) settlement_recorded,
+              exists(select 1 from visit_refunds r where r.visit=i.visit
+                and r.status in ('QUEUED','PENDING','REVIEW')) refund_blocks,
+              exists(select 1 from payment_disputes d where d.visit=i.visit
+                and d.status in ('OPEN','UNDER_REVIEW','ACTION_REQUIRED')) dispute_blocks
+            from financial_reconciliation_incidents i
+            where (?=0 or i.id<?) order by i.id desc limit ?
+            """, beforeId,beforeId,limit);
+    }
+
+    @PostMapping("/reconciliation/incidents/{id}/resolve")
+    @Transactional
+    Map<String,Object> resolveIncident(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        if (id < 1) throw new IllegalArgumentException("id must be positive");
+        if (adminMfaService == null) throw new IllegalStateException("Fresh MFA is required");
+        adminMfaService.requireFreshMfa(jwt);
+        long actor = Long.parseLong(jwt.getSubject());
+        int changed = db.update("""
+            update financial_reconciliation_incidents i
+            set status='RESOLVED',resolved_at=clock_timestamp(),resolved_by=?
+            where i.id=? and i.status='OPEN'
+              and exists(select 1 from settlement_items s where s.visit=i.visit and s.payment=i.payment)
+            """, actor,id);
+        if (changed == 0) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "Incident remains open until its authoritative settlement record is present");
+        return Map.of("id",id,"status","RESOLVED");
     }
 
     @GetMapping("/settlement-policy")

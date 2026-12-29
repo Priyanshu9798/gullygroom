@@ -67,6 +67,28 @@ public class TokenCryptoService {
         }
     }
 
+    /** Key-separated verifier for a single generation of a staff membership invitation. */
+    public String hmacStaffInvitationOtp(UUID invitationId, long generation, long shopId,
+            String recipientEmail, String otp) {
+        if (invitationId == null || generation < 1 || shopId < 1 || recipientEmail == null ||
+            otp == null || !otp.matches("[0-9]{6}"))
+            throw new IllegalArgumentException("Invalid invitation OTP context");
+        try {
+            Mac derivation = Mac.getInstance("HmacSHA256");
+            derivation.init(new SecretKeySpec(otpHmacKeyBytes, "HmacSHA256"));
+            byte[] purposeKey = derivation.doFinal("GullyGroom/staff-invitation-otp/v1"
+                .getBytes(StandardCharsets.UTF_8));
+            String canonicalEmail = recipientEmail.strip().toLowerCase(java.util.Locale.ROOT);
+            String payload = invitationId + "\n" + generation + "\n" + shopId + "\n" +
+                canonicalEmail.getBytes(StandardCharsets.UTF_8).length + ":" + canonicalEmail + "\n" + otp;
+            Mac verifier = Mac.getInstance("HmacSHA256");
+            verifier.init(new SecretKeySpec(purposeKey, "HmacSHA256"));
+            return HEX.formatHex(verifier.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Failed to compute invitation OTP verifier", e);
+        }
+    }
+
     public boolean constantTimeEquals(String a, String b) {
         if (a == null || b == null) {
             return false;

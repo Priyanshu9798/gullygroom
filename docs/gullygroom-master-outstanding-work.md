@@ -10,17 +10,15 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 
 | Status | Entries |
 | --- | ---: |
-| BLOCKED | 19 |
+| BLOCKED | 21 |
 | CONDITIONAL | 7 |
 | DEFERRED | 4 |
-| OPEN | 4 |
-| PARTIAL | 15 |
+| OPEN | 5 |
+| PARTIAL | 20 |
 | UNVERIFIED | 5 |
-| **Total** | **54** |
+| **Total** | **62** |
 
-**Production-blocking entries:** 25. A production-blocking flag records a gate that must be addressed for release; conditional architecture choices are not blockers.
-
-Phase 10C.2–10C.4 adds local discovery/detail source, focused passing tests and a customer build. Chrome and Edge failed before route screenshots, and no connected backend browser acceptance was performed. Thus GG-OUT-039 remains PARTIAL, GG-OUT-048/049 remain OPEN, GG-OUT-051 remains BLOCKED and all 52 existing entries retain their statuses. The [Phase 10C responsive report](phase-10c4-responsive-verification.md) states the exact test executions and browser evidence. The next action is an isolated browser plus disposable local backend review; a Git checkpoint is a separate phase.
+**Production-blocking entries:** 33. A release gate remains open until its acceptance evidence is recorded. The earlier 54-entry/25-blocker baseline is preserved; BE.1/BE.2 added GG-OUT-055 through GG-OUT-062 without closing earlier entries.
 
 ## Outstanding items by category
 
@@ -63,6 +61,14 @@ Phase 10C.2–10C.4 adds local discovery/detail source, focused passing tests an
 | Dashboard design and local implementation | GG-OUT-052 PARTIAL |
 | Phase 11 production acceptance | GG-OUT-040 OPEN |
 | Deferred architecture | GG-OUT-041 CONDITIONAL; GG-OUT-042 CONDITIONAL; GG-OUT-043 CONDITIONAL; GG-OUT-044 CONDITIONAL; GG-OUT-045 CONDITIONAL; GG-OUT-046 CONDITIONAL; GG-OUT-047 CONDITIONAL |
+| Backend runtime health | GG-OUT-055 BLOCKED |
+| Notification authorization | GG-OUT-056 PARTIAL |
+| Offer notifications | GG-OUT-057 OPEN |
+| Invitation OTP contract | GG-OUT-058 PARTIAL |
+| Email template catalogue | GG-OUT-059 PARTIAL |
+| Financial notifications | GG-OUT-060 PARTIAL |
+| Notification delivery reliability | GG-OUT-061 PARTIAL |
+| Complete backend route regression | GG-OUT-062 BLOCKED |
 
 ## Highest-priority release gates
 
@@ -128,3 +134,45 @@ Phase 10D.2�10D.6 implemented the approved local HTTP booking wizard and status 
 
 
 The missing customer-facing cancellation-policy text in finding GG-10D-04 is tracked under GG-OUT-053's connected booking experience and GG-OUT-054's payment/status presentation. The booking options response does not supply policy text. Acceptance needs approved policy content or a separately approved API contract change; this checkpoint supplies neither. Browser refresh and direct URL/Back recovery remain under GG-OUT-053; connected payment, verification, webhook and refund acceptance remain under GG-OUT-054 and the existing financial gates.
+
+## BE.1/BE.2 backend audit update
+
+The [runtime preflight](backend-completion-runtime-verification.md) is BLOCKED by Docker engine absence, closed local PostgreSQL/Redis ports and 0.55 GiB free memory. [Source inventory](backend-completion-api-inventory.csv) records 205 method mappings in 37 controllers; zero live HTTP routes and zero application tests ran in this audit. [Notification](backend-completion-notification-audit.md), [feature](backend-completion-feature-audit.md), [OTP](backend-completion-otp-security-design.md) and [financial](backend-completion-financial-notification-matrix.csv) audits identify eight additional stable items GG-OUT-055 through GG-OUT-062. Existing GG-OUT-008 through GG-OUT-010 financial/reliability gates and GG-OUT-053/054 booking policy/experience remain unchanged. Phase 10H remains deferred. Historical counts above are dated snapshots, not the current count. No release gate closed.
+
+## BE.1A/BE.1B runtime preflight update
+
+The user reports Docker Desktop Server 29.9.3 running with WSL2 in their PowerShell. Codex still receives Docker named-pipe permission denied, and fresh host memory preflight found only 0.64 GiB available. Port 8081 is available for a later temporary backend override; 8080 remains occupied by unrelated httpd and was not touched. No workload was started. GG-OUT-055 and GG-OUT-062 remain BLOCKED; the other 60 entries retain their statuses. The [second-laptop handoff](backend-completion-second-laptop-handoff.md) records checkpoint, isolated setup and pending test steps. Counts stay at 62 unresolved and 33 production blockers.
+
+## Low-memory Part 1 verification update
+
+After the user stopped unnecessary applications, free host RAM was 0.35 GiB at 93% load. Codex Docker named-pipe access remained denied. The [Part 1 report](backend-completion-part1-low-memory-verification.md) records Java/Maven configuration review, source-screened unit candidates and zero compilation/test executions. GG-OUT-055 and GG-OUT-062 remain BLOCKED; no other status or production-blocking flag changed. Counts remain 62 and 33. Parts 2-5 did not start.
+
+## BE.3 source implementation update
+
+The approved Flyway V52 function replacement, current-role delivery/inbox policy and shared existing-event email templates are implemented in source with 23 prepared tests. No Maven, PostgreSQL, provider or HTTP execution occurred on this low-memory laptop. GG-OUT-056 and GG-OUT-059 remain PARTIAL with IMPLEMENTED ? VERIFICATION PENDING annotation. The other 60 entries and all production-blocking flags remain unchanged: 62 unresolved entries and 33 production blockers. Offer consent, invitation OTP, new financial events and worker reliability remain later phases.
+
+## BE.4 source update
+
+GG-OUT-057 remains OPEN and production blocking: consent, offer publication, bounded fan-out, customer settings and unsubscribe source are prepared in V53/V54 and Java/React, but no migration, build, test, browser or provider acceptance ran. GG-OUT-061 remains PARTIAL: the promotional worker has the same accepted-email interruption risk as other external delivery. Existing 62 entries and 33 production blockers remain; no gate closed from source preparation.
+
+BE.4 audience policy clarification: salon-wide promotions require an explicit salon save (`customer_favourites.staff IS NULL`); barber-only saves do not qualify. This is prepared in fan-out and delivery checks, with a pending integration test. BE.4 now has 15 unique prepared tests and zero executions. All 62 entries and 33 production blockers remain open at their existing statuses.
+
+## BE.5 source preparation update
+
+GG-OUT-058 remains PARTIAL and production blocking. The legacy invitation architecture is audited; V55 OTP-state and pending-legacy invalidation source, a purpose-derived HMAC verifier, and two unexecuted unit tests are prepared. The existing long-code acceptance and direct email path remain active in source until the encrypted delivery decision and complete replacement are implemented. No migration, build, test or provider execution occurred. Counts remain 62 unresolved entries and 33 production blockers.
+
+## BE.5 encrypted outbox continuation
+
+The user approved the dedicated encrypted invitation-email outbox. V55/V56, six-digit generation and generation-bound HMAC, separate AES-GCM delivery key, atomic invitation/outbox creation, bounded post-commit worker, conservative REVIEW on uncertain delivery, legacy public provisioning-route removal, owner resend/reissue, and verified STAFF acceptance are prepared in source. Owner and staff screens use the new API. The BE.5 test ledger lists 24 named backend methods and 2 frontend tests, all unexecuted. Compilation, migrations, worker races, browser behavior, provider acceptance and key rotation remain unverified. GG-OUT-058 stays PARTIAL and production blocking. Totals remain 62 unresolved entries and 33 production blockers.
+
+## BE.6 source preparation update
+
+GG-OUT-060 remains PARTIAL and production blocking. V57 financial booking notices including approved settlement reversal alerts, role-scoped read and delayed delivery, receipt copy, and daily owner settlement digest are prepared in source. Seventeen named BE.6 tests (15 backend, 2 frontend) are NOT EXECUTED. Deferred reconciliation incidents, administrator inbox pagination, digest recovery, provider delivery and full financial acceptance remain open. Totals remain 62 unresolved entries and 33 production blockers.
+
+## BE.7 source preparation update
+
+GG-OUT-060 and GG-OUT-061 remain PARTIAL and production blocking. Approved V58 incident and financial email REVIEW source is prepared: a unique per-visit missing-settlement incident after 15 minutes in DONE, current financial eligibility, bounded allowlisted-MFA administrator fanout, fresh-MFA verified resolution, and read-only monitoring. If a refund or dispute blocks reconciliation after opening, the incident stays OPEN and new alert email is suppressed. The BE.7 prepared-tests CSV records one new unit method prepared but not executed, plus missing integration, HTTP, migration and provider tests. The REVIEW operator release procedure, administrator UI, pending queue telemetry, second-laptop runtime and hosted gates remain open. No BE.6 or BE.7 test, build, migration or provider call ran here; 62 unresolved entries and 33 production blockers remain unchanged.
+
+## BE.7 acceptance preparation review
+
+BE.7 remains PARTIAL. V58 compatibility was reviewed against V14 and V57 in source only; no PostgreSQL migration has run. The OPEN-only fanout defect was corrected, and current financial-state checks were tightened. Eleven new unique JUnit methods are now written but unexecuted, and one existing monitoring unit method was updated but unexecuted. The BE.7 ledger identifies full HTTP, real database audit, migration-upgrade and provider crash-gap cases that are still partial. The uncertain-email REVIEW operator runbook is prepared without a resend or release API. Administrator incident UI is an outstanding operational usability proposal; the approved roadmap explicitly requires BE.6 administrator inbox pagination but does not explicitly mandate a dedicated BE.7 incident UI. BE.8 is the roadmap's next phase, planning only. No BE.6 or BE.7 acceptance criterion closed. The CSV statuses and blocker flags remain unchanged: 62 unresolved entries and 33 production blockers.

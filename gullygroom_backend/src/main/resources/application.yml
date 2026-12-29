@@ -180,6 +180,9 @@ app:
       media-upload:
         max-requests: ${RATE_LIMIT_MEDIA_UPLOAD_MAX:10}
         window-seconds: ${RATE_LIMIT_MEDIA_UPLOAD_WINDOW:300}
+      staff-invitation:
+        max-requests: ${RATE_LIMIT_STAFF_INVITATION_MAX:20}
+        window-seconds: ${RATE_LIMIT_STAFF_INVITATION_WINDOW:600}
 
 springdoc:
   api-docs:

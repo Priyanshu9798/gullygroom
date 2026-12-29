@@ -1,0 +1,34 @@
+# BE.6 financial notifications: source preparation
+
+Status: **PARTIAL — SOURCE PREPARED, VERIFICATION PENDING**. No backend, frontend, Flyway, Docker, browser, SMTP, Redis, Razorpay or hosted execution occurred on this low-memory laptop. Do not treat this as financial or production acceptance.
+
+## Existing authority
+
+`VisitPayments.record` verifies the Razorpay signature and fetches payment data, writes `visit_attempts`, confirms an eligible `PAY` visit, or queues a late/duplicate capture refund. Signed webhooks use `visit_webhooks` deduplication. `RefundQueue` commits a durable `REVIEW` claim before its provider POST; no notification path may retry it. `settlement_items` and `payment_disputes` hold authoritative statuses; payout routing remains disabled by policy. `V14`/`V52` booking inbox and `VisitNotifications` provide durable transactional creation and current-role email delivery. Existing customer and admin finance screens remain the only financial action paths.
+
+## Implemented in this source pass
+
+- `V57` adds transactional booking inbox intents for captured payments, unresolved attempts, refund states, failed or reversed settlements and dispute lifecycle states. Deduplication uses the existing `(recipient,visit,event,occurrence)` constraint and stable payment/refund/dispute identities. Repeated callback observations cannot create another logical receipt for the same payment and recipient. There is no historical backfill.
+- Fifteen-minute delayed email eligibility for unresolved payment attempts and refund REVIEW. The in-app status is immediate. A verified or failed payment obsoletes its pending notice; a refund status change obsoletes the earlier transient refund notice. The worker rechecks current status before sending.
+- Current customer, owner and allowlisted MFA-enrolled administrator roles are checked at creation, read and delayed delivery. Staff have no new financial notices or amounts. Owner success email is suppressed for captured payments that are not the booking's recorded payment.
+- Payment-required email uses the stored amount and deadline. Verified receipt uses stored captured amount, reference and verification timestamp. The shared HTML and text email design has a pale-peach details panel and a trusted authenticated booking link. Payment method and tax details are omitted because the current records do not reliably hold them.
+- A separate `settlement_digest` table is necessary because the existing booking inbox requires a single visit, while a daily digest groups multiple settlements. A bounded worker creates a snapshot of the prior IST calendar day's records updated in that window, at or after 09:00 IST. It stores one digest per current owner, salon and day, keeps completed and processing paise separate, suppresses empty windows, and sends through the existing email sender with bounded retries. It does not execute payouts or modify accounting.
+- The customer/owner notification UI shows server-provided amounts for authorized financial events. An owner digest read endpoint and read action return only currently owned salon summaries. The administrator finance view displays scoped exception notices and supports marking them read. Existing booking, security, refund and settlement state transitions were not intentionally changed.
+
+The two new API mappings are `GET /api/v1/notifications/settlement-digests` and `POST /api/v1/notifications/settlement-digests/{id}/read`. The source API inventory now has 216 rows; actual HTTP execution remains zero. The existing `GET /api/v1/notifications` response gains an optional authorized `amount_paise` and `admin_link` field without removing prior fields.
+
+## Known gaps and gates
+
+- This is not complete BE.6 acceptance. V57 SQL, the Java source, frontend source and prepared tests are **NOT EXECUTED**. In particular the digest query, migration trigger interactions and email lease concurrency need disposable PostgreSQL verification before use.
+- Customer payment detail navigation currently leads to the existing appointment route; there is no dedicated downloadable receipt or tax invoice. The owner digest action leads to the existing owner dashboard, which does not yet expose a detailed settlement ledger.
+- The current receipt amount is the captured attempt amount. The provider method, bank destination and tax fields are unavailable; none are fabricated.
+- A refund's durable pre-provider REVIEW claim is transient in normal dispatch. The 15-minute email delay suppresses most transient REVIEW emails, but its immediate in-app state may briefly be visible. Manual reconciliation of an unresolved REVIEW remains mandatory.
+- Dispute notices cover OPEN, ACTION_REQUIRED, WON, LOST and CLOSED for customer and owner; eligible administrators also receive UNDER_REVIEW. Delivery checks the current stored state. The design does not claim that any dispute outcome itself completes a refund or settlement. Reconciliation incident alerts are deferred to BE.7. Administrator inbox pagination and role-specific detailed financial pages remain incomplete. The administrator finance view has a first-page exception list. The approved settlement reversal and dispute lifecycle alerts are source-prepared but unexecuted.
+- Digest records capture current state at generation for rows whose `updated` lies in the prior IST day. Late changes appear in a later day's window. Delivered digests are not rewritten. The scan catches up at most three prior days and never before the V57 feature-start date; longer outages need manual review. Delivery after provider acceptance and before DB acknowledgement can duplicate an email; BE.7 must evaluate provider idempotency and operational alerting.
+- All BE.3–BE.5 and pre-existing financial, hosted, CI, browser, storage, recovery and observability gates remain open. No real provider or hosted action was authorized.
+
+## Next verification
+
+The [prepared test ledger](backend-completion-be6-prepared-tests.csv) contains **17 distinct named methods** (15 backend, 2 customer frontend). Successful executions: **0**. Repeated executions: **0**. The ledger does not yet cover every required backend and role-specific frontend scenario.
+
+On the second laptop: compile; migrate disposable PostgreSQL through V57; run focused policy/template tests and full financial integration tests against disposable PostgreSQL/Redis and mocked Razorpay/email; test duplicate webhook and verify races, refund REVIEW crash/timeout paths, current-role and cross-salon reads, dispute lifecycle and settlement reversal transitions, digest boundaries, concurrent workers, restart and failure injection; add the missing owner, staff and administrator frontend regression cases; run frontend tests and connected HTTP/browser journeys. Record unique test identities and executions separately.

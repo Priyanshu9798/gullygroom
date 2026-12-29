@@ -38,6 +38,7 @@ import { formatDate, formatTime, money, nextDate, brand, dataMode } from "@/conf
 import { Workspace } from "./layout";
 import { visibleBookings } from "./visibleBookings";
 import { BookingRow } from "./appointment";
+import { NotificationPreferences } from "./NotificationPreferences";
 
 // Computes up to 3 upcoming one-tap open slots for a past visit.
 function findQuickSlots(state, shop, serviceIds, preferredStaffId) {
@@ -1234,6 +1235,9 @@ export function Account({ view }) {
             </form>
           </div>
 
+          {u.role === "CUSTOMER" && (
+            <NotificationPreferences customerId={u.id} />
+          )}
           {u.role === "CUSTOMER" && (
             <section
               className="profile-favorites-panel"

@@ -1,0 +1,27 @@
+test_file,test_name,kind,status,required_environment
+StaffInvitationOtpCryptoTest.java,sixDigitGeneratorPreservesTheFullNumericFormat,Unit,NOT EXECUTED,Second laptop JUnit
+StaffInvitationOtpCryptoTest.java,verifierBindsInvitationGenerationSalonAndRecipient,Unit,NOT EXECUTED,Second laptop JUnit
+InvitationOtpEnvelopeTest.java,encryptsAndDecryptsWithoutPlaintextPayload,Unit,NOT EXECUTED,Second laptop JUnit
+InvitationOtpEnvelopeTest.java,tamperingAndContextChangesAreRejected,Unit,NOT EXECUTED,Second laptop JUnit
+InvitationOtpEnvelopeTest.java,wrongKeyAndVersionAreRejected,Unit,NOT EXECUTED,Second laptop JUnit
+InvitationOtpEnvelopeTest.java,missingAndInvalidKeyFailClosed,Unit,NOT EXECUTED,Second laptop JUnit
+OperationsTest.java,invitationAndEncryptedJobCommitTogether,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,invitationAndEmailJobRollBackTogether,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,fiveWrongCodesExhaustGenerationWithoutRollingBackCounter,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,resendKeepsInvitationExpiryAndSuppressesOldPayload,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,invalidatedLegacyInvitationCanBeReissuedByCurrentOwner,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,staffCanResendOnlyOwnVerifiedEmailInvitation,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,acceptedDeliveryScrubsRecoverableOtp,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,expiredOtpJobIsSuppressedAndScrubbed,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,duplicateDeliveryEventCannotBeQueued,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,explicitProviderRejectionRetriesSameGenerationOnly,Integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,invitationDeliveryFailureLeavesRecoverableState,Updated integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,revokedAndExpiredCannotJoin,Updated integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,resendInvalidatesAndDeclineConsumes,Updated integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,customerCannotJoinStaff,Updated integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,joiningRevokesOtherSalons,Updated integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,onlyOneAcceptance,Updated integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+OperationsTest.java,invitationsRequireMatchingVerifiedEmailAndThrottle,Updated integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+AuthIntegrationTest.java,legacyPublicStaffInvitationCannotProvisionVerifiedAccount,Updated HTTP integration,NOT EXECUTED,Disposable PostgreSQL and Redis
+staff-invitation-otp.test.jsx,submits a leading-zero six-digit OTP for the selected invitation,Frontend,NOT EXECUTED,Vitest jsdom
+staff-invitation-otp.test.jsx,requests a new code without sending the previous OTP,Frontend,NOT EXECUTED,Vitest jsdom

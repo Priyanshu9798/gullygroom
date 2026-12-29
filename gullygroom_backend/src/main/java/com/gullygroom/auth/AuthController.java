@@ -186,23 +186,6 @@ public class AuthController {
         return new AuthDtos.MessageResponse("Mobile number verified.");
     }
 
-    @PostMapping("/staff-invitations/accept")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Accept a staff invitation token and provision STAFF account")
-    public AuthDtos.RegisterResponse acceptStaffInvitation(
-            @Valid @RequestBody AuthDtos.AcceptStaffInvitationRequest body,
-            HttpServletRequest request
-    ) {
-        UserAccount staff = authService.acceptStaffInvitation(
-                body.token(), body.fullName(), body.password(), request);
-        return new AuthDtos.RegisterResponse(
-                staff.getId(),
-                staff.getEmail(),
-                staff.getRole(),
-                staff.getAccountStatus(),
-                staff.isEmailVerified(),
-                "Staff account activated. You can now sign in.");
-    }
 
     private ResponseEntity<AuthDtos.TokenResponse> buildTokenResponse(
             RefreshSessionService.IssuedTokens tokens

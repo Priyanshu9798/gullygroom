@@ -1,0 +1,7 @@
+id,status,source_evidence,be3_change,remaining_evidence,register_id
+BE3-01,IMPLEMENTED VERIFICATION PENDING,V14 booking_event lacks current role,V52 role filter plus delayed policy and inbox filter,PostgreSQL migration and role-change integration,GG-OUT-056
+BE3-02,IMPLEMENTED VERIFICATION PENDING,VisitNotifications generic mail,BookingEmailTemplates role/event copy and shared layout,Capture provider tests and client rendering,GG-OUT-059
+BE3-03,DEFERRED,Account mail sent inside transactions,Presentation only; transaction boundaries retained,Failure and rollback design in later reliability phase,GG-OUT-061
+BE3-04,DEFERRED,No promotional consent field,No schema or public API added,Approve marketing preference and audience policy,GG-OUT-057
+BE3-05,DEFERRED,Financial event gaps,No new financial event created,BE.6 transition/recipient approval and integration,GG-OUT-060
+BE3-06,NOT TESTED,Current laptop RAM and Docker restriction,Prepared source and test files only,Compile Flyway unit and HTTP on capable machine,GG-OUT-055

@@ -1,0 +1,7 @@
+id,status,source_evidence,remaining_gate
+BE4-01,IMPLEMENTED_VERIFICATION_PENDING,V53 marketing preferences and MarketingPreferences controller,Flyway HTTP consent and A/B tests
+BE4-02,IMPLEMENTED_VERIFICATION_PENDING,V54 publication trigger and PromotionalCampaignWorker,PostgreSQL rollback concurrency future and restart tests
+BE4-03,IMPLEMENTED_VERIFICATION_PENDING,PromotionalEmailWorker and shared template,Mock provider delivery and accepted-email interruption review
+BE4-04,IMPLEMENTED_VERIFICATION_PENDING,PromotionalUnsubscribe and public confirmation UI,CSRF scanner expiry and token tests
+BE4-05,IMPLEMENTED_VERIFICATION_PENDING,Customer profile settings and promotion detail UI,Frontend tests browser accessibility and visual acceptance
+BE4-06,OPEN,No production provider or hosted account access,Provider quota image/client and hosted acceptance

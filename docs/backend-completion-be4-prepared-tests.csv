@@ -1,0 +1,16 @@
+test_file,test_name,kind,status,required_environment
+OperationsTest.java,promotionalConsentDefaultsOffAndRejectsMassAssignment,PostgreSQL integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,promotionalFanoutRequiresPublicationFavouriteAndPriorConsent,PostgreSQL integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,promotionalEmailRechecksConsentAndUnsubscribeGetIsReadOnly,PostgreSQL mocked-email integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,promotionalAudienceDoesNotExpandAfterPublicationOrDuplicateOnEdit,PostgreSQL integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,barberOnlySaveDoesNotJoinSalonOfferAudience,PostgreSQL integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,futureOfferWaitsAndWithdrawnOfferCannotEmail,PostgreSQL mocked-email integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,platformPromotionExcludesCommissionWaiverAndOtherRoles,PostgreSQL integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,promotionalPreferencesAndNoticesStayCustomerScoped,PostgreSQL integration,NOT EXECUTED,Second laptop Testcontainers
+OperationsTest.java,exhaustedSalonOfferCannotBeDeliveredAsAvailable,PostgreSQL mocked-email integration,NOT EXECUTED,Second laptop Testcontainers
+notification-preferences.test.jsx,loads persisted promotional defaults without enabling them,Frontend test,NOT EXECUTED,Second laptop Vitest
+notification-preferences.test.jsx,persists an explicit choice and never displays success before the response,Frontend test,NOT EXECUTED,Second laptop Vitest
+notification-preferences.test.jsx,retains the saved state after a failed update,Frontend test,NOT EXECUTED,Second laptop Vitest
+notification-preferences.test.jsx,does not make essential updates editable,Frontend test,NOT EXECUTED,Second laptop Vitest
+promotions.test.jsx,shows withdrawn offers honestly without a booking action,Frontend test,NOT EXECUTED,Second laptop Vitest
+promotions.test.jsx,requires a confirmation click before promotional unsubscribe POST,Frontend test,NOT EXECUTED,Second laptop Vitest

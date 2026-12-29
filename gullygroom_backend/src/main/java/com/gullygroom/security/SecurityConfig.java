@@ -109,6 +109,7 @@ public class SecurityConfig {
                             "/api/v1/shops",
                             "/api/v1/shops/**",
                             "/api/v1/amenities",
+                            "/api/v1/promotions/unsubscribe",
                             "/actuator/health",
                             "/actuator/health/liveness",
                             "/actuator/health/readiness"
@@ -124,7 +125,7 @@ public class SecurityConfig {
                             "/api/v1/auth/logout",
                             "/api/v1/auth/forgot-password",
                             "/api/v1/auth/reset-password",
-                            "/api/v1/auth/staff-invitations/accept"
+                            "/api/v1/promotions/unsubscribe"
                     ).permitAll();
 
                     if (apiDocsEnabled) {

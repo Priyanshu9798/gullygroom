@@ -1,0 +1,22 @@
+entity,transition,authority,transaction_boundary,dedupe_key,recipient,notification_status,limitation
+gg_visits,REQUESTED to PAY,V14 booking trigger,visit transaction,recipient visit PAYMENT_REQUIRED occurrence,customer,EXISTING_PLUS_AMOUNT,Email remains behind BOOKING_EMAIL_ENABLED
+visit_attempts,provider attempt to FAILED,VisitPayments.record after provider fetch or signed webhook,attempt transaction,recipient visit PAYMENT_FAILED payment,customer,EXISTING,Current PAY and failure must still hold at delivery
+visit_attempts,provider attempt to REVIEW,VisitPayments.record after provider fetch or signed webhook,attempt transaction,recipient visit PAYMENT_PENDING payment,customer and eligible admin,SOURCE_PREPARED,Email delayed 15 minutes
+visit_attempts,provider attempt to CAPTURED,VisitPayments.record after provider fetch or signed webhook,attempt transaction,recipient visit PAYMENT_VERIFIED payment,customer and scoped owner,SOURCE_PREPARED,Owner email requires booking payment relationship
+gg_visits,PAY to EXPIRED,VisitExpiry or late capture path,visit transaction,recipient visit EXPIRED occurrence,customer and relevant owner,EXISTING,Expiry does not prove no capture
+visit_refunds,created QUEUED,Existing cancellation or late capture insert,refund transaction,recipient visit REFUND_QUEUED payment,customer and scoped owner,SOURCE_PREPARED,May rapidly become REVIEW
+visit_refunds,QUEUED to REVIEW,RefundQueue durable claim before provider POST,first committed transaction,recipient visit REFUND_REVIEW payment,customer owner and eligible admin,SOURCE_PREPARED,Email delayed 15 minutes; reconciliation required
+visit_refunds,REVIEW to PENDING,RefundQueue provider response,second committed transaction,recipient visit REFUND_PENDING payment,customer and scoped owner,SOURCE_PREPARED,Provider acceptance is not bank arrival
+visit_refunds,REVIEW or PENDING to PROCESSED,RefundQueue or signed webhook,refund transaction,recipient visit REFUND_PROCESSED payment,customer and scoped owner,EXISTING_PLUS_SOURCE,Existing V14 event reused
+visit_refunds,REVIEW or PENDING to FAILED,RefundQueue or signed webhook,refund transaction,recipient visit REFUND_FAILED payment,customer owner and eligible admin,EXISTING_PLUS_SOURCE,Existing V14 owner event reused
+settlement_items,eligible or processing to FAILED,Signed transfer webhook,settlement transaction,recipient visit SETTLEMENT_FAILED payment,scoped owner and eligible admin,SOURCE_PREPARED,No routine per-settlement success email
+settlement_items,updated in prior IST day,SettlementDigestWorker snapshot,one digest insert statement,recipient shop report_day,current owner,SOURCE_PREPARED,Current-state snapshot not accounting cutoff
+payment_disputes,new OPEN,Signed dispute webhook,webhook transaction,recipient visit DISPUTE_OPEN provider_id,customer owner and eligible admin,SOURCE_PREPARED,No sensitive evidence attachment
+payment_disputes,transition to ACTION_REQUIRED,Signed webhook or admin triage,dispute transaction,recipient visit DISPUTE_ACTION_REQUIRED provider_id,customer owner and eligible admin,SOURCE_PREPARED,No direct privileged email action
+payment_disputes,transition to UNDER_REVIEW,Signed webhook or admin triage,dispute transaction,recipient visit DISPUTE_UNDER_REVIEW provider_id,eligible admin only,SOURCE_PREPARED,Current stored state checked before delivery
+payment_disputes,transition to WON,Signed webhook,dispute transaction,recipient visit DISPUTE_WON provider_id,customer owner and eligible admin,SOURCE_PREPARED,Does not assert refund or settlement outcome
+payment_disputes,transition to LOST,Signed webhook,dispute transaction,recipient visit DISPUTE_LOST provider_id,customer owner and eligible admin,SOURCE_PREPARED,Does not assert refund or settlement outcome
+payment_disputes,transition to CLOSED,Signed webhook,dispute transaction,recipient visit DISPUTE_CLOSED provider_id,customer owner and eligible admin,SOURCE_PREPARED,Does not assert refund or settlement outcome
+settlement_items,transition to REVERSED,Signed transfer webhook,settlement transaction,recipient visit SETTLEMENT_REVERSED payment,scoped owner and eligible admin,SOURCE_PREPARED,Alert uses current stored state and does not change accounting
+settlement_items,transition to SETTLED,Signed transfer webhook,settlement transaction,none,current owner,DAILY_DIGEST_ONLY,No routine per-settlement email
+financial reconciliation,mismatch,Admin monitoring,reconciliation read,none,eligible admin,DEFERRED,Stable incident persistence and threshold absent

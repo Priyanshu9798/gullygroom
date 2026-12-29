@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, AlertTriangle, CircleDollarSign, Database, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { request } from "@/lib/api/client";
@@ -25,6 +25,7 @@ function Metric({ label, value, hint, icon: Icon }) {
 }
 
 export default function FinanceDashboard() {
+  const queryClient = useQueryClient();
   const [triageError, setTriageError] = useState("");
   const [providerMessage, setProviderMessage] = useState("");
   const [preview, setPreview] = useState(null);
@@ -49,6 +50,14 @@ export default function FinanceDashboard() {
   const disputes = useQuery({
     queryKey: ["admin-finance-disputes"],
     queryFn: () => request("/admin/finance/disputes?limit=100"),
+  });
+  const exceptions = useQuery({
+    queryKey: ["admin-financial-notifications"],
+    queryFn: () => request("/notifications?before=0"),
+  });
+  const readException = useMutation({
+    mutationFn: (id) => request(`/notifications/${id}/read`, { method: "POST" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin-financial-notifications"] }),
   });
   const monitoring = useQuery({
     queryKey: ["admin-monitoring"],
@@ -207,6 +216,18 @@ export default function FinanceDashboard() {
           </Button>
         </section>
       )}
+      <section className="rounded-xl border bg-card p-5 shadow-sm" aria-label="Financial exception notifications">
+        <h2 className="font-semibold">Financial exception notifications</h2>
+        {exceptions.isPending && <p role="status">Loading exception notifications…</p>}
+        {exceptions.isError && <p role="alert">Exception notifications are unavailable. <button className="underline" onClick={() => void exceptions.refetch()}>Retry</button></p>}
+        {readException.isError && <p role="alert">Could not mark the notification as read. Please retry.</p>}
+        {exceptions.data?.rows?.length === 0 && <p className="text-sm text-muted-foreground">No current exception notifications.</p>}
+        {exceptions.data?.rows?.length > 0 && <ul className="mt-3 space-y-2">{exceptions.data.rows.map((notice) => <li key={notice.id} className="rounded-lg border p-3">
+          <p className="font-medium">{notice.title}</p><p className="text-sm text-muted-foreground">{notice.message}</p>
+          <p className="text-xs text-muted-foreground">{new Date(notice.created).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {notice.read_at ? "Read" : "Unread"}</p>
+          {!notice.read_at && <button className="text-sm underline" disabled={readException.isPending} onClick={() => readException.mutate(notice.id)}>Mark as read</button>}
+        </li>)}</ul>}
+      </section>
       {!failed && (!data || !infra || !rows || !ledger.data) && (
         <p role="status" className="text-muted-foreground">
           Loading current financial data…

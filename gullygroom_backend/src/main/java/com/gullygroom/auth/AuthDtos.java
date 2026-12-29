@@ -128,21 +128,6 @@ public final class AuthDtos {
         @Override public String toString() { return "VerifyMobileOtpRequest[redacted]"; }
     }
 
-    public record AcceptStaffInvitationRequest(
-            @NotBlank(message = "Invitation token is required")
-            String token,
-
-            @NotBlank(message = "Full name is required")
-            @Size(max = 120)
-            String fullName,
-
-            @NotBlank(message = "Password is required")
-            @Size(min = 12, max = 72, message = "Password must be between 12 and 72 characters")
-            String password
-    ) {
-        @Override public String toString() { return "AcceptStaffInvitationRequest[redacted]"; }
-    }
-
     public record MessageResponse(String message) {
         @Override public String toString() { return "MessageResponse[redacted]"; }
     }

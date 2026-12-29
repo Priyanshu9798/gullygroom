@@ -1,0 +1,5 @@
+# BE.4 promotional email copy
+
+`GullyGroomEmailTemplates.promotional` uses the BE.3 shared light card, wordmark, centered heading, pale-peach offer details, orange action, plain text and footer. It adds preference-management and unsubscribe links. Favourite salon mail includes the stored salon and offer title, code, percentage or fixed amount, applicable service names, minimum service value, conditional restrictions and actual expiry. Platform mail describes only the existing customer-fee waiver and its code. Dates render in Asia/Kolkata; an off-peak window uses the salon's configured timezone. Both say that the existing booking quote confirms final eligibility.
+
+No mock customer name, invented discount, tracking pixel, remote font, private image or unverified success claim is sent. Dynamic text and links are escaped and validated by the shared template. Capture-only, client-rendering and provider tests are NOT EXECUTED. The transport's List-Unsubscribe header support is unverified and not claimed.

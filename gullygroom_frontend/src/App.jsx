@@ -12,6 +12,8 @@ import { StatusPage } from "@/features/public/status";
 import { RequireRole } from "@/features/auth/RequireRole";
 const AuthPage = lazy(() => import("@/features/auth/auth").then((m) => ({ default: m.AuthPage })));
 const Notifications = lazy(() => import("./Notifications"));
+const PromotionDetail = lazy(() => import("./Promotions").then((m) => ({ default: m.PromotionDetail })));
+const Unsubscribe = lazy(() => import("./Promotions").then((m) => ({ default: m.Unsubscribe })));
 const Visits = lazy(() => import("./Visits"));
 const Wizard = lazy(() => import("@/features/booking/wizard").then((m) => ({ default: m.Wizard })));
 const Confirmation = lazy(() =>
@@ -75,6 +77,8 @@ export function AppRoutes() {
       }
     >
       <Routes>
+        <Route path="/unsubscribe" element={<TitledRoute title="Unsubscribe"><Unsubscribe /></TitledRoute>} />
+        <Route path="/promotions/:id" element={<RequireRole role="CUSTOMER"><TitledRoute title="Offer details"><PromotionDetail /></TitledRoute></RequireRole>} />
         {/* Public pages */}
         <Route
           path="/"

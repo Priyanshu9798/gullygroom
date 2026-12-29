@@ -78,7 +78,6 @@ class AuthIntegrationTest {
         for (Object dto : java.util.List.of(
                 new AuthDtos.TokenResponse(secret, "Bearer", 10),
                 new AuthDtos.ResetPasswordRequest(secret, secret),
-                new AuthDtos.AcceptStaffInvitationRequest(secret, secret, secret),
                 new AuthDtos.VerifyEmailRequest(secret, secret),
                 new RefreshSessionService.IssuedTokens(secret, 10, secret, null))) {
             org.junit.jupiter.api.Assertions.assertFalse(dto.toString().contains(secret));
@@ -681,14 +680,14 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void staffInvitationRedemptionAndRoleEscalationProtection() throws Exception {
+    void legacyPublicStaffInvitationCannotProvisionVerifiedAccount() throws Exception {
         // Seed an owner to issue invitation
         UserAccount owner = userAccountRepository.save(new UserAccount(
                 "owner.invite@gullygroom.in", null, "hash",
                 UserRole.OWNER, AccountStatus.ACTIVE, true, Instant.now(), Instant.now(), Instant.now()));
 
         String rawInviteToken = tokenCryptoService.generateOpaqueToken();
-        staffInvitationRepository.save(new StaffInvitation(
+        StaffInvitation invitation = staffInvitationRepository.save(new StaffInvitation(
                 UUID.randomUUID(),
                 "stylist@gullygroom.in",
                 owner.getId(),
@@ -707,29 +706,9 @@ class AuthIntegrationTest {
                                   "password": "StaffStrongPassword123!"
                                 }
                                 """.formatted(rawInviteToken)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.role").value("STAFF"))
-                .andExpect(jsonPath("$.accountStatus").value("ACTIVE"));
-
-        MvcResult staffLogin = mockMvc.perform(post("/api/v1/auth/login")
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"identifier": "stylist@gullygroom.in", "password": "StaffStrongPassword123!"}
-                                """))
-                .andExpect(status().isOk())
-                .andReturn();
-        String staffJwt = objectMapper.readTree(staffLogin.getResponse().getContentAsString())
-                .get("accessToken").asText();
-
-        // STAFF cannot call ADMIN status endpoint -> 403 Forbidden
-        mockMvc.perform(patch("/api/v1/users/" + owner.getId() + "/status")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffJwt)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"status": "SUSPENDED", "reason": "Escalation attempt"}
-                                """))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
+        assertThat(userAccountRepository.existsByEmail("stylist@gullygroom.in")).isFalse();
+        assertThat(staffInvitationRepository.findById(invitation.getId())).isPresent();
     }
 
     @Autowired

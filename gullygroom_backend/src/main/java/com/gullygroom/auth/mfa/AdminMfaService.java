@@ -12,6 +12,7 @@ import com.gullygroom.user.UserAccountRepository;
 import com.gullygroom.user.UserRole;
 import com.gullygroom.notification.EmailMessage;
 import com.gullygroom.notification.EmailSender;
+import com.gullygroom.notification.GullyGroomEmailTemplates;
 import jakarta.servlet.http.HttpServletRequest;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -186,9 +187,10 @@ public class AdminMfaService {
     private void sendReplacementNotificationSafely(String email) {
         if (emailSender == null) return;
         try {
-            emailSender.send(new EmailMessage(email, "GullyGroom authenticator replaced",
-                    "<p>Your GullyGroom administrator authenticator was replaced.</p>",
-                    "Your GullyGroom administrator authenticator was replaced."));
+            emailSender.send(GullyGroomEmailTemplates.message(email,
+                    "GullyGroom authenticator replaced", "Authenticator replaced",
+                    "Your GullyGroom administrator authenticator was replaced. If this was not you, contact support immediately.",
+                    null, null));
         } catch (RuntimeException ignored) {
             // Credential replacement and session revocation remain authoritative if delivery fails.
         }

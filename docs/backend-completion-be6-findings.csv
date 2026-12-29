@@ -1,0 +1,9 @@
+id,severity,status,evidence,required_next_action
+BE6-001,HIGH,VERIFICATION_PENDING,V57 adds financial booking triggers but Flyway not executed,Run disposable PostgreSQL migration and trigger tests
+BE6-002,HIGH,PARTIAL,Settlement digest has bounded three-day catch-up but longer outages need manual recovery,Verify restart and missed-day behavior then define longer recovery procedure
+BE6-003,HIGH,DEFERRED,Approved deferral of reconciliation mismatch incident workflow; no stable incident identity or provider delivery guarantee,BE.7 incident and delivery reliability design
+BE6-004,MEDIUM,PARTIAL,Owner dashboard lacks detailed settlement route; digest points to overview,Review authorized owner finance destination
+BE6-005,MEDIUM,VERIFICATION_PENDING,Approved dispute lifecycle notices are source-prepared without PostgreSQL or current-role execution,Run transition and recipient tests on disposable PostgreSQL
+BE6-006,HIGH,NOT_EXECUTED,Low-memory laptop cannot run Maven Docker npm or browser,Use second-laptop handoff
+BE6-007,HIGH,VERIFICATION_PENDING,Approved settlement reversal alert has source but no migration or current-state test execution,Run disposable PostgreSQL transition and recipient tests
+BE6-008,HIGH,PARTIAL,Seventeen prepared methods do not cover all required financial races role journeys and frontend cases,Prepare remaining methods and run full acceptance on second laptop

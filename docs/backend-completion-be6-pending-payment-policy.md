@@ -1,0 +1,3 @@
+# BE.6 pending payment policy
+
+The approved threshold is **15 minutes** after an authoritative `visit_attempts.REVIEW` update. A scoped customer in-app notice is created transactionally at once; email remains in the existing worker queue until `retry_at`. Administrator visibility and email are both delayed until the same threshold. Delivery rechecks `REVIEW`, unrecorded booking payment and elapsed time. A captured or failed update obsoletes the pending notice. Copy instructs checking status before another payment. It does not call Razorpay or change the visit hold deadline. A verified payment whose booking cannot confirm is handled by the existing late/duplicate refund flow. Integration race evidence is pending.

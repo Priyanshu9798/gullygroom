@@ -36,7 +36,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 @Testcontainers
 @ActiveProfiles("test")
 @SpringBootTest(classes = GullyGroomApplication.class, properties = {
-    "DOCUMENT_PURGE_POLL_MS=86400000", "DOCUMENT_UPLOAD_RECONCILE_MS=86400000"
+    "DOCUMENT_PURGE_POLL_MS=86400000", "DOCUMENT_UPLOAD_RECONCILE_MS=86400000",
+    "STAFF_INVITATION_EMAIL_POLL_MS=86400000", "STAFF_INVITATION_EMAIL_CLEANUP_MS=86400000",
+    "FINANCIAL_INCIDENT_POLL_MS=86400000"
 })
 @AutoConfigureMockMvc
 class OperationsTest {
@@ -55,13 +57,24 @@ class OperationsTest {
     InvitationService invites;
 
     @Autowired
+    InvitationEmailOutbox invitationOutbox;
+
+    @Autowired
+    InvitationOtpEnvelope invitationEnvelope;
+
+    @Autowired
     MockMvc mvc;
+
+    @Autowired
+    SettlementDigestWorker settlementDigestWorker;
 
     @MockitoBean
     EmailSender mail;
 
     long owner, customer, shop, staff;
-    String address, code, slug;
+    String address, slug;
+    InvitationService.Answer lastInvitationAnswer;
+    UUID lastInvitationJob;
 
     long user(String email, String role) {
         return db.queryForObject(
@@ -93,11 +106,8 @@ class OperationsTest {
     @BeforeEach
     void setup() {
         createSalonFixture();
-        when(mail.send(any())).thenAnswer(call -> {
-            String text = call.<EmailMessage>getArgument(0).textBody();
-            code = text.substring(text.lastIndexOf(' ') + 1);
-            return new DeliveryResult(true, "test", "test");
-        });
+        lastInvitationAnswer=null;
+        lastInvitationJob=null;
     }
 
     private void createSalonFixture() {
@@ -189,21 +199,44 @@ class OperationsTest {
     }
 
     InvitationService.Answer answer() {
-        return new InvitationService.Answer(code, "Stylist");
+        var jobs=db.queryForList("""
+            select j.id,j.invitation,j.otp_generation,j.event,j.nonce,j.ciphertext,j.key_version,i.email
+            from staff_invitation_email_jobs j join staff_invitations i on i.id=j.invitation
+            where i.email like ? and j.event in ('INVITE','RESEND')
+              and j.ciphertext is not null order by j.created_at desc,j.id desc limit 1
+            """,slug+"%");
+        if (!jobs.isEmpty()) {
+            var job=jobs.getFirst();
+            UUID jobId=(UUID)job.get("id");
+            if (!jobId.equals(lastInvitationJob)) {
+                UUID id=(UUID)job.get("invitation");
+                String otp=invitationEnvelope.open(jobId,id,((Number)job.get("otp_generation")).longValue(),
+                    (String)job.get("event"),(String)job.get("email"),(byte[])job.get("nonce"),
+                    (byte[])job.get("ciphertext"),((Number)job.get("key_version")).intValue());
+                lastInvitationAnswer=new InvitationService.Answer(id,otp,"Stylist");
+                lastInvitationJob=jobId;
+            }
+        }
+        return lastInvitationAnswer;
     }
 
     @Test
     void revokedAndExpiredCannotJoin() {
         invites.send(shop, address, null, null);
+        var revokedAnswer=answer();
         UUID id = (UUID) invites.list(shop).getFirst().get("id");
         invites.revoke(shop, id, 0);
         login(customer);
-        assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(
+        assertThatThrownBy(() -> invites.answer(revokedAnswer, true)).isInstanceOf(
             ResourceNotFoundException.class
         );
         login(owner);
         invites.send(shop, address, null, null);
-        db.update("update staff_invitations set expires_at=now()-interval '1 day' where shop_id=?", shop);
+        db.update("""
+            update staff_invitations set expires_at=now()-interval '1 day',
+              otp_issued_at=now()-interval '2 days',
+              otp_expires_at=now()-interval '1 day' - interval '1 minute' where shop_id=?
+            """, shop);
         login(customer);
         assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(
             ResourceNotFoundException.class
@@ -214,11 +247,13 @@ class OperationsTest {
     void resendInvalidatesAndDeclineConsumes() {
         invites.send(shop, address, null, null);
         var old = answer();
+        db.update("update staff_invitations set otp_issued_at=now()-interval '61 seconds' where id=?",old.invitation());
         invites.send(shop, null, (UUID) invites.list(shop).getFirst().get("id"), 0L);
         login(customer);
         assertThatThrownBy(() -> invites.answer(old, true)).isInstanceOf(ResourceNotFoundException.class);
-        invites.answer(answer(), false);
-        assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(
+        var replacement=answer();
+        invites.answer(replacement, false);
+        assertThatThrownBy(() -> invites.answer(replacement, true)).isInstanceOf(
             ResourceNotFoundException.class
         );
     }
@@ -284,10 +319,11 @@ class OperationsTest {
     @Test
     void onlyOneAcceptance() throws Exception {
         invites.send(shop, address, null, null);
-        assertThat(race(customer, () -> invites.answer(answer(), true))).isEqualTo(1);
+        var acceptedAnswer=answer();
+        assertThat(race(customer, () -> invites.answer(acceptedAnswer, true))).isEqualTo(1);
         login(customer);
         assertThat(team.mine()).hasSize(1);
-        assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(
+        assertThatThrownBy(() -> invites.answer(acceptedAnswer, true)).isInstanceOf(
             ResourceNotFoundException.class
         );
         assertThat(db.queryForObject("select role from users where id=?", String.class, customer)).isEqualTo(
@@ -610,12 +646,159 @@ class OperationsTest {
     @Test
     void invitationDeliveryFailureLeavesRecoverableState() {
         doThrow(new IllegalStateException()).when(mail).send(any());
-        assertThatThrownBy(() -> invites.send(shop, address, null, null)).isInstanceOf(
-            ServiceUnavailableException.class
-        );
+        UUID invitation=invites.send(shop, address, null, null);
+        db.update("update staff_invitation_email_jobs set next_attempt_at=now()+interval '1 day' where invitation<>? and status='QUEUED'",invitation);
+        invitationOutbox.deliverOne();
         assertThat(invites.list(shop).getFirst())
             .containsEntry("status", "PENDING")
             .doesNotContainKey("token_hash");
+        assertThat(db.queryForObject("""
+            select status from staff_invitation_email_jobs where invitation=?
+            """,String.class,invitation)).isEqualTo("REVIEW");
+    }
+
+    @Test
+    void invitationAndEncryptedJobCommitTogether() {
+        UUID id=invites.send(shop,address,null,null);
+        assertThat(db.queryForObject("select count(*) from staff_invitations where id=? and status='PENDING'",
+            Integer.class,id)).isEqualTo(1);
+        var job=db.queryForMap("select ciphertext,nonce,otp_generation,status from staff_invitation_email_jobs where invitation=?",id);
+        assertThat((byte[])job.get("ciphertext")).isNotEmpty();
+        assertThat((byte[])job.get("nonce")).hasSize(12);
+        assertThat(job).containsEntry("status","QUEUED");
+        assertThat(db.queryForObject("select token_hash from staff_invitations where id=?",String.class,id))
+            .startsWith("otp:");
+        verify(mail,never()).send(any());
+    }
+
+    @Test
+    void invitationAndEmailJobRollBackTogether() {
+        var transaction=new TransactionTemplate(transactions);
+        assertThatThrownBy(() -> transaction.execute(t -> {
+            invites.send(shop,address,null,null);
+            throw new IllegalStateException("synthetic rollback");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(db.queryForObject("select count(*) from staff_invitations where email=? and membership",
+            Integer.class,address)).isZero();
+        assertThat(db.queryForObject("""
+            select count(*) from staff_invitation_email_jobs j join staff_invitations i on i.id=j.invitation
+            where i.email=?
+            """,Integer.class,address)).isZero();
+        verify(mail,never()).send(any());
+    }
+
+    @Test
+    void fiveWrongCodesExhaustGenerationWithoutRollingBackCounter() {
+        UUID id=invites.send(shop,address,null,null);
+        login(customer);
+        var wrong=new InvitationService.Answer(id,"999999","Stylist");
+        if (wrong.otp().equals(answer().otp())) wrong=new InvitationService.Answer(id,"888888","Stylist");
+        var rejected=wrong;
+        for (int n=0;n<5;n++) assertThatThrownBy(() -> invites.answer(rejected,true))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForObject("select otp_failed_attempts from staff_invitations where id=?",
+            Integer.class,id)).isEqualTo(5);
+        assertThatThrownBy(() -> invites.answer(answer(),true)).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(db.queryForObject("select status from staff_invitation_email_jobs where invitation=?",
+            String.class,id)).isEqualTo("SKIPPED");
+    }
+
+    @Test
+    void resendKeepsInvitationExpiryAndSuppressesOldPayload() {
+        UUID id=invites.send(shop,address,null,null);
+        var original=answer();
+        Timestamp expiry=db.queryForObject("select expires_at from staff_invitations where id=?",Timestamp.class,id);
+        assertThatThrownBy(() -> invites.send(shop,null,id,0L)).isInstanceOf(RateLimitExceededException.class);
+        db.update("update staff_invitations set otp_issued_at=now()-interval '61 seconds' where id=?",id);
+        invites.send(shop,null,id,0L);
+        assertThat(db.queryForObject("select expires_at from staff_invitations where id=?",Timestamp.class,id))
+            .isEqualTo(expiry);
+        assertThat(db.queryForObject("select count(*) from staff_invitation_email_jobs where invitation=? and status='SKIPPED' and ciphertext is null",
+            Integer.class,id)).isEqualTo(1);
+        login(customer);
+        assertThatThrownBy(() -> invites.answer(original,true)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void invalidatedLegacyInvitationCanBeReissuedByCurrentOwner() {
+        UUID legacy=UUID.randomUUID();
+        db.update("""
+            insert into staff_invitations(id,membership,shop_id,email,invited_by_user_id,
+              token_hash,status,expires_at,legacy_invalidated_at,invited_name)
+            values(?,true,?,?,?,'legacy-invalidated:' || ?,'EXPIRED',now()-interval '1 day',now(),'Stylist')
+            """,legacy,shop,address,owner,legacy.toString());
+        UUID fresh=invites.reissue(shop,legacy,0);
+        assertThat(fresh).isNotEqualTo(legacy);
+        assertThat(db.queryForObject("select status from staff_invitations where id=?",String.class,fresh))
+            .isEqualTo("PENDING");
+        assertThat(db.queryForObject("select count(*) from staff_invitation_email_jobs where invitation=?",
+            Integer.class,fresh)).isEqualTo(1);
+        login(customer);
+        assertThatThrownBy(() -> invites.reissue(shop,legacy,0)).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void staffCanResendOnlyOwnVerifiedEmailInvitation() {
+        UUID id=invites.send(shop,address,null,null);
+        db.update("update staff_invitations set otp_issued_at=now()-interval '61 seconds' where id=?",id);
+        login(customer);
+        invites.resendOwn(id);
+        assertThat(db.queryForObject("select otp_generation from staff_invitations where id=?",Long.class,id))
+            .isEqualTo(2L);
+        db.update("update users set email_verified=false where id=?",customer);
+        assertThatThrownBy(() -> invites.resendOwn(id)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void acceptedDeliveryScrubsRecoverableOtp() {
+        when(mail.send(any())).thenReturn(new DeliveryResult(true,"fixture","provider-fixture"));
+        UUID id=invites.send(shop,address,null,null);
+        db.update("update staff_invitation_email_jobs set next_attempt_at=now()+interval '1 day' where invitation<>? and status='QUEUED'",id);
+        assertThat(invitationOutbox.deliverOne()).isTrue();
+        assertThat(db.queryForMap("select status,ciphertext,nonce from staff_invitation_email_jobs where invitation=?",id))
+            .containsEntry("status","ACCEPTED").containsEntry("ciphertext",null).containsEntry("nonce",null);
+        verify(mail,times(1)).send(any());
+    }
+
+    @Test
+    void expiredOtpJobIsSuppressedAndScrubbed() {
+        UUID id=invites.send(shop,address,null,null);
+        db.update("update staff_invitation_email_jobs set created_at=now()-interval '1 year' where invitation=?",id);
+        db.update("""
+            update staff_invitations set otp_issued_at=now()-interval '20 minutes',
+              otp_expires_at=now()-interval '10 minutes' where id=?
+            """,id);
+        invitationOutbox.recoverAndScrub();
+        assertThat(db.queryForMap("select status,ciphertext,nonce from staff_invitation_email_jobs where invitation=?",id))
+            .containsEntry("status","SKIPPED").containsEntry("ciphertext",null).containsEntry("nonce",null);
+        verify(mail,never()).send(any());
+    }
+
+    @Test
+    void duplicateDeliveryEventCannotBeQueued() {
+        UUID id=invites.send(shop,address,null,null);
+        assertThatThrownBy(() -> invitationOutbox.queueOtp(id,1,"INVITE",address,"000001",
+            Timestamp.from(Instant.now().plusSeconds(600))))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        assertThat(db.queryForObject("select count(*) from staff_invitation_email_jobs where invitation=?",
+            Integer.class,id)).isEqualTo(1);
+    }
+
+    @Test
+    void explicitProviderRejectionRetriesSameGenerationOnly() {
+        when(mail.send(any())).thenReturn(new DeliveryResult(false,null,"fixture"))
+            .thenReturn(new DeliveryResult(true,"fixture-accepted","fixture"));
+        UUID id=invites.send(shop,address,null,null);
+        db.update("update staff_invitation_email_jobs set next_attempt_at=now()+interval '1 day' where invitation<>? and status='QUEUED'",id);
+        assertThat(invitationOutbox.deliverOne()).isTrue();
+        assertThat(db.queryForMap("select status,attempts,otp_generation from staff_invitation_email_jobs where invitation=?",id))
+            .containsEntry("status","QUEUED").containsEntry("attempts",1);
+        db.update("update staff_invitation_email_jobs set next_attempt_at=now()-interval '1 second' where invitation=?",id);
+        assertThat(invitationOutbox.deliverOne()).isTrue();
+        assertThat(db.queryForMap("select status,attempts,otp_generation,ciphertext from staff_invitation_email_jobs where invitation=?",id))
+            .containsEntry("status","ACCEPTED").containsEntry("attempts",2)
+            .containsEntry("otp_generation",1L).containsEntry("ciphertext",null);
+        verify(mail,times(2)).send(any());
     }
 
     @Test
@@ -992,6 +1175,200 @@ class OperationsTest {
             """, Long.class, "earned:pay_" + shop)).isEqualTo(500L);
     }
 
+    private UUID completedFullOnlineVisitForIncident() throws Exception {
+        PricingService target = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(pricingService);
+        boolean previous = target.fullOnlineEnabled;
+        target.fullOnlineEnabled = true;
+        try {
+            prepare();
+            db.update("update pricing_policies set payment_mode='FULL_ONLINE' where shop_id=?", shop);
+            visits.policy(shop, true);
+            login(user(slug + "incident-buyer@example.invalid", "CUSTOMER"));
+            var hold = request(true);
+            visits.hold(hold);
+            gateway.key = "rzp_test_fixture"; gateway.secret = "fixture"; gateway.hook = "fixture";
+            String order = "order_" + shop, paymentId = "pay_" + shop;
+            when(gateway.create(hold.id(), 1000)).thenReturn((Map) Map.of(
+                "id", order, "amount", 1000, "currency", "INR"));
+            visits.action(hold.id(), "order", null);
+            doReturn(payment("captured", 1000)).when(gateway).fetch(paymentId);
+            payments.verify(hold.id(), new VisitPayments.Callback(order, paymentId,
+                sign((order + "|" + paymentId).getBytes())));
+            db.update("update shop_staff set user_id=? where id=?", customer, staff);
+            login(owner);
+            var actions = new VisitActions(new SalonAccess(db), allocator,
+                Clock.fixed(bookingTime(), ZoneOffset.UTC), payments,
+                new CancellationPolicyService(db), new FinancialLedger(db), checkinOtp,
+                referrals, offers, salonReferrals);
+            String code = issueCheckinCode(hold.id());
+            new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                actions.apply(hold.id(), "checkin", new Visits.Decision("checkin", null, code), 10));
+            for (String action : List.of("start", "finish"))
+                new TransactionTemplate(transactions).executeWithoutResult(tx ->
+                    actions.apply(hold.id(), action, null, 10));
+            assertThat(state(hold.id())).isEqualTo("DONE");
+            assertThat(db.queryForObject("select salon_amount_paise from gg_visits where id=?",
+                Long.class, hold.id())).isPositive();
+            return hold.id();
+        } finally {
+            target.fullOnlineEnabled = previous;
+        }
+    }
+
+    @Test
+    void incidentDetectionHonorsDoneGraceAndAuthoritativePayment() throws Exception {
+        UUID visit = completedFullOnlineVisitForIncident();
+        var worker = new FinancialIncidentWorker(db);
+        worker.detectMissingSettlements();
+        assertThat(db.queryForObject("select count(*) from financial_reconciliation_incidents where visit=?",
+            Integer.class,visit)).isZero();
+        db.update("update visit_history set recorded=clock_timestamp()-interval '16 minutes' where visit=? and state='DONE'", visit);
+        worker.detectMissingSettlements();
+        worker.detectMissingSettlements();
+        assertThat(db.queryForObject("select count(*) from financial_reconciliation_incidents where visit=?",
+            Integer.class,visit)).isOne();
+        assertThat(db.queryForMap("select payment,kind,status from financial_reconciliation_incidents where visit=?",visit))
+            .containsEntry("payment","pay_"+shop).containsEntry("kind","MISSING_SETTLEMENT")
+            .containsEntry("status","OPEN");
+    }
+
+    @Test
+    void incidentConcurrentScansCreateOneIncidentAndOneAlertPerEligibleAdmin() throws Exception {
+        UUID visit = completedFullOnlineVisitForIncident();
+        db.update("update visit_history set recorded=clock_timestamp()-interval '16 minutes' where visit=? and state='DONE'", visit);
+        long admin = user(slug+"incident-admin@example.invalid","ADMIN");
+        db.update("insert into admin_allowlist(email) select email from users where id=?",admin);
+        db.update("insert into admin_mfa_credentials(user_id,encrypted_secret,enabled) values(?,'synthetic',true)",admin);
+        var pool = Executors.newFixedThreadPool(2);
+        var start = new CountDownLatch(1);
+        try {
+            var first = pool.submit(() -> { start.await(); new FinancialIncidentWorker(db).scan(); return true; });
+            var second = pool.submit(() -> { start.await(); new FinancialIncidentWorker(db).scan(); return true; });
+            start.countDown();
+            assertThat(first.get(30,TimeUnit.SECONDS)).isTrue();
+            assertThat(second.get(30,TimeUnit.SECONDS)).isTrue();
+        } finally { start.countDown(); pool.shutdownNow(); }
+        assertThat(db.queryForObject("select count(*) from financial_reconciliation_incidents where visit=?",
+            Integer.class,visit)).isOne();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and recipient=? and event='RECONCILIATION_MISSING_SETTLEMENT'",
+            Integer.class,visit,admin)).isOne();
+    }
+
+    @Test
+    void incidentRemainsOpenAndSuppressesNewAlertWhileRefundBlocks() throws Exception {
+        UUID visit = completedFullOnlineVisitForIncident();
+        db.update("update visit_history set recorded=clock_timestamp()-interval '16 minutes' where visit=? and state='DONE'", visit);
+        var worker = new FinancialIncidentWorker(db);
+        worker.detectMissingSettlements();
+        assertThat(db.queryForObject("select count(*) from financial_reconciliation_incidents where visit=?",
+            Integer.class,visit)).isOne();
+        long admin = user(slug+"blocked-admin@example.invalid","ADMIN");
+        db.update("insert into admin_allowlist(email) select email from users where id=?",admin);
+        db.update("insert into admin_mfa_credentials(user_id,encrypted_secret,enabled) values(?,'synthetic',true)",admin);
+        db.update("insert into visit_refunds(payment,visit,amount,status,reason) values(?,?,100,'REVIEW','Synthetic hold')",
+            "pay_"+shop,visit);
+        worker.fanoutAdministrators();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and recipient=? and event='RECONCILIATION_MISSING_SETTLEMENT'",
+            Integer.class,visit,admin)).isZero();
+        assertThat(db.queryForObject("select status from financial_reconciliation_incidents where visit=?",
+            String.class,visit)).isEqualTo("OPEN");
+        db.update("update visit_refunds set status='FAILED' where payment=?","pay_"+shop);
+        db.update("insert into payment_disputes(provider_id,payment,visit,amount_paise,currency,status) values(?,?,?,100,'INR','OPEN')",
+            "dsp_incident_"+shop,"pay_"+shop,visit);
+        worker.fanoutAdministrators();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and recipient=? and event='RECONCILIATION_MISSING_SETTLEMENT'",
+            Integer.class,visit,admin)).isZero();
+        db.update("update payment_disputes set status='CLOSED' where provider_id=?","dsp_incident_"+shop);
+        worker.fanoutAdministrators();
+        worker.fanoutAdministrators();
+        assertThat(db.queryForObject("select count(*) from booking_inbox where visit=? and recipient=? and event='RECONCILIATION_MISSING_SETTLEMENT'",
+            Integer.class,visit,admin)).isOne();
+    }
+
+    private UUID verifiedPaymentForDelivery() {
+        var hold = ordered();
+        String paymentId = "pay_" + shop, order = "order_" + shop;
+        doReturn(payment("captured", 500)).when(gateway).fetch(paymentId);
+        payments.verify(hold.id(), new VisitPayments.Callback(order, paymentId,
+            sign((order + "|" + paymentId).getBytes())));
+        db.update("update booking_inbox set retry_at=now()+interval '1 day' where delivery='PENDING'");
+        db.update("update booking_inbox set retry_at=now() where visit=? and event='PAYMENT_VERIFIED' and audience='CUSTOMER'",
+            hold.id());
+        return hold.id();
+    }
+
+    @Test
+    void uncertainFinancialEmailAndExpiredClaimRemainInReview() {
+        UUID visit = verifiedPaymentForDelivery();
+        long id = db.queryForObject("select id from booking_inbox where visit=? and event='PAYMENT_VERIFIED' and audience='CUSTOMER'",
+            Long.class, visit);
+        var worker = new VisitNotifications(new SalonAccess(db), mail);
+        doThrow(new IllegalStateException("synthetic provider timeout")).when(mail).send(any());
+        assertThat(worker.deliver()).isTrue();
+        assertThat(db.queryForMap("select delivery,delivery_reason from booking_inbox where id=?",id))
+            .containsEntry("delivery","REVIEW").containsEntry("delivery_reason","UNKNOWN_PROVIDER_OUTCOME");
+        clearInvocations(mail);
+        assertThat(worker.deliver()).isFalse();
+        verify(mail,never()).send(any());
+        db.update("update booking_inbox set delivery='SENDING',claim=gen_random_uuid(),retry_at=now()-interval '1 minute' where id=?",id);
+        assertThat(new VisitNotifications(new SalonAccess(db),mail).recoverExpiredFinancialClaims()).isPositive();
+        assertThat(db.queryForMap("select delivery,delivery_reason from booking_inbox where id=?",id))
+            .containsEntry("delivery","REVIEW").containsEntry("delivery_reason","LEASE_EXPIRED");
+    }
+
+    @Test
+    void explicitFinancialEmailRejectionRetainsBoundedRetry() {
+        UUID visit = verifiedPaymentForDelivery();
+        long id = db.queryForObject("select id from booking_inbox where visit=? and event='PAYMENT_VERIFIED' and audience='CUSTOMER'",
+            Long.class, visit);
+        var worker = new VisitNotifications(new SalonAccess(db), mail);
+        when(mail.send(any())).thenReturn(new DeliveryResult(false,null,"synthetic"));
+        assertThat(worker.deliver()).isTrue();
+        assertThat(db.queryForMap("select delivery,attempts from booking_inbox where id=?",id))
+            .containsEntry("delivery","PENDING").containsEntry("attempts",1);
+    }
+
+    @Test
+    void uncertainSettlementDigestEmailAndExpiredClaimRemainInReview() {
+        var hold = ordered();
+        String paymentId = "pay_" + shop;
+        db.update("insert into visit_attempts(payment,visit,status,amount) values(?,?,'CAPTURED',500)",
+            paymentId,hold.id());
+        var day = LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(1);
+        var updated = day.atTime(12,0).atZone(ZoneId.of("Asia/Kolkata")).toInstant();
+        db.update("""
+            insert into settlement_items(visit,payment,amount_paise,idempotency_key,status,updated)
+            values(?,?,12500,?,'SETTLED',?)
+            """,hold.id(),paymentId,"be7-digest-"+hold.id(),Timestamp.from(updated));
+        settlementDigestWorker.generate(day);
+        long id = db.queryForObject("select id from settlement_digest where shop=? and report_day=?",
+            Long.class,shop,java.sql.Date.valueOf(day));
+        db.update("update settlement_digest set retry_at=now()+interval '1 day' where delivery='PENDING' and id<>?",id);
+        doThrow(new IllegalStateException("synthetic provider timeout")).when(mail).send(any());
+        assertThat(settlementDigestWorker.deliverOne()).isTrue();
+        assertThat(db.queryForMap("select delivery,delivery_reason from settlement_digest where id=?",id))
+            .containsEntry("delivery","REVIEW").containsEntry("delivery_reason","UNKNOWN_PROVIDER_OUTCOME");
+        db.update("update settlement_digest set delivery='SENDING',claim=gen_random_uuid(),retry_at=now()-interval '1 minute' where id=?",id);
+        assertThat(new SettlementDigestWorker(db,mail).recoverExpiredClaims()).isPositive();
+        assertThat(db.queryForMap("select delivery,delivery_reason from settlement_digest where id=?",id))
+            .containsEntry("delivery","REVIEW").containsEntry("delivery_reason","LEASE_EXPIRED");
+    }
+
+    @Test
+    void incidentHttpPageRejectsCustomerOwnerStaffAndBoundsAdministratorPage() throws Exception {
+        String path="/api/v1/admin/finance/reconciliation/incidents";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        long buyer=user(slug+"incident-http-buyer@example.invalid","CUSTOMER");
+        for (var role : List.of(Map.entry(buyer,"CUSTOMER"),
+                Map.entry(owner,"OWNER"),Map.entry(customer,"STAFF"))) {
+            mvc.perform(get(path).with(documentUser(role.getKey(),role.getValue())))
+                .andExpect(status().isForbidden());
+        }
+        long admin=user(slug+"incident-http-admin@example.invalid","ADMIN");
+        mvc.perform(get(path+"?limit=10").with(documentUser(admin,"ADMIN")))
+            .andExpect(status().isOk());
+    }
+
     @Test
     void fullOnlineSettlementReconciliationHonorsRefundDisputeHoldsAndDeduplicates() throws Exception {
         PricingService pricingTarget = org.springframework.test.util.AopTestUtils.getUltimateTargetObject(pricingService);
@@ -1062,6 +1439,69 @@ class OperationsTest {
         assertThat(managed).containsEntry("status","ACTION_REQUIRED");
         assertThat(db.queryForMap("select actor_user_id,detail from payment_dispute_events where provider_id=? and actor_user_id is not null","dsp_"+shop))
             .containsEntry("actor_user_id",admin).containsEntry("detail","Review evidence and prepare provider response");
+    }
+
+    @Test
+    void verifiedPaymentCreatesOneScopedReceiptAcrossRepeatedVerification() {
+        var hold=ordered();
+        long buyer=db.queryForObject("select customer from gg_visits where id=?",Long.class,hold.id());
+        String pid="pay_"+shop;
+        doReturn(payment("captured",500)).when(gateway).fetch(pid);
+        var callback=new VisitPayments.Callback("order_"+shop,pid,
+            sign(("order_"+shop+"|"+pid).getBytes()));
+        payments.verify(hold.id(),callback);
+        payments.verify(hold.id(),callback);
+        assertThat(db.queryForObject("""
+            select count(*) from booking_inbox where visit=? and recipient=?
+              and event='PAYMENT_VERIFIED' and occurrence=?
+            """,Integer.class,hold.id(),buyer,pid)).isOne();
+        login(buyer);
+        assertThat(inbox.page(0).toString()).contains("PAYMENT_VERIFIED","amount_paise=500");
+        long foreign=user(UUID.randomUUID()+"@example.invalid","CUSTOMER");
+        login(foreign);
+        assertThat(inbox.page(0).toString()).doesNotContain(pid,"PAYMENT_VERIFIED");
+    }
+
+    @Test
+    void refundReviewNoticeCannotClaimProviderCompletion() {
+        var hold=ordered();
+        long buyer=db.queryForObject("select customer from gg_visits where id=?",Long.class,hold.id());
+        db.update("""
+            insert into visit_refunds(payment,visit,amount,status,reason)
+            values(?, ?, 500, 'QUEUED', 'Synthetic test')
+            "","pay_"+shop,hold.id());
+        db.update("update visit_refunds set status='REVIEW' where payment=?","pay_"+shop);
+        assertThat(db.queryForObject("""
+            select count(*) from booking_inbox where visit=? and recipient=? and event='REFUND_REVIEW'
+            """,Integer.class,hold.id(),buyer)).isOne();
+        login(buyer);
+        assertThat(inbox.page(0).toString()).contains("REFUND_REVIEW").doesNotContain("Refund processed");
+        db.update("update visit_refunds set status='PROCESSED',reference=? where payment=?",
+            "rfnd_"+shop,"pay_"+shop);
+        assertThat(inbox.page(0).toString()).doesNotContain("REFUND_REVIEW").contains("REFUND_PROCESSED");
+    }
+
+    @Test
+    void settlementDigestSeparatesCompletedAndProcessingAndDeduplicates() {
+        var hold=ordered();
+        String pid="pay_"+shop;
+        db.update("insert into visit_attempts(payment,visit,status,amount) values(?,?,'CAPTURED',500)",pid,hold.id());
+        var day=LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(1);
+        var updated=day.atTime(12,0).atZone(ZoneId.of("Asia/Kolkata")).toInstant();
+        db.update("""
+            insert into settlement_items(visit,payment,amount_paise,idempotency_key,status,updated)
+            values(?,?,12500,?,'SETTLED',?)
+            """,hold.id(),pid,"digest-test-"+hold.id(),Timestamp.from(updated));
+        settlementDigestWorker.generate(day);
+        settlementDigestWorker.generate(day);
+        assertThat(db.queryForMap("""
+            select completed_count,completed_paise,processing_count,processing_paise
+            from settlement_digest where shop=? and report_day=?
+            """,shop,java.sql.Date.valueOf(day)))
+            .containsEntry("completed_count",1L).containsEntry("completed_paise",12500L)
+            .containsEntry("processing_count",0L).containsEntry("processing_paise",0L);
+        assertThat(db.queryForObject("select count(*) from settlement_digest where shop=? and report_day=?",
+            Integer.class,shop,java.sql.Date.valueOf(day))).isOne();
     }
 
     @Test
@@ -2279,6 +2719,211 @@ class OperationsTest {
     @Autowired
     BookingInbox inbox;
 
+    @Autowired MarketingPreferences marketingPreferences;
+    @Autowired PromotionalCampaignWorker promotionalCampaignWorker;
+    @Autowired PromotionalNotices promotionalNotices;
+    @Autowired PromotionalEmailWorker promotionalEmailWorker;
+    @Autowired PromotionalUnsubscribe promotionalUnsubscribe;
+
+    private long marketingCustomer() {
+        long buyer = user(slug + "-marketing@example.invalid", "CUSTOMER");
+        login(buyer);
+        return buyer;
+    }
+
+    private long publishedSalonOffer(long admin) {
+        long id=db.queryForObject("""
+            insert into salon_offers(shop,code,name,kind,discount_bps,budget_paise,max_redemptions,
+              starts_at,ends_at,created_by)
+            values(?,?,?,'PERCENT',2000,100000,100,now()-interval '1 day',
+              now()+interval '7 days',?) returning id
+            """,Long.class,shop,"SAVE"+UUID.randomUUID().toString().substring(0,8),
+            "Haircut offer",owner);
+        db.update("update salon_offers set status='ACTIVE',approved_by=? where id=?",admin,id);
+        return id;
+    }
+
+    private void drainPromotionalCampaign(long offer, String kind) {
+        for (int i=0;i<1000;i++) {
+            String status=db.queryForObject("select status from promotional_campaigns where kind=? and offer_id=?",
+                String.class,kind,offer);
+            if ("DONE".equals(status)) return;
+            promotionalCampaignWorker.processOneBatch();
+        }
+        fail("Promotional campaign did not complete within the test bound");
+    }
+
+    @Test
+    void promotionalConsentDefaultsOffAndRejectsMassAssignment() {
+        long buyer=marketingCustomer();
+        assertThat(marketingPreferences.get()).containsEntry("favouriteOffers",false)
+            .containsEntry("platformOffers",false).containsEntry("promotionalEmail",false);
+        assertThatThrownBy(() -> marketingPreferences.update(Map.of("role","ADMIN")))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(marketingPreferences.update(Map.of("favouriteOffers",true)))
+            .containsEntry("favouriteOffers",true).containsEntry("platformOffers",false);
+        assertThat(db.queryForObject("select count(*) from marketing_consent_changes where recipient=?",
+            Integer.class,buyer)).isOne();
+        assertThat(marketingPreferences.update(Map.of("favouriteOffers",false)))
+            .containsEntry("favouriteOffers",false);
+        assertThat(db.queryForObject("select favourite_enabled_at from marketing_preferences where recipient=?",
+            java.sql.Timestamp.class,buyer)).isNull();
+    }
+
+    @Test
+    void promotionalFanoutRequiresPublicationFavouriteAndPriorConsent() {
+        long buyer=marketingCustomer();
+        db.update("insert into customer_favourites(customer,shop) values(?,?)",buyer,shop);
+        marketingPreferences.update(Map.of("favouriteOffers",true));
+        long admin=user(slug+"-marketing-admin@example.invalid","ADMIN");
+        long offer=publishedSalonOffer(admin);
+        drainPromotionalCampaign(offer,"SALON");
+        assertThat(db.queryForObject("""
+            select count(*) from promotional_inbox n join promotional_campaigns c on c.id=n.campaign
+            where c.kind='SALON' and c.offer_id=? and n.recipient=?
+            """,Integer.class,offer,buyer)).isOne();
+        assertThat(promotionalNotices.page(0).get("rows").toString()).contains("Haircut offer");
+        marketingPreferences.update(Map.of("favouriteOffers",false));
+        assertThat(db.queryForObject("select favourite_offers from marketing_preferences where recipient=?",
+            Boolean.class,buyer)).isFalse();
+    }
+
+    @Test
+    void promotionalEmailRechecksConsentAndUnsubscribeGetIsReadOnly() {
+        long buyer=marketingCustomer();
+        db.update("insert into customer_favourites(customer,shop) values(?,?)",buyer,shop);
+        marketingPreferences.update(Map.of("favouriteOffers",true,"promotionalEmail",true));
+        long admin=user(slug+"-marketing-admin@example.invalid","ADMIN");
+        long offer=publishedSalonOffer(admin);
+        drainPromotionalCampaign(offer,"SALON");
+        db.update("update promotional_inbox set retry_at=now()+interval '1 day' where recipient<>?",buyer);
+        clearInvocations(mail);
+        promotionalEmailWorker.site="https://example.invalid";
+        assertThat(promotionalEmailWorker.deliverOne()).isTrue();
+        var sent=org.mockito.ArgumentCaptor.forClass(EmailMessage.class);
+        verify(mail).send(sent.capture());
+        String text=sent.getValue().textBody();
+        assertThat(text).contains("Haircut offer","Unsubscribe: ");
+        String token=text.substring(text.lastIndexOf("token=")+6).split("\\s",2)[0];
+        promotionalUnsubscribe.preview(token);
+        assertThat(marketingPreferences.get()).containsEntry("promotionalEmail",true);
+        promotionalUnsubscribe.confirm(new PromotionalUnsubscribe.Token(token));
+        assertThat(marketingPreferences.get()).containsEntry("promotionalEmail",false);
+        promotionalUnsubscribe.confirm(new PromotionalUnsubscribe.Token(token));
+        assertThat(marketingPreferences.get()).containsEntry("promotionalEmail",false);
+    }
+
+    @Test
+    void promotionalAudienceDoesNotExpandAfterPublicationOrDuplicateOnEdit() {
+        long buyer=marketingCustomer();
+        db.update("insert into customer_favourites(customer,shop) values(?,?)",buyer,shop);
+        long admin=user(slug+"-marketing-admin@example.invalid","ADMIN");
+        long offer=publishedSalonOffer(admin);
+        marketingPreferences.update(Map.of("favouriteOffers",true));
+        db.update("update salon_offers set name='Edited title' where id=?",offer);
+        drainPromotionalCampaign(offer,"SALON");
+        assertThat(db.queryForObject("select count(*) from promotional_campaigns where kind='SALON' and offer_id=?",
+            Integer.class,offer)).isOne();
+        assertThat(db.queryForObject("""
+            select count(*) from promotional_inbox n join promotional_campaigns c on c.id=n.campaign
+            where c.offer_id=? and c.kind='SALON' and n.recipient=?
+            """,Integer.class,offer,buyer)).isZero();
+    }
+
+    @Test
+    void barberOnlySaveDoesNotJoinSalonOfferAudience() {
+        long buyer=marketingCustomer();
+        db.update("insert into customer_favourites(customer,shop,staff) values(?,?,?)",buyer,shop,staff);
+        marketingPreferences.update(Map.of("favouriteOffers",true,"promotionalEmail",true));
+        long admin=user(slug+"-marketing-admin@example.invalid","ADMIN");
+        long offer=publishedSalonOffer(admin);
+        drainPromotionalCampaign(offer,"SALON");
+        assertThat(db.queryForObject("""
+            select count(*) from promotional_inbox n join promotional_campaigns c on c.id=n.campaign
+            where c.kind='SALON' and c.offer_id=? and n.recipient=?
+            """,Integer.class,offer,buyer)).isZero();
+    }
+
+    @Test
+    void futureOfferWaitsAndWithdrawnOfferCannotEmail() {
+        long buyer=marketingCustomer();
+        db.update("insert into customer_favourites(customer,shop) values(?,?)",buyer,shop);
+        marketingPreferences.update(Map.of("favouriteOffers",true,"promotionalEmail",true));
+        long admin=user(slug+"-marketing-admin@example.invalid","ADMIN");
+        long offer=publishedSalonOffer(admin);
+        db.update("update salon_offers set starts_at=now()+interval '2 days' where id=?",offer);
+        promotionalCampaignWorker.processOneBatch();
+        assertThat(db.queryForObject("select count(*) from promotional_inbox n join promotional_campaigns c on c.id=n.campaign where c.offer_id=? and n.recipient=?",
+            Integer.class,offer,buyer)).isZero();
+        db.update("update salon_offers set starts_at=now()-interval '1 day' where id=?",offer);
+        drainPromotionalCampaign(offer,"SALON");
+        assertThat(db.queryForObject("select count(*) from promotional_inbox n join promotional_campaigns c on c.id=n.campaign where c.offer_id=? and n.recipient=?",
+            Integer.class,offer,buyer)).isOne();
+        db.update("update salon_offers set status='PAUSED' where id=?",offer);
+        db.update("update promotional_inbox set retry_at=now()+interval '1 day' where recipient<>?",buyer);
+        clearInvocations(mail);
+        assertThat(promotionalEmailWorker.deliverOne()).isTrue();
+        verify(mail,never()).send(any());
+    }
+
+    @Test
+    void platformPromotionExcludesCommissionWaiverAndOtherRoles() {
+        long buyer=marketingCustomer();
+        marketingPreferences.update(Map.of("platformOffers",true));
+        long admin=user(slug+"-marketing-admin@example.invalid","ADMIN");
+        for (String benefit: List.of("CUSTOMER_FEE_WAIVER","COMMISSION_WAIVER"))
+            db.update("""
+                insert into offer_campaigns(code,name,benefit,budget_paise,max_redemptions,
+                  starts_at,ends_at,status,created_by)
+                values(?,?,?,100000,100,now()-interval '1 day',now()+interval '7 days','ACTIVE',?)
+                """,("PL"+UUID.randomUUID().toString().substring(0,8)).toUpperCase(),
+                "Platform offer",benefit,admin);
+        long platformOffer=db.queryForObject("select id from offer_campaigns where created_by=? and benefit='CUSTOMER_FEE_WAIVER'",
+            Long.class,admin);
+        drainPromotionalCampaign(platformOffer,"PLATFORM");
+        assertThat(db.queryForObject("select count(*) from promotional_campaigns where kind='PLATFORM' and offer_id in (select id from offer_campaigns where created_by=?)",
+            Integer.class,admin)).isOne();
+        assertThat(db.queryForObject("select count(*) from promotional_inbox where recipient=?",Integer.class,buyer)).isOne();
+        assertThat(db.queryForObject("select count(*) from promotional_inbox where recipient in (?,?)",Integer.class,owner,customer)).isZero();
+    }
+
+    @Test
+    void promotionalPreferencesAndNoticesStayCustomerScoped() {
+        long buyerA=marketingCustomer();
+        marketingPreferences.update(Map.of("favouriteOffers",true));
+        long buyerB=user(slug+"-marketing-b@example.invalid","CUSTOMER");
+        login(buyerB);
+        assertThat(marketingPreferences.get()).containsEntry("favouriteOffers",false);
+        db.update("insert into promotional_campaigns(kind,offer_id,audience_max_id) values('SALON',?,?)",
+            987654321L,buyerB);
+        long campaign=db.queryForObject("select max(id) from promotional_campaigns",Long.class);
+        long notice=db.queryForObject("insert into promotional_inbox(campaign,recipient) values(?,?) returning id",
+            Long.class,campaign,buyerA);
+        assertThat((List<?>)promotionalNotices.page(0).get("rows")).isEmpty();
+        assertThatThrownBy(() -> promotionalNotices.read(notice))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    @Test
+    void exhaustedSalonOfferCannotBeDeliveredAsAvailable() {
+        long buyer=marketingCustomer();
+        db.update("insert into customer_favourites(customer,shop) values(?,?)",buyer,shop);
+        marketingPreferences.update(Map.of("favouriteOffers",true,"promotionalEmail",true));
+        long admin=user(slug+"-marketing-admin@example.invalid","ADMIN");
+        long offer=publishedSalonOffer(admin);
+        drainPromotionalCampaign(offer,"SALON");
+        long notice=db.queryForObject("""
+            select n.id from promotional_inbox n join promotional_campaigns c on c.id=n.campaign
+            where c.kind='SALON' and c.offer_id=? and n.recipient=?
+            """,Long.class,offer,buyer);
+        db.update("update salon_offers set spent_paise=budget_paise where id=?",offer);
+        assertThat(promotionalNotices.detail(notice)).containsEntry("available",false);
+        db.update("update promotional_inbox set retry_at=now()+interval '1 day' where recipient<>?",buyer);
+        clearInvocations(mail);
+        assertThat(promotionalEmailWorker.deliverOne()).isTrue();
+        verify(mail,never()).send(any());
+    }
+
     long unread() {
         return ((Number) ((Map<?, ?>) inbox.count()).get("unread")).longValue();
     }
@@ -2387,6 +3032,41 @@ class OperationsTest {
                 h.id()
             )
         ).containsExactlyInAnyOrder(2, 1, 1);
+    }
+
+    @Test
+    void notificationDeliveryRechecksCurrentRoleAndInboxVisibility() {
+        var hold = ordered();
+        doReturn(List.of(payment("captured", 500))).when(gateway).payments("order_" + shop);
+        visits.action(hold.id(), "sync", null);
+        long recipient = customer;
+        db.update("update booking_inbox set retry_at=now()+interval '1 day' where recipient<>?", recipient);
+        db.update("update booking_inbox set retry_at=now() where recipient=? and visit=? and event='CONFIRMED'",
+            recipient, hold.id());
+        var worker = new VisitNotifications(new SalonAccess(db), mail);
+        worker.site = "https://example.invalid";
+        db.update("update users set role='CUSTOMER' where id=?", recipient);
+        login(recipient);
+        assertThat(inbox.page(0).toString()).doesNotContain(hold.id().toString());
+        clearInvocations(mail);
+        assertThat(worker.deliver()).isTrue();
+        verify(mail, never()).send(any());
+        assertThat(db.queryForObject("""
+            select count(*) from booking_inbox where recipient=? and visit=? and event='CONFIRMED'
+            and delivery='SKIPPED'
+            """, Integer.class, recipient, hold.id())).isPositive();
+    }
+
+    @Test
+    void notificationCreationExcludesRoleChangedOwnerAndStaff() {
+        var hold = ordered();
+        doReturn(List.of(payment("captured", 500))).when(gateway).payments("order_" + shop);
+        db.update("update users set role='CUSTOMER' where id in (?,?)", owner, customer);
+        visits.action(hold.id(), "sync", null);
+        assertThat(db.queryForObject("""
+            select count(*) from booking_inbox where visit=? and event='CONFIRMED'
+            and recipient in (?,?)
+            """, Integer.class, hold.id(), owner, customer)).isZero();
     }
 
     @Test
