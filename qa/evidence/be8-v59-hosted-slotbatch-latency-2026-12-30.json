@@ -1,0 +1,42 @@
+[
+  {
+    "sample": 1,
+    "mode": "sequential",
+    "status": 200,
+    "duration_ms": 3124,
+    "slot_count": 34,
+    "correlation_id": "be8-slot-cdf9ff9674c343c5a3d5"
+  },
+  {
+    "sample": 2,
+    "mode": "sequential",
+    "status": 200,
+    "duration_ms": 2669,
+    "slot_count": 34,
+    "correlation_id": "be8-slot-20b178c6aa404cabbf82"
+  },
+  {
+    "sample": 3,
+    "mode": "sequential",
+    "status": 200,
+    "duration_ms": 2531,
+    "slot_count": 34,
+    "correlation_id": "be8-slot-bee67359018d486ab07d"
+  },
+  {
+    "sample": 4,
+    "mode": "concurrent",
+    "status": 200,
+    "duration_ms": 2646,
+    "slot_count": 34,
+    "correlation_id": "be8-slot-e0971f9483dc4d80a47e"
+  },
+  {
+    "sample": 5,
+    "mode": "concurrent",
+    "status": 200,
+    "duration_ms": 2774,
+    "slot_count": 34,
+    "correlation_id": "be8-slot-82c50e8d56b844b4ae6c"
+  }
+]
