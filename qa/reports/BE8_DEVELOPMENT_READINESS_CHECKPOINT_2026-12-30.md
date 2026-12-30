@@ -1,5 +1,9 @@
 # BE.8 Development readiness checkpoint, 30 December 2026
 
+## Superseding operator evidence and focused continuation
+
+The operator has since supplied Neon read-only history: PostgreSQL **18.7**, database **neondb**, and Flyway **V1–V50 all successful**. The older Neon “unknown” statements below predate this evidence. Candidate V1–V50 checksum comparison, current Development project/branch/endpoint identity and backup restoration proof remain pending. Both frontends now have bounded safe-read network recovery and session-change cancellation; focused results and the guarded V50→V59 procedure are in `BE8_V50_V59_RELEASE_PREFLIGHT_2026-12-30.md`. The release decision remains **BLOCKED**.
+
 ## Decision: BLOCKED
 
 This is a read-only readiness decision against candidate source `1f8e3c7725df9961a357cf94a763d6fcb7c4ebeb`. No hosted migration, deployment, restart, account mutation, payment, Production access, push or merge occurred. The original checkout remains untouched. The local changes are preserved on `verification/be8-first-laptop-readiness` in the isolated worktree.

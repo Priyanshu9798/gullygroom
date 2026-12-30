@@ -13,6 +13,13 @@ let csrfToken = null;
 let csrfHeaderName = null;
 let csrfPromise = null;
 let refreshPromise = null;
+let sessionRevision = 0;
+const activeReadControllers = new Set();
+function invalidateActiveReads() {
+  sessionRevision += 1;
+  for (const controller of activeReadControllers) controller.abort();
+  activeReadControllers.clear();
+}
 let workspaceRefreshPromise = null;
 const listeners = new Set();
 
@@ -73,6 +80,7 @@ async function ensureCsrf() {
     return csrfToken;
   if (!csrfPromise) {
     csrfPromise = (async () => {
+      const revision = sessionRevision;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 35000);
       try {
@@ -84,6 +92,8 @@ async function ensureCsrf() {
         });
         if (!response.ok) throw await parseProblem(response);
         const body = await response.json();
+        if (revision !== sessionRevision)
+          throw new DomainError("SESSION_CHANGED", "Session changed.");
         if (!body.token || !body.headerName) {
           throw new DomainError(
             "CSRF_CONFIGURATION_ERROR",
@@ -163,7 +173,20 @@ async function fetchWithAvailabilityRetry(url, options, attempts = 6) {
   const mayRetry = ["GET", "HEAD", "OPTIONS"].includes(method);
   for (let attempt = 0; ; attempt += 1) {
     options.signal?.throwIfAborted();
-    const response = await fetch(url, options);
+    let response;
+    try {
+      response = await fetch(url, options);
+    } catch (error) {
+      if (
+        !mayRetry ||
+        error?.name === "AbortError" ||
+        options.signal?.aborted ||
+        attempt >= attempts
+      )
+        throw error;
+      await waitForRetry(Math.min(1000 * 2 ** attempt, 5000), options.signal);
+      continue;
+    }
     if (!mayRetry || attempt >= attempts || ![502, 503, 504].includes(response.status)) {
       return response;
     }
@@ -174,6 +197,7 @@ async function fetchWithAvailabilityRetry(url, options, attempts = 6) {
 async function refreshAccessToken() {
   if (refreshPromise) return refreshPromise;
   refreshPromise = (async () => {
+    const revision = sessionRevision;
     const token = await ensureCsrf();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 35000);
@@ -184,6 +208,8 @@ async function refreshAccessToken() {
         headers: { "Content-Type": "application/json", [csrfHeaderName]: token },
         signal: controller.signal,
       });
+      if (revision !== sessionRevision)
+        throw new DomainError("SESSION_CHANGED", "Session changed.");
       if (!response.ok) {
         const error = await parseProblem(response);
         if (response.status === 401) accessToken = null;
@@ -191,6 +217,8 @@ async function refreshAccessToken() {
         throw error;
       }
       const body = await response.json();
+      if (revision !== sessionRevision)
+        throw new DomainError("SESSION_CHANGED", "Session changed.");
       clearCsrf();
       if (!body?.accessToken)
         throw new DomainError("INVALID_RESPONSE", "Session renewal could not be confirmed.");
@@ -228,7 +256,9 @@ export async function request(path, options = {}) {
   const { blob = false, retry = true, skipAuth, timeoutMs = 35000, ...fetchOptions } = options;
   const method = (fetchOptions.method || "GET").toUpperCase();
   const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
+  const revision = sessionRevision;
   const controller = new AbortController();
+  if (!unsafe) activeReadControllers.add(controller);
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
@@ -249,6 +279,8 @@ export async function request(path, options = {}) {
     }
     if (unsafe) {
       const token = await ensureCsrf();
+      if (revision !== sessionRevision)
+        throw new DomainError("SESSION_CHANGED", "Session changed.");
       headers.set(csrfHeaderName, token);
     }
 
@@ -258,6 +290,7 @@ export async function request(path, options = {}) {
       headers,
       signal,
     });
+    if (revision !== sessionRevision) throw new DomainError("SESSION_CHANGED", "Session changed.");
 
     if (response.status === 401 && retry && sentToken && accessToken && !skipAuth) {
       try {
@@ -281,6 +314,8 @@ export async function request(path, options = {}) {
         headers,
         signal,
       });
+      if (revision !== sessionRevision)
+        throw new DomainError("SESSION_CHANGED", "Session changed.");
     }
 
     if (response.status === 403 && unsafe) clearCsrf();
@@ -289,6 +324,9 @@ export async function request(path, options = {}) {
     if (blob) return await response.blob();
     return await response.json();
   } catch (error) {
+    if (revision !== sessionRevision) {
+      throw new DomainError("SESSION_CHANGED", "Session changed.");
+    }
     if (options.signal?.aborted) throw options.signal.reason;
     if (error instanceof DomainError) throw error;
     if (error?.name === "AbortError") {
@@ -296,6 +334,7 @@ export async function request(path, options = {}) {
     }
     throw new DomainError("NETWORK_ERROR", "Could not reach the GullyGroom service.");
   } finally {
+    activeReadControllers.delete(controller);
     clearTimeout(timeout);
   }
 }
@@ -617,12 +656,14 @@ export async function refreshHttpWorkspace() {
   if (dataMode !== "http") return state;
   if (workspaceRefreshPromise) return workspaceRefreshPromise;
   workspaceRefreshPromise = (async () => {
+    const revision = sessionRevision;
     if (!state?.sessionId || state.workspaceStatus !== "ready") {
       state = { ...(state ?? emptyHttpState()), workspaceStatus: "loading", workspaceError: null };
     }
     emit();
     try {
       const me = await hydrateHttpUser();
+      if (revision !== sessionRevision) return state;
       if (!me) {
         state = emptyHttpState(null, "ready");
         emit();
@@ -653,10 +694,12 @@ export async function refreshHttpWorkspace() {
         Object.assign(next, normalizeShopPage(page));
         next.capabilities.shops = "available";
       }
+      if (revision !== sessionRevision) return state;
       state = next;
       emit();
       return state;
     } catch (error) {
+      if (revision !== sessionRevision) return state;
       if (error.status === 401 && !accessToken) {
         state = emptyHttpState(null, "ready");
         emit();
@@ -704,6 +747,7 @@ export async function loadAdminShopPage(page) {
 
 export async function logoutAll() {
   await request("/auth/logout-all", { method: "POST", body: "{}" });
+  invalidateActiveReads();
   accessToken = null;
   clearCsrf();
   state = emptyHttpState(null, "ready");
@@ -744,6 +788,7 @@ export function hydrateStore() {
 async function dispatchHttpCommand(command) {
   switch (command.kind) {
     case "login": {
+      invalidateActiveReads();
       if (workspaceRefreshPromise) await workspaceRefreshPromise;
       if (coordinatedPromise) await coordinatedPromise.catch(() => {});
       clearCsrf();
@@ -802,6 +847,7 @@ async function dispatchHttpCommand(command) {
         body: JSON.stringify({ token: command.token, newPassword: command.password }),
       });
     case "logout":
+      invalidateActiveReads();
       if (workspaceRefreshPromise) await workspaceRefreshPromise.catch(() => {});
       if (coordinatedPromise) await coordinatedPromise.catch(() => {});
       await request("/auth/logout", { method: "POST", body: "{}" });
@@ -826,6 +872,7 @@ async function dispatchHttpCommand(command) {
         method: "POST",
         body: JSON.stringify({ currentPassword: command.current, newPassword: command.password }),
       });
+      invalidateActiveReads();
       accessToken = null;
       clearCsrf();
       state = emptyHttpState(null, "ready");
@@ -1058,6 +1105,7 @@ export function setAccessToken(token) {
   if (typeof token !== "string" || !token.trim()) {
     throw new DomainError("INVALID_RESPONSE", "Session token is missing.");
   }
+  invalidateActiveReads();
   accessToken = token;
   clearCsrf();
 }
