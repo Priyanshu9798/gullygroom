@@ -1,5 +1,7 @@
 # BE.8 local AppSail image verification — 30 December 2026
 
+**Later focused continuation:** Java dependency scanning completed with 137 detected packages and zero reported Java findings; authenticated and mocked-provider focused tests passed 245/245 in their final runs. The image and archive were not rebuilt. See `BE8_APP_SAIL_FINAL_LOCAL_ACCEPTANCE_2026-12-30.md` for exact evidence levels and failed fixture attempts. The earlier scan and workflow limitations below describe the state at the time of this initial report.
+
 ## Outcome
 
 The deployable Linux amd64 candidate `gullygroom-backend:be8-v59` was built, exercised against disposable PostgreSQL 18 and Redis, and exported locally. This is **local image acceptance only**. No hosted database, provider, AppSail, Slate, Cloudflare or Production resource was accessed or changed. The encrypted Development backup rehearsal remains unexecuted and separate.

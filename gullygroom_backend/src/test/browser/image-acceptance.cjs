@@ -1,7 +1,7 @@
 // Optional second instance of the actual application on the browser test's disposable data.
 // No published ports, registry pulls, mounted files, provider credentials or hosted endpoints.
 const { spawnSync } = require("node:child_process");
-const { randomUUID, generateKeyPairSync } = require("node:crypto");
+const { randomUUID, randomBytes, generateKeyPairSync } = require("node:crypto");
 const assert = require("node:assert/strict");
 const env = process.env;
 assert.match(env.GG_ACCEPT_IMAGE, /^sha256:[0-9a-f]{64}$/);
@@ -25,6 +25,8 @@ Object.assign(env, {
   JWT_PUBLIC_KEY_PEM: pair.publicKey.export({ type: "spki", format: "pem" }),
   REDIS_PASSWORD: randomUUID(),
   OTP_HMAC_SECRET: randomUUID() + randomUUID(),
+  MFA_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
+  STAFF_INVITATION_ENCRYPTION_KEY_BASE64: randomBytes(32).toString("base64"),
 });
 const run = ["run", "--pull=never", "--network", network];
 const ids = [];
@@ -112,6 +114,8 @@ try {
         "JWT_PUBLIC_KEY_PEM",
         "REDIS_PASSWORD",
         "OTP_HMAC_SECRET",
+        "MFA_ENCRYPTION_KEY",
+        "STAFF_INVITATION_ENCRYPTION_KEY_BASE64",
         "SPRING_PROFILES_ACTIVE=prod",
         "MEDIA_INGESTION_ENABLED=false",
         "JWT_ISSUER=https://accept.invalid",
