@@ -1,0 +1,9 @@
+{
+  "environment": "Development",
+  "appsail_deployment": "75931000000151004",
+  "redis_v59": {"host": "wondrous-kiwi-174128.upstash.io", "tls_ping": true, "client_ping_ms": 392, "reported_maxmemory_bytes": 67108864, "evicted_keys": 0, "key_count": 6, "account_quota_verified": false},
+  "stratus": {"supplied_staging_object_anonymous_get_status": 403, "duration_ms": 301, "body_read": false, "hosted_mutations_executed": false},
+  "local_adapter_tests": {"stratus": {"tests": 8, "failures": 0, "errors": 0, "skipped": 0}, "cloudinary": {"tests": 10, "failures": 0, "errors": 0, "skipped": 0}},
+  "hosted_media_flags": {"document_storage": false, "media_ingestion": false, "media_delivery": false, "media_cleanup": false},
+  "note": "Bounded read-only provider checks and focused synthetic local adapter tests. No provider object was altered."
+}

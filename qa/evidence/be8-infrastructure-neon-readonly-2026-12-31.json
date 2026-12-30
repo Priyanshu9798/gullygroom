@@ -1,0 +1,38 @@
+{
+  "endpoint": "ep-floral-mode-awc37nom.c-12.us-east-1.aws.neon.tech",
+  "connect_ms": [
+    1638,
+    1638,
+    1587
+  ],
+  "select_1_ms": [
+    261,
+    261,
+    261,
+    261,
+    261,
+    271,
+    270,
+    270,
+    272,
+    271,
+    262,
+    261,
+    261,
+    261,
+    261
+  ],
+  "connect_median_ms": 1638,
+  "query_median_ms": 261,
+  "metadata": {
+    "database": "neondb_v59",
+    "server_version": "18.7 (70668ff2)",
+    "max_connections_setting": "901",
+    "session_states": {
+      "active": 1,
+      "idle": 4
+    },
+    "database_size_bytes": 14680064
+  },
+  "note": "Client-to-Neon timing, not AppSail-to-Neon timing; read-only metadata."
+}
