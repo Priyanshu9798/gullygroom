@@ -1,0 +1,44 @@
+[
+  {
+    "attempt": 0,
+    "url": "https://gullygroom-backend-50048924081.development.catalystappsail.in/actuator/health/readiness",
+    "status": 503,
+    "ms": 307,
+    "json": true
+  },
+  {
+    "attempt": 0,
+    "url": "https://gullygroom.anonymouschat.online/api/v1/status",
+    "status": 503,
+    "ms": 933,
+    "json": true
+  },
+  {
+    "attempt": 0,
+    "url": "https://admin-gullygroom.anonymouschat.online/api/v1/status",
+    "status": 503,
+    "ms": 601,
+    "json": true
+  },
+  {
+    "attempt": 1,
+    "url": "https://gullygroom-backend-50048924081.development.catalystappsail.in/actuator/health/readiness",
+    "status": 200,
+    "ms": 1570,
+    "json": true
+  },
+  {
+    "attempt": 1,
+    "url": "https://gullygroom.anonymouschat.online/api/v1/status",
+    "status": 200,
+    "ms": 1654,
+    "json": true
+  },
+  {
+    "attempt": 1,
+    "url": "https://admin-gullygroom.anonymouschat.online/api/v1/status",
+    "status": 200,
+    "ms": 1227,
+    "json": true
+  }
+]

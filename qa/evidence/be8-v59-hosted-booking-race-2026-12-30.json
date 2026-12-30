@@ -1,0 +1,50 @@
+[
+  {
+    "actor": "customer_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_b",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_a",
+    "action": "slots",
+    "status": 200,
+    "count": 34
+  },
+  {
+    "actor": "customer_b",
+    "action": "slots",
+    "status": 200,
+    "count": 34
+  },
+  {
+    "actor": "customer_a",
+    "action": "competing_hold",
+    "status": 200,
+    "visit_id": "a8d1670e-af5b-449a-b899-372c31ed6721",
+    "db": {
+      "state": "REQUESTED",
+      "starts": "2027-01-02T03:30:00+00:00",
+      "customer_id": 1,
+      "shop_id": 1,
+      "staff_id": 2
+    }
+  },
+  {
+    "actor": "customer_b",
+    "action": "competing_hold",
+    "status": 409,
+    "visit_id": "95195580-bf47-4879-8e75-e3c848c9b30d",
+    "db": null
+  },
+  {
+    "actor": "customer_a",
+    "action": "cancel_winning_hold",
+    "status": 200,
+    "db_state": "CANCELLED"
+  }
+]

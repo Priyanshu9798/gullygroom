@@ -1,0 +1,72 @@
+[
+  {
+    "actor": "owner_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_b",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_a",
+    "action": "slots",
+    "status": 200,
+    "count": 34
+  },
+  {
+    "actor": "customer_a",
+    "action": "request",
+    "status": 200,
+    "visit_id": "6c36ebe8-ce62-4691-b268-e44c90ecfa7a",
+    "db": {
+      "state": "REQUESTED",
+      "starts": "2027-01-02T03:30:00+00:00",
+      "customer_id": 1,
+      "shop_id": 1,
+      "staff_id": 2
+    }
+  },
+  {
+    "actor": "customer_b",
+    "action": "foreign_cancel_denied",
+    "status": 403,
+    "db_state": "REQUESTED"
+  },
+  {
+    "actor": "owner_a",
+    "action": "approve",
+    "status": 200,
+    "db_state": "CONFIRMED"
+  },
+  {
+    "actor": "customer_b",
+    "action": "foreign_reschedule_denied",
+    "status": 403,
+    "db_state": "CONFIRMED"
+  },
+  {
+    "actor": "customer_a",
+    "action": "reschedule",
+    "status": 200,
+    "db": {
+      "state": "CONFIRMED",
+      "starts": "2027-01-02T04:00:00+00:00",
+      "customer_id": 1,
+      "shop_id": 1,
+      "staff_id": 2
+    }
+  },
+  {
+    "actor": "customer_a",
+    "action": "cancel",
+    "status": 200,
+    "db_state": "CANCELLED"
+  }
+]

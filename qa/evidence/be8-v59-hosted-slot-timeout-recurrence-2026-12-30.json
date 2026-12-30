@@ -1,0 +1,11 @@
+{
+  "environment": "Development",
+  "component": "authenticated Customer slot search",
+  "preflight": {"csrf": 200, "login": 200},
+  "request": {"method": "POST", "path": "/api/v1/visits/slots", "side_effect": "none", "result": "response body read timed out after 30 seconds"},
+  "immediate_followup": {
+    "customer_domain_status": {"status": 200, "duration_ms": 1788, "content_type": "application/json"},
+    "direct_app_sail_readiness": {"status": 200, "duration_ms": 353, "content_type": "application/json"}
+  },
+  "interpretation": "Intermittent slot-path latency remains; server-side request and SQL timing evidence is required before another code or configuration change."
+}
