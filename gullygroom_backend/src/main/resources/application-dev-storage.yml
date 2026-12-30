@@ -1,0 +1,7 @@
+# Development-only, non-secret Stratus identity. Activate with prod,dev-storage
+# only after the Catalyst Development bucket identity is independently verified.
+# Credentials, organization ID, scanner and feature gates remain external.
+STRATUS_BUCKET: gullygroom-documents-staging
+STRATUS_BUCKET_URL: https://gullygroom-documents-staging-development.zohostratus.in
+STRATUS_PROJECT_ID: "75931000000070001"
+STRATUS_ENVIRONMENT: Development
