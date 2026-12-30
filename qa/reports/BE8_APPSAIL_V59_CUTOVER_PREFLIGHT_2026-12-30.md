@@ -1,0 +1,51 @@
+# BE.8 AppSail V59 Development cutover preflight — 30 December 2026
+
+## Decision: BLOCKED pending current service and rollback evidence
+
+This is preparation only. No AppSail/Slate deployment, configuration edit, service disable/enable, Cloudflare change, provider transaction, account provisioning, or Production access occurred. The existing `neondb` V50 database and the new `neondb_v59` V59 database remain separate. The latter has 59 successful Flyway migrations and zero failures; see `BE8_NEON_FRESH_V59_MIGRATION_2026-12-30.md`.
+
+The existing `.release-be8/gullygroom-backend-be8-v59.tar` is **194,969,088 bytes**, SHA-256 **`5FDAD0CCF30739256B8584034323E3F416CC32DD3AED910B5A3BDBDF9577F6C0`**, matching the previously accepted archive. Local image ID is `sha256:39e007979bdff5d48d8ff74887aa27980690292f0335945e79aa4eeb4a135c6b`, Linux amd64, application revision `8fe3b27125224346444462d017c78f1e152417a3`. It was not rebuilt. The Catalyst CLI confirms active/base project `gullygroom` / `75931000000070001`; the original checkout has the project's `catalyst.json` and `.catalystrc`, but the isolated verification worktree has neither. Two bounded direct-origin GET requests for status and readiness returned 503 during a cold-start window and did not expose deployment identity. The earlier 269-record AppSail log sample explained observed 503s before Tomcat startup, but it does not identify the current image/configuration.
+
+## Platform cutover capability
+
+No evidence establishes an **atomic image-plus-environment update**. The Catalyst CLI's standalone `deploy appsail` accepts an image archive and port, not environment variables. Catalyst documents that an **inactive/disabled** AppSail cannot be invoked by its deployment URL and that configurations may be changed and a deployment made while disabled. That supports a candidate suspended-service procedure, but the documentation does not prove background instances are drained or that a deployment made while inactive never starts with the old environment. Require console instance history and an operator-confirmed no-instance state before changing either image or `DB_URL`. Do not assume disabling the URL fences scheduled workers. [Manage AppSail](https://docs.catalyst.zoho.com/en/serverless/help/appsail/console/manage-appsail/), [AppSail configurations](https://docs.catalyst.zoho.com/en/serverless/help/appsail/appsail-configurations/), [CLI custom runtime deployment](https://docs.catalyst.zoho.com/en/serverless/help/appsail/custom-runtimes/deploy-from-cli/).
+
+## Proposed Development configuration, not applied
+
+| Area | Required setting or verification |
+| --- | --- |
+| DB | `DB_URL=jdbc:postgresql://ep-floral-mode-awc37nom.c-12.us-east-1.aws.neon.tech:5432/neondb_v59?sslmode=require`; `DB_USERNAME=neondb_owner`; `DB_PASSWORD` from the protected local Development vault through the approved secure console path. The URL contains no credential. Recheck project `lively-surf-17058201`, branch `phase05-staging` / `br-fancy-fire-aw8htf3l`, and V59 immediately before cutover. |
+| Profile / web | `SPRING_PROFILES_ACTIVE=prod` (image default); preserve external Nginx port 9000, loopback Spring port 8080, secure cookies, CSRF, and exact customer/admin `CORS_ALLOWED_ORIGINS`. Readiness must include DB and Redis, then reach `UP` after normal cold start. |
+| Redis / sessions | A distinct Development Redis instance or proven isolated logical database is required because rate-limit and SMS keys use fixed `gg:rl:` and `gg:sms:` prefixes. Do not flush shared Redis. New `neondb_v59` has no prior refresh sessions. Rotate Development JWT signing material or otherwise prove old access tokens cannot map to new user IDs; preserve old secrets separately for a controlled rollback. Confirm `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `JWT_PRIVATE_KEY_PEM`, `JWT_PUBLIC_KEY_PEM`, `JWT_ISSUER`, `JWT_AUDIENCE`, `AUTH_COOKIE_SECURE`, `AUTH_COOKIE_SAME_SITE`, `OTP_HMAC_SECRET`, `MFA_ENCRYPTION_KEY`, and `STAFF_INVITATION_ENCRYPTION_KEY_BASE64` by name only. |
+| Provider / media | Preserve Razorpay Test Mode (`RAZORPAY_KEY_ID` must have the test prefix before provider use). Keep `BOOKING_TEST_REFUNDS=false`, `RAZORPAY_ROUTE_EXECUTION_ENABLED=false`, `RAZORPAY_DISPUTE_ACTIONS_ENABLED=false`, `PAYMENTS_FULL_ONLINE_ENABLED=false` until separate acceptance. Keep `EMAIL_PROVIDER=none`, `SMS_ENABLED=false`, `BOOKING_EMAIL_ENABLED=false`, `PROMOTIONAL_EMAIL_ENABLED=false`, `MEDIA_INGESTION_ENABLED=false`, `MEDIA_CLEANUP_ENABLED=false`, `DOCUMENT_STORAGE_ENABLED=false`, `STRATUS_ENABLED=false` until approved and verified. Do not make a real provider request. |
+| Startup side effects | `GG_ADMIN_PROVISION_ENABLED=false`, `ADMIN_BOOTSTRAP_ENABLED=false`, demo/provisioning off. Review old and new worker claims, financial/notification outbox state, webhook delivery and post-cutover writes before enabling traffic. New database has no synthetic accounts yet; account provisioning needs separate approval. |
+
+The frozen image's production validator checks that a PostgreSQL URL and required credentials exist, but **does not compare the database name or Flyway target to an expected release**. Spring Flyway is enabled on startup. If this V59 image starts against `neondb` V50 it could advance that preserved database; the old image must likewise never start against V59. Both databases currently use owner `neondb_owner`, so credentials alone do not enforce separation. A verified suspended-service workflow or a separately approved database-scoped credential/startup guard is required. Do not change `DB_URL` on a running service or upload the new image while it can start on the V50 configuration.
+
+The local protected vault has SecureString Neon Development username/password entries, but **no local `MFA_ENCRYPTION_KEY` or `REDIS_PASSWORD` entry**. This says nothing about the current AppSail console values; their presence and safe reuse/rotation must be checked there. The new database URL and owner are prepared without embedding a password in the command or report.
+
+## Exact deployment command — HOLD, do not execute
+
+The CLI's standalone archive deploy command must run from a Catalyst project directory containing `catalyst.json`. The original checkout has that file; use it read-only after the service is verified disabled and correctly configured. Recheck archive hash immediately before deployment. The command is:
+
+```powershell
+$tar = 'C:\Users\priya\Downloads\barber-chair-booking-book-main (1)\gullygroom\.audit-be8\.release-be8\gullygroom-backend-be8-v59.tar'
+if ((Get-FileHash -LiteralPath $tar -Algorithm SHA256).Hash -ne '5FDAD0CCF30739256B8584034323E3F416CC32DD3AED910B5A3BDBDF9577F6C0') { throw 'Archive identity changed' }
+Push-Location 'C:\Users\priya\Downloads\barber-chair-booking-book-main (1)\gullygroom'
+try { catalyst.cmd --project 75931000000070001 deploy appsail --name gullygroom-backend --source "docker-archive://$tar" --port 9000 } finally { Pop-Location }
+```
+
+This command **does not** update `DB_URL` or other environment variables. Do not use the older `scripts/deploy-catalyst-dev.ps1`: it invokes broad `catalyst deploy`, includes both Slate apps, and has no coordinated DB/configuration guard. The exact cutover sequence is conditional on console evidence: capture current image/config and rollback artifact; establish a maintenance/write and worker fence covering direct and proxied routes; disable service and verify no active instances; securely update Development configuration to the V59 target and isolated Redis/session/provider settings; deploy only the verified backend archive while disabled; confirm no old instance can start against the new configuration and no new instance against old configuration; enable; verify release identity, V59 Flyway history, DB+Redis readiness, JSON status, denial, auth/session behavior and safe synthetic workflows. Preserve the existing Cloudflare Worker and customer/admin domains unchanged.
+
+## Coordinated rollback — HOLD
+
+Before cutover, save a **deployable copy** and digest of the currently running V50-compatible image plus its exact Development configuration and deployment ID. The current service's Deployments page is not by itself proof that the old OCI archive can be reimported; local Docker has only the V59 image. The V50 encrypted backup/restore proof exists, but the V50 database itself remains the primary rollback target. If cutover fails, disable and drain the V59 service and workers, capture time and any writes/provider effects, restore the old image **and** its old `DB_URL`, Redis/session/provider settings while disabled, confirm old image/V50 pairing, then enable only after a read-only health and security check. Do not overwrite either database or replay financial requests blindly. If V59 accepted bookings, payments, refunds, notifications or callbacks, reconcile those effects before reverting; a forward correction may be safer. Restoring the old Slate releases is necessary only if they were separately changed. Preserve the Cloudflare proxy/domains throughout.
+
+## Evidence still required from the operator's Development console
+
+1. AppSail Overview/Deployments: service ID, current deployment ID/revision/image identity, immediately previous **restorable image artifact and checksum**, deployment source, and instance history. Do not infer deployed version from local image or historical reports.
+2. Configuration: current `DB_URL` **host/database only**, environment variable names, port, memory/disk, startup override, health-check path/grace/timeout, Development environment selection and current service status. Redact secret values.
+3. Disabled-service behavior: whether active instances and scheduled workers truly stop, whether deploying while disabled launches the new image, and the specific steps to verify no mixed image/config pair. No atomic update was documented.
+4. Redis identity/isolation and protected secret readiness for new DB, JWT/MFA/invitation, plus non-sending provider settings. Synthetic four-role/MFA accounts and hosted acceptance remain separately approved work.
+
+Until these are verified, **do not deploy or change AppSail configuration**. Keep the 60 outstanding entries and 32 production blockers open; the in-place V50-to-V59 upgrade acceptance remains unverified.
