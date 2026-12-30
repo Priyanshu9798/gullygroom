@@ -90,6 +90,7 @@ class InvitationService {
     }
 
     List<Map<String, Object>> inbox() {
+        access.staff();
         return access.db.queryForList("""
             select i.id, s.name as salon, i.invited_name, i.expires_at,i.otp_expires_at
             from users u join staff_invitations i on lower(u.email)=i.email

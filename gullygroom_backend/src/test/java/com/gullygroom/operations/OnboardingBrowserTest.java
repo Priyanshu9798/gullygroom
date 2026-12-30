@@ -12,6 +12,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "GG_BROWSER", matches = "true")
+@org.springframework.test.context.TestPropertySource(properties = "app.rate-limit.enabled=false")
 class OnboardingBrowserTest extends BrowserFixture {
 
     @org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -33,6 +34,8 @@ class OnboardingBrowserTest extends BrowserFixture {
 
     @Test
     void registrationToConfirmation(@TempDir Path mailbox) throws Exception {
+        org.assertj.core.api.Assertions.assertThat(db.update(
+            "insert into admin_allowlist(email) values('admin@example.invalid') on conflict do nothing")).isOne();
         when(email.send(any())).thenAnswer(call -> {
             EmailMessage message = call.getArgument(0);
             var file = mailbox.resolve(message.to()).normalize();

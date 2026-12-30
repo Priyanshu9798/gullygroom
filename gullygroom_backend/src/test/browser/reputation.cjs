@@ -1,6 +1,23 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
+
+function totp(secret) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, value = 0;
+  const bytes = [];
+  for (const letter of secret.replace(/=+$/, "")) {
+    value = (value << 5) | alphabet.indexOf(letter);
+    bits += 5;
+    if (bits >= 8) { bits -= 8; bytes.push((value >>> bits) & 255); }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const digest = crypto.createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
+  const offset = digest[digest.length - 1] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, "0");
+}
 
 module.exports = async (browser, origin, visit) => {
   const fresh=!!process.env.TEST_MAILBOX;
@@ -18,6 +35,21 @@ module.exports = async (browser, origin, visit) => {
     const loginResponse=await response;
     if(loginResponse.status()!==200) console.log("Login failure",role,loginResponse.status(),(await loginResponse.text()).slice(0,500));
     assert.equal(loginResponse.status(),200,"Review journey login for "+role);
+    if (role === "admin") {
+      const [enrollment] = await Promise.all([
+        p.waitForResponse(r=>r.url().endsWith("/admin/mfa/enroll") && r.request().method()==="POST"),
+        p.getByRole("button",{name:"Set up Authenticator App"}).click()
+      ]);
+      assert.equal(enrollment.status(),200);
+      await p.getByLabel("6-digit authenticator code").fill(totp((await enrollment.json()).secret));
+      const [confirmed] = await Promise.all([
+        p.waitForResponse(r=>r.url().endsWith("/admin/mfa/enroll/confirm") && r.request().method()==="POST"),
+        p.getByRole("button",{name:"Confirm & Enable MFA"}).click()
+      ]);
+      assert.equal(confirmed.status(),200,"Admin MFA confirmation status");
+      await p.getByRole("button",{name:/I have saved these codes/}).click();
+      await p.getByText("Review moderation",{exact:true}).waitFor();
+    }
     await p.waitForURL(role==="customer"?"**/account/bookings":"**/"+role+"/dashboard");
     fs.mkdirSync(path.resolve("target/phase07-browser"),{recursive:true});
     await p.screenshot({path:path.resolve("target/phase07-browser/"+role+"-dashboard-"+width+".png"),fullPage:true});
@@ -48,11 +80,12 @@ module.exports = async (browser, origin, visit) => {
   assert(await buyer.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await buyer.getByText("Book again",{exact:true}).first().click();
   await buyer.getByText(/I confirm this new selection/).waitFor();
-  assert.equal(await buyer.getByLabel("Date in India").inputValue(),"");
   assert.equal(await buyer.getByLabel("Barber preference").inputValue().then(v=>v.startsWith("staff-")),true);
+  await buyer.getByLabel(/I confirm this new selection/).check();
+  await buyer.getByRole("button",{name:"Find available times"}).click();
+  assert.equal(await buyer.getByLabel("Date in India").inputValue(),"");
   const salonPath="/shops/"+new URL(buyer.url()).pathname.split("/")[2];
   await buyer.getByLabel("Date in India").fill(process.env.TEST_DATE);
-  await buyer.getByLabel(/I confirm this new selection/).check();
   await action(buyer,"Find times","/visits/slots");
   await buyer.getByRole("button",{name:/IST.*\u20b9/}).first().click();
   await buyer.getByRole("button",{name:"Hold & continue"}).waitFor();
@@ -66,7 +99,11 @@ module.exports = async (browser, origin, visit) => {
   }
   await navigate(buyer,salonPath);
   await buyer.getByText("Salon verified experience",{exact:true}).waitFor();
-  await action(buyer,"Save salon","/favourites/");
+  const [savedSalon]=await Promise.all([
+    buyer.waitForResponse(r=>r.url().includes("/favourites/") && r.request().method()==="PUT"),
+    buyer.locator(".salon-detail-actions").getByRole("button",{name:/^Save /}).click()
+  ]);
+  assert(savedSalon.ok());
   const profile=buyer.getByText(barberName,{exact:true}).first().locator("..");
   const [savedBarber]=await Promise.all([
     buyer.waitForResponse(r=>r.url().includes("/favourites/") && r.request().method()==="PUT"),

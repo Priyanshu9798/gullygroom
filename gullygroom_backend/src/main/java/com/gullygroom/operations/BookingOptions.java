@@ -27,7 +27,7 @@ class BookingOptions {
         access.customer();
         var ids = access.db.queryForList("select id from shops where slug=? and status='ACTIVE'", Long.class, slug);
         if (ids.isEmpty()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
-        var policy = cancellationPolicies.effective(ids.getFirst());
+        var policy = cancellationPolicies.effectiveSnapshot(ids.getFirst());
         return new CustomerCancellationPolicy(policy.revision(), policy.freeBeforeMinutes(), policy.lateDeductionPaise());
     }
 

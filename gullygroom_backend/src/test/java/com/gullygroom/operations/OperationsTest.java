@@ -264,11 +264,13 @@ class OperationsTest {
         long id = user(other, "CUSTOMER");
         invites.send(shop, other, null, null);
         login(id);
-        assertThat(invites.inbox()).isEmpty();
+        assertThatThrownBy(() -> invites.inbox()).isInstanceOf(
+            org.springframework.security.access.AccessDeniedException.class);
         assertThatThrownBy(() -> invites.answer(answer(), true)).isInstanceOf(
             ResourceNotFoundException.class
         );
-        assertThat(team.mine()).isEmpty();
+        assertThatThrownBy(() -> team.mine()).isInstanceOf(
+            org.springframework.security.access.AccessDeniedException.class);
     }
 
     @Test
@@ -5225,7 +5227,7 @@ class OperationsTest {
         }
     }
     @Test
-    void customerCancellationPolicyUsesGlobalThenSalonOverrideWithoutInternalFields() {
+    void customerCancellationPolicyUsesGlobalThenSalonOverrideWithoutInternalFields() throws Exception {
         long buyer = user(slug + "-policy-buyer@example.invalid", "CUSTOMER");
         var options = new BookingOptions(new SalonAccess(db), null, cancellationPolicies);
         login(buyer);
@@ -5235,6 +5237,14 @@ class OperationsTest {
         assertThat(global.freeBeforeMinutes()).isEqualTo(effective.freeBeforeMinutes());
         assertThat(global.lateDeductionPaise()).isEqualTo(effective.lateDeductionPaise());
         assertThat(global.toString()).doesNotContain("shopId", "updatedBy", "commission");
+        mvc.perform(get("/api/v1/visits/cancellation-policy").param("slug", slug)
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt()
+                    .jwt(jwt -> jwt.subject(Long.toString(buyer)))
+                    .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.revision").value(global.revision()))
+            .andExpect(jsonPath("$.freeBeforeMinutes").value(global.freeBeforeMinutes()));
+        login(buyer);
 
         cancellationPolicies.update(shop, 60, 1250, owner, "Customer policy test");
         var override = options.cancellationPolicy(slug);

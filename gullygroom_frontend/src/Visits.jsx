@@ -1134,7 +1134,7 @@ function VisitScreen({ book, owner, staff }) {
             </label>
           </section>
         ))}
-      {!book && !bookingId && (
+      {!book && !bookingId && data && (
         <section className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button

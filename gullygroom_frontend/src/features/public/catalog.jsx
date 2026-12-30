@@ -159,7 +159,7 @@ export function SearchBar({
         }}
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 150)}
-        role="combobox"
+        role={dataMode === "mock" ? "combobox" : "searchbox"}
         aria-expanded={dataMode === "mock" ? focused && debounced.length > 1 : undefined}
         aria-controls={dataMode === "mock" ? "search-suggestions" : undefined}
         aria-autocomplete={dataMode === "mock" ? "list" : undefined}

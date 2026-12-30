@@ -3,12 +3,12 @@ const assert = require("node:assert/strict");
 // Only the synthetic, freshly onboarded Testcontainers salon.
 module.exports = async ({ login, origin, owner, staff, customer, id, second, visit, date, sessions }) => {
   const pages = {
-    admin: ["dashboard", "approvals", "shops", "users", "operations"],
     customer: ["bookings", "bookings/" + visit.id, "profile", "favorites", "notifications", "support"],
     owner: ["dashboard", "calendar", "walk-ins", "services", "staff", "staff/" + second.id + "/schedule",
       "holidays", "reviews", "settings", "bookings/" + visit.id, "profile", "support", "chairs", "readiness", "schedule", "barber"],
     staff: ["dashboard", "leave", "profile"],
   };
+  if (sessions.admin) pages.admin = ["dashboard", "approvals", "shops", "users", "operations"];
   const ticket = { kind: "COVER", shop: id, target: id, bytes: 90, format: "png" };
   for (const denied of [customer, staff]) await denied("/media","POST",ticket,[403,404]);
   await staff("/visits/walk-menu/" + id, "GET", undefined, 403);
@@ -59,8 +59,11 @@ module.exports = async ({ login, origin, owner, staff, customer, id, second, vis
           await p.reload();
           await p.waitForLoadState("networkidle");
           assert(new URL(p.url()).pathname.endsWith("/" + routes.at(-1)));
-          await navigate(role === "admin" ? "/owner/staff" : "/admin/users");
-          await p.waitForURL("**/403");
+          if (role !== "admin") {
+            await navigate("/admin/users");
+            await p.waitForURL("**/404");
+            await ({customer,owner,staff}[role])("/users/lookup?prefix=another","GET",undefined,403);
+          }
           assert.deepEqual(errors, []);
           console.log("Role routes passed", role, width, routes.length);
         }

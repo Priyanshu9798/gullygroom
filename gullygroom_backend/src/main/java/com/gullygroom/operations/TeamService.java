@@ -46,6 +46,7 @@ class TeamService {
     }
 
     List<Map<String, Object>> mine() {
+        access.barber();
         return access.db.queryForList(
             """
             select t.*,s.name shop_name,coalesce(a.timezone,'Asia/Kolkata') timezone

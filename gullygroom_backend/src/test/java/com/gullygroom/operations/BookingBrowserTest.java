@@ -191,6 +191,7 @@ class BookingBrowserTest extends BrowserFixture {
         var seed = new BookingDemo(db, encoder);
         seed.password = pwd;
         seed.seed();
+        assertThat(db.update("insert into admin_allowlist(email) values('gg05-admin1@example.invalid') on conflict do nothing")).isOne();
         launch(pwd, null);
         assertThat(
             db.queryForObject("select count(*) from gg_visits where state='CONFIRMED'", Integer.class)

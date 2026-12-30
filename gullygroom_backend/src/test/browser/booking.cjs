@@ -132,6 +132,7 @@ proxy.listen(0, "127.0.0.1", async () => {
       for (let i = 0; i < 2; i++)
         if (!(await services.nth(i).isChecked())) await services.nth(i).check();
       await page.getByLabel("Barber preference").selectOption({ index: 3 });
+      await click("Find available times");
       await page.getByLabel("Date in India").fill(process.env.TEST_DATE);
       await page.getByLabel("Salon offer code", { exact: true }).waitFor();
       await click("Find times");

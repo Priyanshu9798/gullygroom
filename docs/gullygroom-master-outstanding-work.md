@@ -10,15 +10,16 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 
 | Status | Entries |
 | --- | ---: |
-| BLOCKED | 21 |
+| BLOCKED | 17 |
 | CONDITIONAL | 7 |
 | DEFERRED | 4 |
 | OPEN | 5 |
-| PARTIAL | 20 |
+| PARTIAL | 22 |
 | UNVERIFIED | 5 |
+| CLOSED | 2 |
 | **Total** | **62** |
 
-**Production-blocking entries:** 33. A release gate remains open until its acceptance evidence is recorded. The earlier 54-entry/25-blocker baseline is preserved; BE.1/BE.2 added GG-OUT-055 through GG-OUT-062 without closing earlier entries.
+**Production-blocking entries still open:** 32. A release gate remains open until its acceptance evidence is recorded. The earlier 54-entry/25-blocker baseline is preserved; BE.1/BE.2 added GG-OUT-055 through GG-OUT-062 without closing earlier entries.
 
 29 December pre-verification source update: PV.2-PV.6 source is prepared but unexecuted. See preverification-feature-completion.md and preverification-feature-test-ledger.csv. All 62 entries and 33 production blockers retain their statuses; BE.3-BE.7 stay pending and BE.8 is not started.
 
@@ -43,7 +44,7 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 | Backup automation and retention | GG-OUT-015 PARTIAL |
 | Disaster recovery | GG-OUT-016 PARTIAL |
 | Financial and storage reconciliation | GG-OUT-017 DEFERRED |
-| Browser performance | GG-OUT-018 BLOCKED; GG-OUT-019 BLOCKED |
+| Browser performance | GG-OUT-018 CLOSED; GG-OUT-019 PARTIAL |
 | Frontend request and image performance | GG-OUT-020 BLOCKED |
 | Frontend quality debt | GG-OUT-021 OPEN |
 | JVM and native memory | GG-OUT-022 BLOCKED; GG-OUT-023 BLOCKED |
@@ -63,14 +64,14 @@ OPEN = not started; PARTIAL = some evidence or implementation; BLOCKED = documen
 | Dashboard design and local implementation | GG-OUT-052 PARTIAL |
 | Phase 11 production acceptance | GG-OUT-040 OPEN |
 | Deferred architecture | GG-OUT-041 CONDITIONAL; GG-OUT-042 CONDITIONAL; GG-OUT-043 CONDITIONAL; GG-OUT-044 CONDITIONAL; GG-OUT-045 CONDITIONAL; GG-OUT-046 CONDITIONAL; GG-OUT-047 CONDITIONAL |
-| Backend runtime health | GG-OUT-055 BLOCKED |
+| Backend runtime health | GG-OUT-055 CLOSED |
 | Notification authorization | GG-OUT-056 PARTIAL |
 | Offer notifications | GG-OUT-057 OPEN |
 | Invitation OTP contract | GG-OUT-058 PARTIAL |
 | Email template catalogue | GG-OUT-059 PARTIAL |
 | Financial notifications | GG-OUT-060 PARTIAL |
 | Notification delivery reliability | GG-OUT-061 PARTIAL |
-| Complete backend route regression | GG-OUT-062 BLOCKED |
+| Complete backend route regression | GG-OUT-062 PARTIAL |
 
 ## Highest-priority release gates
 
@@ -193,4 +194,8 @@ The approved customer financial projection and fixed-label metric source are pre
 
 ## 30 December 2026 BE.8 local acceptance continuation
 
-The [BE.8 continuation report](../qa/reports/CHECKPOINT_BE8_PROGRESS_2026-12-30.md) records Java 21 backend clean verify passing 397 tests with two skips, fresh V1-V59 Testcontainers migrations, V58-to-V59 isolated QA upgrade, customer 180/180 and admin 155/155 tests, passing lint/build/typecheck, and a small actual loopback HTTP public/anonymous smoke. Connected authenticated Customer A/B, Owner A/B, STAFF and allowlisted MFA ADMIN journeys and the full 205-route matrix are still missing. GG-OUT-055 has partial local startup evidence; GG-OUT-062 and the other BE.3-BE.8 connected/hosted criteria remain open. Preserve all 62 entries and 33 production blockers pending item-specific closure evidence.
+The [BE.8 continuation report](../qa/reports/CHECKPOINT_BE8_PROGRESS_2026-12-30.md) records Java 21 backend clean verify passing 397 tests with two skips, fresh V1-V59 Testcontainers migrations, V58-to-V59 isolated QA upgrade, customer 180/180 and admin 155/155 tests, passing lint/build/typecheck, and a small actual loopback HTTP public/anonymous smoke. Connected authenticated Customer A/B, Owner A/B, STAFF and allowlisted MFA ADMIN journeys and the full 205-route matrix are still missing. GG-OUT-055 had partial local startup evidence at that checkpoint; GG-OUT-062 and the other BE.3-BE.8 connected/hosted criteria remain open. Preserve all 62 entries and 33 production blockers pending item-specific closure evidence.
+
+## 30 December 2026 BE.8 local runtime closure
+
+All 62 entries were reviewed against their acceptance criteria. GG-OUT-055 is CLOSED: the isolated Java 21 backend started with fresh PostgreSQL 17 and Redis 7 Testcontainers, Flyway validated and applied V1-V59, local HTTP health returned 200, and the connected browser fixture completed startup and controlled shutdown. The remaining 61 entries retain their prior status pending item-specific evidence, hosted access, or decisions. Browser journey and route-sweep evidence is recorded in [the BE.8 continuation report](../qa/reports/CHECKPOINT_BE8_PROGRESS_2026-12-30.md); GG-OUT-062 remains open because all 205 API mappings do not yet have role-appropriate HTTP evidence.

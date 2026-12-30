@@ -18,10 +18,18 @@ class CancellationPolicyService {
     }
 
     Policy effective(long shop) {
+        return readEffective(shop, true);
+    }
+
+    Policy effectiveSnapshot(long shop) {
+        return readEffective(shop, false);
+    }
+
+    private Policy readEffective(long shop, boolean lock) {
         return db.query("""
             select * from cancellation_policies where shop_id=? or shop_id is null
-            order by (shop_id is not null) desc limit 1 for share
-            """, (rs, row) -> new Policy(rs.getLong("id"),
+            order by (shop_id is not null) desc limit 1
+            """ + (lock ? " for share" : ""), (rs, row) -> new Policy(rs.getLong("id"),
                 rs.getObject("shop_id") == null ? null : rs.getLong("shop_id"), rs.getLong("revision"),
                 rs.getInt("free_before_minutes"), rs.getLong("late_deduction_paise")), shop)
             .stream().findFirst().orElseThrow(() -> new IllegalStateException("Cancellation policy is missing."));

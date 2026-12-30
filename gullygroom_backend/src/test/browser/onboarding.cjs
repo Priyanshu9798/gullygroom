@@ -2,6 +2,26 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { request } = require("playwright-core");
+const crypto = require("node:crypto");
+
+function totp(secret) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = 0, value = 0;
+  const bytes = [];
+  for (const letter of secret.replace(/=+$/, "")) {
+    value = (value << 5) | alphabet.indexOf(letter);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((value >>> bits) & 255);
+    }
+  }
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const digest = crypto.createHmac("sha1", Buffer.from(bytes)).update(counter).digest();
+  const offset = digest[digest.length - 1] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, "0");
+}
 
 module.exports = async function onboarding(browser, origin, checkout) {
   const timezoneId = process.env.GG_BROWSER_ZONE || "Asia/Kolkata";
@@ -57,6 +77,15 @@ module.exports = async function onboarding(browser, origin, checkout) {
     }
     token = (await api("/auth/login", "POST", { identifier: email, password }))
       .accessToken;
+    if (role === "admin") {
+      const pending = await api("/admin/mfa/status");
+      assert.equal(pending.allowlisted, true);
+      assert.equal(pending.enrolled, false);
+      const setup = await api("/admin/mfa/enroll", "POST", {});
+      const verified = await api("/admin/mfa/enroll/confirm", "POST", { code: totp(setup.secret) });
+      token = verified.token.accessToken;
+      assert.equal((await api("/admin/mfa/status")).enrolled, true);
+    }
     return api;
   }
   const fixture={name:"salon.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=","base64")};
@@ -330,13 +359,20 @@ module.exports = async function onboarding(browser, origin, checkout) {
     await old.close();
   }
   const staff = await account("staff");
-  await owner(root + "/invitations", "POST", {
+  const invitation = await owner(root + "/invitations", "POST", {
     name: "Second Barber",
     email: address("staff"),
   });
+  let invitationOtp;
+  for (let attempt = 0; attempt < 100 && !invitationOtp; attempt++) {
+    invitationOtp = mail("staff").match(/Invitation code: (\d{6})/)?.[1];
+    if (!invitationOtp) await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  assert.match(invitationOtp || "", /^\d{6}$/, "Invitation OTP email was not captured");
   await staff("/staff/invitations/accept", "POST", {
     displayName: "Second Barber",
-    token: mail("staff").split("code: ")[1].trim(),
+    invitation: invitation.id,
+    otp: invitationOtp,
   });
   const second = (await owner(root + "/staff")).find((s) => s.id !== self.id);
   const profile = {
@@ -447,6 +483,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await page.getByText("Choose this service", { exact: true }).click();
   await page.getByText("Unassigned trim", { exact: true }).waitFor();
   await page.getByLabel("Barber preference").selectOption("staff-" + second.id);
+  await button(page, "Find available times").click();
   await page.getByLabel("Date in India").fill(date);
   await button(page, "Find times").click();
   const firstSlot = page.getByRole("button", { name: /IST.*₹/ }).first();
@@ -461,10 +498,12 @@ module.exports = async function onboarding(browser, origin, checkout) {
   await firstSlot.click();
   await fits(page);
   await button(page, "Hold & continue").click();
-  await page
-    .getByRole("button", { name: /Pay ₹5/ })
-    .first()
-    .click();
+  await page.waitForURL("**/account/bookings");
+  const booked = (await customer("/visits?owner=false")).rows;
+  assert.equal(booked.length, 1);
+  assert.equal(booked[0].state, "CONFIRMED");
+  assert.equal(booked[0].token, 0);
+  assert.equal(await page.getByRole("button", { name: /^Pay ₹/ }).count(), 0);
   await page
     .getByText(/Papermind Test.*Confirmed/)
     .first()
@@ -501,7 +540,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
     );
   }
   console.log(
-    "Verified second barber, customer checkout, mocked capture and three inboxes",
+    "Verified second barber, zero-fee customer checkout and three inboxes",
   );
   await panel.goto(origin+"/owner/holidays");
   const change=async(method,label,expected)=>{
@@ -603,7 +642,7 @@ module.exports = async function onboarding(browser, origin, checkout) {
   const activeSession=sessions.find(x=>x.current);
   assert.ok(activeSession);
   await outsider("/users/me/sessions/"+activeSession.id,"DELETE",undefined,204);
-  assert.ok(!(await outsider("/users/me/sessions")).some(x=>x.id===activeSession.id));
+  await outsider("/users/me/sessions","GET",undefined,[401,403]);
   await admin("/users/"+user.id+"/status","PATCH",{status:"SUSPENDED",reason:"Local regression check"},204);
   await outsider("/users/me","GET",undefined,[401,403]);
   await admin("/users/"+user.id+"/status","PATCH",{status:"ACTIVE",reason:"Local regression complete"},204);
