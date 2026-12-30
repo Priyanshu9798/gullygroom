@@ -1,5 +1,9 @@
 # BE.8 Development readiness checkpoint, 30 December 2026
 
+## Latest Development direction: fresh V59 database
+
+The operator confirmed Neon project `lively-surf-17058201` / `gullygroom`, selected Development branch `phase05-staging`, a separate default Production branch, 9/10 branch slots used, visible historical backup branches, PostgreSQL 18.7, `neondb` and successful V1–V50. The current endpoint and restore window remain unverified. Both Slate environment-variable panels were empty in the supplied screenshots; customer build settings are React + Vite, CLI source, root `./`, output `dist`, `npm install`, `npm run build`, Node 22. Two read-only Slate `/api/v1/status` requests returned **200 text/html SPA pages**, a confirmed backend-routing blocker. The current plan evaluates a separate `neondb_v59` in the same Development branch while preserving `neondb` V50. See `BE8_FRESH_V59_DEVELOPMENT_PLAN_2026-12-30.md`. No hosted creation, migration, deployment, backup or configuration change occurred.
+
 ## Superseding operator evidence and focused continuation
 
 The operator has since supplied Neon read-only history: PostgreSQL **18.7**, database **neondb**, and Flyway **V1–V50 all successful**. The older Neon “unknown” statements below predate this evidence. Candidate V1–V50 checksum comparison, current Development project/branch/endpoint identity and backup restoration proof remain pending. Both frontends now have bounded safe-read network recovery and session-change cancellation; focused results and the guarded V50→V59 procedure are in `BE8_V50_V59_RELEASE_PREFLIGHT_2026-12-30.md`. The release decision remains **BLOCKED**.

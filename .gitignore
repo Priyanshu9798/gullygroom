@@ -12,6 +12,7 @@ pnpm-debug.log*
 node_modules
 dist
 dist-ssr
+.release-be8/
 *.local
 
 # Environment files
