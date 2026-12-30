@@ -1,0 +1,20 @@
+{
+  "environment": "Development",
+  "projectId": "75931000000070001",
+  "serviceName": "gullygroom-backend",
+  "serviceId": "75931000000070031",
+  "previousDeploymentId": "75931000000144016",
+  "deploymentId": "75931000000136414",
+  "deploymentStatus": "success",
+  "archiveBytes": 194969088,
+  "archiveSha256": "5FDAD0CCF30739256B8584034323E3F416CC32DD3AED910B5A3BDBDF9577F6C0",
+  "startupBuildRevision": "8fe3b27125224346444462d017c78f1e152417a3",
+  "startupInstanceId": "7c094417-6e13-450c-80c5-3bce21425677",
+  "database": "neondb_v59",
+  "flywayEnabled": false,
+  "flywaySuccessfulMigrationsAfterStartup": 59,
+  "flywayFailedMigrationsAfterStartup": 0,
+  "oldDatabase": "neondb",
+  "oldDatabaseFlywaySuccessfulMigrationsAfterStartup": 50,
+  "serviceActiveAfterDeployment": true
+}

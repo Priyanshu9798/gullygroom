@@ -1,0 +1,8 @@
+{
+  "csrfHttp": 200,
+  "csrfJson": true,
+  "xsrfCookie": true,
+  "loginHttp": 401,
+  "loginJson": true,
+  "refreshCookieIssued": false
+}
