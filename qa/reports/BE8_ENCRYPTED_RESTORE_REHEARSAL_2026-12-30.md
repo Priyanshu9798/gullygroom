@@ -1,0 +1,17 @@
+# BE.8 encrypted Development backup rehearsal — 30 December 2026
+
+## Result: STOPPED before export
+
+The operator approved an encrypted export of Development `phase05-staging/neondb` and a disposable local PostgreSQL 18 restore only. On this laptop, total RAM was 5.86 GiB and available RAM was 0.52–0.68 GiB; C: had 62.21 GiB free. Docker was reachable (29.9.3 Linux) but had only `postgres:17.12-alpine`, Redis and Ryuk images. The `postgres:18` image, `age` and `age-keygen` executables were absent. PostgreSQL 18 client files exist locally, but the required encrypted streaming and restore prerequisites were not met. No dump, encryption key, backup directory, Docker container, Neon branch or database was created or changed. No credential was printed.
+
+The prepared `scripts/rehearse-neon-v50-encrypted-restore.sh` is for a capable 16 GiB Linux/WSL laptop. Its Bash syntax passed `bash -n`; it was **not executed** against Neon or Docker. It requires a confirmed project/branch/endpoint mapping, PostgreSQL 18 clients, `age`/`age-keygen`, and a local `postgres:18` image. It aborts below 4 GiB available RAM. It prompts for the Development database credential, streams `pg_dump` directly into `age`, hashes the encrypted archive, restores through stdin into a network-isolated, memory-limited disposable container, compares successful Flyway V1–V50 history and checksum digest, aggregate table counts and public schema table/view counts, records export/restore durations, then removes the container. A source/restore mismatch is a failure, including if live Development writes race the export.
+
+## Private paths on the capable Windows laptop
+
+Set `GG_BACKUP_DIR` to the WSL path for `%LOCALAPPDATA%\GullyGroom\backups` and `GG_KEY_DIR` to a private WSL Linux directory such as `$HOME/.config/gullygroom/keys`; the private age identity must remain outside the backup directory and repository. Confirm Windows ACLs on the backup directory permit only the intended user and the host volume is protected; confirm Linux key-directory permissions are 0700. Do not copy the rotated Development credential in chat, command arguments or repository files. Use the protected vault or enter it interactively in the script's hidden prompt. Confirm `GG_CONFIRMED_BRANCH_ID=br-fancy-fire-aw8htf3l` from the Neon Development console immediately before running. Install or provide `age`, PostgreSQL 18 clients and `postgres:18` Docker image on that capable laptop; these installations and the rehearsal remain within the backup approval, with no hosted mutation.
+
+Retain the encrypted archive, SHA-256 and metadata in the private backup directory. Keep the private identity in the separate keys directory with owner-only access. Record the actual UTC export time, hash, restore duration, V50 history/count match and retention policy. The restore container is disposable and has `--network none`; it does not connect to Neon. Do not treat this prepared script as a successful recovery test.
+
+## Next approval boundary
+
+After a passing encrypted export and isolated restore, separately request approval to create **only** empty `neondb_v59` on Neon project `lively-surf-17058201`, Development branch `phase05-staging` / `br-fancy-fire-aw8htf3l`. The creation approval must specify the confirmed owner role and quota. Flyway V1–V59 migration, account provisioning, cutover and deployments require later separate approvals. Preserve `neondb` and every existing branch throughout.
