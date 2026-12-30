@@ -1,0 +1,16 @@
+{
+  "environment": "disposable PostgreSQL 18.7 Testcontainers",
+  "suite": "com.gullygroom.operations.OperationsTest",
+  "tests": 4,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "cases": [
+    "concurrentPaymentVerificationPostsOneCaptureJournal",
+    "uncertainSettlementDigestEmailAndExpiredClaimRemainInReview",
+    "notificationDeliveryRechecksCurrentRoleAndInboxVisibility",
+    "uncertainRefundTimeoutRequiresReviewBeforeAnotherProviderPost"
+  ],
+  "provider_transactions": "mocked only",
+  "source": "gullygroom_backend/target/surefire-reports/TEST-com.gullygroom.operations.OperationsTest.xml"
+}
