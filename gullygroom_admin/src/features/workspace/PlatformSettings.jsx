@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Workspace } from "./layout";
 import { AdminReauthDialog } from "@/features/auth/AdminMfaGate";
 import { request, setAccessToken } from "@/lib/api/client";
 
@@ -102,170 +103,172 @@ export default function PlatformSettings() {
   }
 
   return (
-    <main className="container-page section space-y-6">
-      <header>
-        <h1>Platform settings</h1>
-        <p>
-          Booking deadlines and global pricing. Each change requires fresh administrator MFA and an
-          audit reason.
-        </p>
-      </header>
-      {error && (
-        <p role="alert" className="notice-box">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p role="status" className="notice-box">
-          {message}
-        </p>
-      )}
-      {!bookingDraft || !pricingDraft ? (
-        <button onClick={() => void load().catch((cause) => setError(cause.message))}>
-          Retry loading settings
-        </button>
-      ) : (
-        <>
-          <form
-            onSubmit={(event) => review("booking", event)}
-            className="rounded-xl border p-5 space-y-3"
-          >
-            <h2>Booking deadlines</h2>
-            <p>Revision {booking.revision}. Existing bookings keep their recorded deadline.</p>
-            <label className="block">
-              Payment deadline (minutes)
-              <input
-                className="form-input block"
-                type="number"
-                min="1"
-                max="60"
-                required
-                value={bookingDraft.paymentMinutes}
-                onChange={(event) =>
-                  setBookingDraft({ ...bookingDraft, paymentMinutes: event.target.value })
-                }
-              />
-            </label>
-            <label className="block">
-              Owner approval deadline (minutes)
-              <input
-                className="form-input block"
-                type="number"
-                min="1"
-                max="60"
-                required
-                value={bookingDraft.approvalMinutes}
-                onChange={(event) =>
-                  setBookingDraft({ ...bookingDraft, approvalMinutes: event.target.value })
-                }
-              />
-            </label>
-            <label className="block">
-              Reason
-              <input
-                className="form-input block"
-                maxLength="300"
-                required
-                value={bookingDraft.reason}
-                onChange={(event) =>
-                  setBookingDraft({ ...bookingDraft, reason: event.target.value })
-                }
-              />
-            </label>
-            <button disabled={busy} type="submit">
-              Review booking change with MFA
-            </button>
-          </form>
-          <form
-            onSubmit={(event) => review("pricing", event)}
-            className="rounded-xl border p-5 space-y-3"
-          >
-            <h2>Global pricing policy</h2>
-            <p>
-              Revision {pricing.revision}. Salon overrides remain in the existing pricing policy
-              API.
-            </p>
-            <label className="block">
-              Pricing model
-              <select
-                className="form-input block"
-                value={pricingDraft.model}
-                onChange={(event) =>
-                  setPricingDraft({ ...pricingDraft, model: event.target.value })
-                }
-              >
-                <option value="CUSTOMER_PLUS_COMMISSION">Customer plus commission</option>
-                <option value="COMBINED_MINIMUM">Combined minimum</option>
-              </select>
-            </label>
-            <label className="block">
-              Payment mode
-              <select
-                className="form-input block"
-                value={pricingDraft.paymentMode}
-                onChange={(event) =>
-                  setPricingDraft({ ...pricingDraft, paymentMode: event.target.value })
-                }
-              >
-                <option value="SPLIT">Split</option>
-                <option value="FULL_ONLINE">Full online</option>
-              </select>
-            </label>
-            {numericPricing.map(([name, label, max]) => (
-              <label className="block" key={name}>
-                {label}
+    <Workspace>
+      <main className="space-y-6">
+        <header>
+          <h1>Platform settings</h1>
+          <p>
+            Booking deadlines and global pricing. Each change requires fresh administrator MFA and
+            an audit reason.
+          </p>
+        </header>
+        {error && (
+          <p role="alert" className="notice-box">
+            {error}
+          </p>
+        )}
+        {message && (
+          <p role="status" className="notice-box">
+            {message}
+          </p>
+        )}
+        {!bookingDraft || !pricingDraft ? (
+          <button onClick={() => void load().catch((cause) => setError(cause.message))}>
+            Retry loading settings
+          </button>
+        ) : (
+          <>
+            <form
+              onSubmit={(event) => review("booking", event)}
+              className="rounded-xl border p-5 space-y-3"
+            >
+              <h2>Booking deadlines</h2>
+              <p>Revision {booking.revision}. Existing bookings keep their recorded deadline.</p>
+              <label className="block">
+                Payment deadline (minutes)
                 <input
                   className="form-input block"
                   type="number"
-                  min="0"
-                  max={max}
+                  min="1"
+                  max="60"
                   required
-                  value={pricingDraft[name]}
+                  value={bookingDraft.paymentMinutes}
                   onChange={(event) =>
-                    setPricingDraft({ ...pricingDraft, [name]: event.target.value })
+                    setBookingDraft({ ...bookingDraft, paymentMinutes: event.target.value })
                   }
                 />
               </label>
-            ))}
-            <label className="block">
-              Reason
-              <input
-                className="form-input block"
-                maxLength="300"
-                required
-                value={pricingDraft.reason}
-                onChange={(event) =>
-                  setPricingDraft({ ...pricingDraft, reason: event.target.value })
-                }
-              />
-            </label>
-            <button disabled={busy} type="submit">
-              Review pricing change with MFA
-            </button>
-          </form>
-          <section>
-            <h2>Booking setting history</h2>
-            {bookingHistory.length === 0 ? (
-              <p>No changes recorded.</p>
-            ) : (
-              <ul>
-                {bookingHistory.map((item) => (
-                  <li key={item.revision}>
-                    Revision {item.revision}: {item.reason} ({item.paymentMinutes}/
-                    {item.approvalMinutes} minutes)
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-      <AdminReauthDialog
-        open={Boolean(pending)}
-        onClose={() => setPending(null)}
-        apiRequest={request}
-        onReauthenticated={(token) => void save(token)}
-      />
-    </main>
+              <label className="block">
+                Owner approval deadline (minutes)
+                <input
+                  className="form-input block"
+                  type="number"
+                  min="1"
+                  max="60"
+                  required
+                  value={bookingDraft.approvalMinutes}
+                  onChange={(event) =>
+                    setBookingDraft({ ...bookingDraft, approvalMinutes: event.target.value })
+                  }
+                />
+              </label>
+              <label className="block">
+                Reason
+                <input
+                  className="form-input block"
+                  maxLength="300"
+                  required
+                  value={bookingDraft.reason}
+                  onChange={(event) =>
+                    setBookingDraft({ ...bookingDraft, reason: event.target.value })
+                  }
+                />
+              </label>
+              <button disabled={busy} type="submit">
+                Review booking change with MFA
+              </button>
+            </form>
+            <form
+              onSubmit={(event) => review("pricing", event)}
+              className="rounded-xl border p-5 space-y-3"
+            >
+              <h2>Global pricing policy</h2>
+              <p>
+                Revision {pricing.revision}. Salon overrides remain in the existing pricing policy
+                API.
+              </p>
+              <label className="block">
+                Pricing model
+                <select
+                  className="form-input block"
+                  value={pricingDraft.model}
+                  onChange={(event) =>
+                    setPricingDraft({ ...pricingDraft, model: event.target.value })
+                  }
+                >
+                  <option value="CUSTOMER_PLUS_COMMISSION">Customer plus commission</option>
+                  <option value="COMBINED_MINIMUM">Combined minimum</option>
+                </select>
+              </label>
+              <label className="block">
+                Payment mode
+                <select
+                  className="form-input block"
+                  value={pricingDraft.paymentMode}
+                  onChange={(event) =>
+                    setPricingDraft({ ...pricingDraft, paymentMode: event.target.value })
+                  }
+                >
+                  <option value="SPLIT">Split</option>
+                  <option value="FULL_ONLINE">Full online</option>
+                </select>
+              </label>
+              {numericPricing.map(([name, label, max]) => (
+                <label className="block" key={name}>
+                  {label}
+                  <input
+                    className="form-input block"
+                    type="number"
+                    min="0"
+                    max={max}
+                    required
+                    value={pricingDraft[name]}
+                    onChange={(event) =>
+                      setPricingDraft({ ...pricingDraft, [name]: event.target.value })
+                    }
+                  />
+                </label>
+              ))}
+              <label className="block">
+                Reason
+                <input
+                  className="form-input block"
+                  maxLength="300"
+                  required
+                  value={pricingDraft.reason}
+                  onChange={(event) =>
+                    setPricingDraft({ ...pricingDraft, reason: event.target.value })
+                  }
+                />
+              </label>
+              <button disabled={busy} type="submit">
+                Review pricing change with MFA
+              </button>
+            </form>
+            <section>
+              <h2>Booking setting history</h2>
+              {bookingHistory.length === 0 ? (
+                <p>No changes recorded.</p>
+              ) : (
+                <ul>
+                  {bookingHistory.map((item) => (
+                    <li key={item.revision}>
+                      Revision {item.revision}: {item.reason} ({item.paymentMinutes}/
+                      {item.approvalMinutes} minutes)
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+        <AdminReauthDialog
+          open={Boolean(pending)}
+          onClose={() => setPending(null)}
+          apiRequest={request}
+          onReauthenticated={(token) => void save(token)}
+        />
+      </main>
+    </Workspace>
   );
 }

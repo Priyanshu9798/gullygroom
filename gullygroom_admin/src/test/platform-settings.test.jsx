@@ -4,6 +4,9 @@ import PlatformSettings from "@/features/workspace/PlatformSettings";
 import { request, setAccessToken } from "@/lib/api/client";
 
 vi.mock("@/lib/api/client", () => ({ request: vi.fn(), setAccessToken: vi.fn() }));
+vi.mock("@/features/workspace/layout", () => ({
+  Workspace: ({ children }) => <div>{children}</div>,
+}));
 vi.mock("@/features/auth/AdminMfaGate", () => ({
   AdminReauthDialog: ({ open, onReauthenticated }) =>
     open ? (
