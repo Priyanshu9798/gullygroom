@@ -154,6 +154,10 @@ class PricingService {
             Long.class,
             id
         ) + 1;
+        if (input.expectedRevision()!=null && input.expectedRevision()!=revision-1) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT,"Pricing policy changed. Refresh and retry.");
+        }
         if (id == null) {
             id = db.queryForObject(
                 """

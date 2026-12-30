@@ -51,6 +51,15 @@ class OperationsTest {
     JdbcTemplate db;
 
     @Autowired
+    PlatformBookingSettings platformBookingSettings;
+
+    @Autowired
+    PlatformSettingsController platformSettingsController;
+
+    @Autowired
+    PricingAdminController pricingAdminController;
+
+    @Autowired
     TeamService team;
 
     @Autowired
@@ -97,6 +106,76 @@ class OperationsTest {
     @AfterEach
     void clear() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void platformBookingSettingsUseV60DefaultsAuditCasAndFreshMfa() {
+        var before=platformBookingSettings.current();
+        assertThat(before.paymentMinutes()).isEqualTo(10);
+        assertThat(before.approvalMinutes()).isEqualTo(10);
+        long admin=user(UUID.randomUUID()+"@example.org","ADMIN");
+        var stale=Jwt.withTokenValue("fixture").subject(Long.toString(admin)).header("alg","RS256").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(stale,
+            List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+        var update=new PlatformBookingSettings.Update(before.revision(),10,10,"Synthetic policy review");
+        assertThatThrownBy(() -> platformSettingsController.update(stale,update))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThat(platformBookingSettings.current().revision()).isEqualTo(before.revision());
+
+        var fresh=Jwt.withTokenValue("fixture").subject(Long.toString(admin)).header("alg","RS256")
+            .claim(com.gullygroom.security.JwtTokenService.CLAIM_MFA_VERIFIED,true)
+            .claim(com.gullygroom.security.JwtTokenService.CLAIM_MFA_AUTH_TIME,System.currentTimeMillis())
+            .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(fresh,
+            List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+        var saved=platformSettingsController.update(fresh,update);
+        assertThat(saved.revision()).isEqualTo(before.revision()+1);
+        assertThat(platformBookingSettings.current().revision()).isEqualTo(saved.revision());
+        assertThat(platformBookingSettings.history()).anySatisfy(row -> {
+            assertThat(row.revision()).isEqualTo(saved.revision());
+            assertThat(row.actor()).isEqualTo(admin);
+            assertThat(row.reason()).isEqualTo("Synthetic policy review");
+        });
+        assertThatThrownBy(() -> platformBookingSettings.update(admin,update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void platformPricingRejectsStaleAdminRevisionWithoutMutation() {
+        var before=pricingService.list().stream().filter(p -> p.shopId()==null).findFirst().orElseThrow();
+        long admin=user(UUID.randomUUID()+"@example.org","ADMIN");
+        var stale=new PricingAdminController.Update(before.revision()-1,before.model(),before.paymentMode(),
+            before.customerFeePaise(),before.commissionMinimumPaise(),before.commissionRateBps(),
+            before.combinedMinimumPaise(),before.customerAllocationBps(),before.minimumServicePaise(),
+            "Synthetic stale revision");
+        assertThatThrownBy(() -> pricingService.update(null,admin,stale))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        var after=pricingService.list().stream().filter(p -> p.shopId()==null).findFirst().orElseThrow();
+        assertThat(after).isEqualTo(before);
+    }
+
+    @Test
+    void platformPricingWriteRequiresFreshAdministratorMfa() {
+        var before=pricingService.list().stream().filter(p -> p.shopId()==null).findFirst().orElseThrow();
+        long admin=user(UUID.randomUUID()+"@example.org","ADMIN");
+        var input=new PricingAdminController.Update(before.revision(),before.model(),before.paymentMode(),
+            before.customerFeePaise(),before.commissionMinimumPaise(),before.commissionRateBps(),
+            before.combinedMinimumPaise(),before.customerAllocationBps(),before.minimumServicePaise(),
+            "Synthetic MFA policy review");
+        var stale=Jwt.withTokenValue("fixture").subject(Long.toString(admin)).header("alg","RS256").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(stale,
+            List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+        assertThatThrownBy(() -> pricingAdminController.updateGlobal(stale,input))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThat(pricingService.list().stream().filter(p -> p.shopId()==null).findFirst().orElseThrow())
+            .isEqualTo(before);
+        var fresh=Jwt.withTokenValue("fixture").subject(Long.toString(admin)).header("alg","RS256")
+            .claim(com.gullygroom.security.JwtTokenService.CLAIM_MFA_VERIFIED,true)
+            .claim(com.gullygroom.security.JwtTokenService.CLAIM_MFA_AUTH_TIME,System.currentTimeMillis())
+            .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(fresh,
+            List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"))));
+        assertThat(pricingAdminController.updateGlobal(fresh,input).revision()).isEqualTo(before.revision()+1);
     }
 
     TeamService.Profile profile() {

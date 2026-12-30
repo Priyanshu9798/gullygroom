@@ -15,6 +15,7 @@ const Login = lazy(() =>
 const FinanceDashboard = lazy(() => import("@/features/workspace/FinanceDashboard"));
 const CampaignDashboard = lazy(() => import("@/features/workspace/CampaignDashboard"));
 const SecuritySettings = lazy(() => import("@/features/workspace/SecuritySettings"));
+const PlatformSettings = lazy(() => import("@/features/workspace/PlatformSettings"));
 
 type TitledRouteProps = {
   title: string;
@@ -93,6 +94,7 @@ export function AdminRoutes() {
           }
         />
         <Route path="/admin/security" element={<RequireRole role="ADMIN"><TitledRoute title="Account & security"><SecuritySettings /></TitledRoute></RequireRole>} />
+        <Route path="/admin/platform-settings" element={<RequireRole role="ADMIN"><TitledRoute title="Platform settings"><PlatformSettings /></TitledRoute></RequireRole>} />
         <Route
           path="/admin/campaigns"
           element={

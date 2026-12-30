@@ -1,0 +1,38 @@
+name,disposition,category,reason,gate
+ADMIN_BOOTSTRAP_ENABLED,REMOVE_AFTER_VERIFICATION,redundant default,false is the existing source default,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+AUTH_COOKIE_NAME,RETAIN,credential/security/operational control,V59 session isolation,Review when the relevant provider or security policy changes
+AUTH_COOKIE_SAME_SITE,RETAIN,credential/security/operational control,cross-domain cookie policy,Review when the relevant provider or security policy changes
+AUTH_COOKIE_SECURE,RETAIN,credential/security/operational control,secure cookie policy,Review when the relevant provider or security policy changes
+BOOKING_APPROVAL_MINUTES,REMOVE_AFTER_VERIFICATION,database-backed business policy,V60 platform_booking_settings.approval_minutes replaces 10-minute environment setting,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+BOOKING_EMAIL_ENABLED,REMOVE_AFTER_VERIFICATION,redundant fail-closed default,false is the existing source default,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+BOOKING_FEE_ADDITIONAL,RETAIN,business compatibility control,used in booking quote representation; do not expose or remove until its business semantics are reviewed,Review alongside pricing policy before any future change
+BOOKING_FEE_PAISE,REMOVE_AFTER_VERIFICATION,unused,no application source reference; pricing_policies is authoritative,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+BOOKING_PAYMENT_MINUTES,REMOVE_AFTER_VERIFICATION,database-backed business policy,V60 platform_booking_settings.payment_minutes replaces 10-minute environment setting,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+BOOKING_TEST_REFUNDS,REMOVE_AFTER_VERIFICATION,redundant fail-closed default,false is the existing source default,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+CORS_ALLOWED_ORIGINS,RETAIN,credential/security/operational control,authorized domain allowlist,Review when the relevant provider or security policy changes
+DB_PASSWORD,RETAIN,credential/security/operational control,database credential,Review when the relevant provider or security policy changes
+DB_URL,RETAIN,credential/security/operational control,Development database identity,Review when the relevant provider or security policy changes
+DB_USERNAME,RETAIN,credential/security/operational control,database role,Review when the relevant provider or security policy changes
+DOCUMENT_STORAGE_ENABLED,REMOVE_AFTER_VERIFICATION,redundant fail-closed default,false is the existing source default,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+EMAIL_PROVIDER,RETAIN,credential/security/operational control,operator non-sending provider guard,Review when the relevant provider or security policy changes
+JWT_AUDIENCE,RETAIN,credential/security/operational control,token audience,Review when the relevant provider or security policy changes
+JWT_ISSUER,RETAIN,credential/security/operational control,token issuer,Review when the relevant provider or security policy changes
+JWT_PRIVATE_KEY_PEM,RETAIN,credential/security/operational control,JWT private key,Review when the relevant provider or security policy changes
+JWT_PUBLIC_KEY_PEM,RETAIN,credential/security/operational control,JWT verification key,Review when the relevant provider or security policy changes
+MEDIA_CLEANUP_ENABLED,REMOVE_AFTER_VERIFICATION,redundant fail-closed default,false follows disabled media ingestion,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+MEDIA_DELIVERY_ENABLED,RETAIN,credential/security/operational control,false differs from source true default,Review when the relevant provider or security policy changes
+MEDIA_INGESTION_ENABLED,REMOVE_AFTER_VERIFICATION,redundant fail-closed default,false is the existing source default,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+MFA_ENCRYPTION_KEY,RETAIN,credential/security/operational control,MFA credential encryption key,Review when the relevant provider or security policy changes
+OTP_HMAC_SECRET,RETAIN,credential/security/operational control,OTP security key,Review when the relevant provider or security policy changes
+REDIS_HOST,RETAIN,credential/security/operational control,isolated V59 Redis identity,Review when the relevant provider or security policy changes
+REDIS_PASSWORD,RETAIN,credential/security/operational control,Redis credential,Review when the relevant provider or security policy changes
+REDIS_PORT,REMOVE_AFTER_VERIFICATION,fixed technical default,application-prod.yml now defaults to 6379,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+SERVER_ADDRESS,REMOVE_AFTER_VERIFICATION,overridden at startup,start-zoho.sh forces loopback Tomcat bind,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+SERVER_PORT,REMOVE_AFTER_VERIFICATION,overridden at startup,start-zoho.sh forces Tomcat 8080; Nginx listens on Catalyst port,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+SMS_ENABLED,REMOVE_AFTER_VERIFICATION,redundant fail-closed default,false is the existing source default,"V60 hosted migration, candidate backend and Admin Settings acceptance; remove only on Development after readback"
+SPRING_DATA_REDIS_SSL_ENABLED,RETAIN,credential/security/operational control,TLS requirement,Review when the relevant provider or security policy changes
+SPRING_DATA_REDIS_USERNAME,RETAIN,credential/security/operational control,Redis account identity,Review when the relevant provider or security policy changes
+SPRING_FLYWAY_ENABLED,RETAIN,credential/security/operational control,hosted migration guard,Review when the relevant provider or security policy changes
+SPRING_MAIN_LAZY_INITIALIZATION,RETAIN,credential/security/operational control,current startup policy not established for other environments,Review when the relevant provider or security policy changes
+SPRING_PROFILES_ACTIVE,RETAIN,credential/security/operational control,production security profile guard,Review when the relevant provider or security policy changes
+STAFF_INVITATION_ENCRYPTION_KEY_BASE64,RETAIN,credential/security/operational control,invitation secret,Review when the relevant provider or security policy changes

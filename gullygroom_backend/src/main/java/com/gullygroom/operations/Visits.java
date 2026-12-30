@@ -6,6 +6,7 @@ import java.sql.Timestamp;
 import java.time.*;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ class Visits {
     private final PricingService pricing;
     private final OfferCampaigns offers;
     private final SalonOffers salonOffers;
+    private PlatformBookingSettings platformSettings;
 
     Visits(SalonAccess a, Allocation availability, VisitActions actions, PricingService pricing, OfferCampaigns offers, SalonOffers salonOffers) {
         this.a = a;
@@ -116,11 +118,16 @@ class Visits {
         );
     }
 
-    @Value("${BOOKING_PAYMENT_MINUTES:10}")
-    int payMinutes;
+    @Autowired
+    void setPlatformSettings(PlatformBookingSettings platformSettings) {
+        this.platformSettings = platformSettings;
+    }
 
-    @Value("${BOOKING_APPROVAL_MINUTES:10}")
-    int approvalMinutes;
+    private PlatformBookingSettings.Snapshot bookingSettings() {
+        // Direct unit fixtures do not wire Spring. Production always injects the DB-backed service.
+        return platformSettings == null ? new PlatformBookingSettings.Snapshot(1, 10, 10)
+            : platformSettings.current();
+    }
 
     @Value("${app.request-limits.max-visit-page:1000}")
     int maxVisitPage = 1000;
@@ -311,7 +318,7 @@ class Visits {
             hash(h),
             r.additional(),
             Timestamp.from(p.start()),
-            instant ? payMinutes : approvalMinutes
+            instant ? bookingSettings().paymentMinutes() : bookingSettings().approvalMinutes()
         );
         snapshot(h.id(), r);
         offers.reserve(r.offerCampaignId(),user,h.id(),r.offerSavingsPaise());
@@ -551,7 +558,7 @@ class Visits {
         @PathVariable String action,
         @RequestBody(required = false) Decision body
     ) {
-        return actions.apply(id, action, body, payMinutes);
+        return actions.apply(id, action, body, bookingSettings().paymentMinutes());
     }
 
     static boolean captured(Map<?, ?> pay, String order, int token) {

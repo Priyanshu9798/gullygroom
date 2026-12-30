@@ -75,6 +75,7 @@ const adminLinks = [
         { to: "/admin/finance", name: "Finance & settlement", icon: ShieldCheck },
         { to: "/admin/campaigns", name: "Offers & referrals", icon: ClipboardList },
         { to: "/admin/security", name: "Security", icon: ShieldCheck },
+        { to: "/admin/platform-settings", name: "Platform settings", icon: Settings },
       ]
     : []),
 ];

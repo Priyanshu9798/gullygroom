@@ -1,0 +1,47 @@
+{
+  "OperationsTest": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "platformPricingWriteRequiresFreshAdministratorMfa",
+      "platformPricingRejectsStaleAdminRevisionWithoutMutation",
+      "platformBookingSettingsUseV60DefaultsAuditCasAndFreshMfa",
+      "platformPromotionExcludesCommissionWaiverAndOtherRoles"
+    ]
+  },
+  "PlatformBookingSettingsCacheTest": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "cacheExpiresAndDatabaseFailureDoesNotServeStaleBusinessPolicy"
+    ]
+  },
+  "PlatformBookingMigrationTest": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "cases": [
+      "additiveV59ToV60UpgradePreservesExistingSchemaAndValidates"
+    ]
+  },
+  "admin": {
+    "platform_settings_vitest": {
+      "tests": 2,
+      "failed": 0
+    },
+    "typecheck": "passed",
+    "development_build": "passed"
+  },
+  "migration": {
+    "from": "V59",
+    "to": "V60",
+    "postgresql": "18.7",
+    "strict_validation": "passed",
+    "hosted_applied": false
+  }
+}

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
+import com.gullygroom.auth.mfa.AdminMfaService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 class PricingAdminController {
 
     record Update(
+        @PositiveOrZero Long expectedRevision,
         @NotNull PricingEngine.Model model,
         @NotNull PricingEngine.PaymentMode paymentMode,
         @PositiveOrZero @Max(100_000_000) long customerFeePaise,
@@ -37,9 +39,11 @@ class PricingAdminController {
     ) {}
 
     private final PricingService pricing;
+    private final AdminMfaService mfa;
 
-    PricingAdminController(PricingService pricing) {
+    PricingAdminController(PricingService pricing, AdminMfaService mfa) {
         this.pricing = pricing;
+        this.mfa = mfa;
     }
 
     @GetMapping
@@ -60,6 +64,7 @@ class PricingAdminController {
         @AuthenticationPrincipal Jwt jwt,
         @Valid @RequestBody Update input
     ) {
+        mfa.requireFreshMfa(jwt);
         return pricing.update(null, Long.parseLong(jwt.getSubject()), input);
     }
 
@@ -69,6 +74,7 @@ class PricingAdminController {
         @PathVariable long shopId,
         @Valid @RequestBody Update input
     ) {
+        mfa.requireFreshMfa(jwt);
         return pricing.update(shopId, Long.parseLong(jwt.getSubject()), input);
     }
 }
