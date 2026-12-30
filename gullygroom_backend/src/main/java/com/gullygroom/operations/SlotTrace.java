@@ -22,6 +22,8 @@ public final class SlotTrace {
 
     static void begin() { active.set(new SlotTrace()); }
 
+    static boolean active() { return active.get()!=null; }
+
     static void controllerEntered() {
         SlotTrace trace = active.get();
         if (trace == null) return;

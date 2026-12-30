@@ -52,26 +52,28 @@ class ScheduleService {
 
     List<Window> hours(long shop, int weekday, LocalDate date) {
         if (date != null) {
-            var specials = SlotTrace.query("holiday", () -> access.db.query(
+            record HourRow(int priority,Window window) {}
+            var rows = SlotTrace.query("business_hours_query", () -> access.db.query(
                 """
-                select closed,special_open_time,special_close_time from shop_holidays
-                where shop_id=? and ? between start_date and end_date order by closed desc,start_date desc
+                select priority,kind,starts,ends from (
+                  select 0 priority,case when closed then 'OFF' else 'SHIFT' end kind,
+                    special_open_time starts,special_close_time ends,closed,start_date
+                  from shop_holidays where shop_id=? and ? between start_date and end_date
+                  union all
+                  select 1 priority,'SHIFT' kind,i.start_time starts,i.end_time ends,false closed,null::date start_date
+                  from shop_business_hours h join shop_business_intervals i on h.id=i.business_hour_id
+                  where h.shop_id=? and h.day_of_week=? and not h.closed
+                ) hours order by priority,closed desc,start_date desc,starts
                 """,
-                (rs, n) ->
-                    new Window(
-                        weekday,
-                        date,
-                        rs.getBoolean(1) ? "OFF" : "SHIFT",
-                        null,
-                        rs.getObject(2, LocalTime.class),
-                        rs.getObject(3, LocalTime.class)
-                    ),
-                shop,
-                date
+                (rs, n) -> new HourRow(rs.getInt("priority"),new Window(weekday,date,rs.getString("kind"),null,
+                    rs.getObject("starts",LocalTime.class),rs.getObject("ends",LocalTime.class))),
+                shop,date,shop,weekday
             ));
-            if (!specials.isEmpty()) return specials.getFirst().kind.equals("OFF")
-                ? List.of()
-                : List.of(specials.getFirst());
+            if (rows.isEmpty()) return List.of();
+            if ("OFF".equals(rows.getFirst().window().kind())) return List.of();
+            // The first dated holiday overrides recurring business intervals.
+            if (rows.getFirst().priority()==0) return List.of(rows.getFirst().window());
+            return rows.stream().map(HourRow::window).toList();
         }
         return SlotTrace.query("business_hours_query", () -> access.db.query(
             """

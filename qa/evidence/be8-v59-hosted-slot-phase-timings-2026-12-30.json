@@ -1,0 +1,13 @@
+{
+  "source": "operator-supplied Catalyst Development AppSail slot_timing lines, 30 December 2026",
+  "deployment_id": "75931000000144025",
+  "samples": [
+    {"correlation_id":"be8-slot-aaf0d6a424b4477e98f6","status":200,"request_ms":4815,"observed_query_count":14,"redis_ms":6,"pre_controller_ms":1068,"allocation_ms":2504,"eligibility_ms":733,"transaction_observed_ms":3731},
+    {"correlation_id":"be8-slot-c85b731f64e040f8b6c7","status":200,"request_ms":4639,"observed_query_count":14,"redis_ms":8,"pre_controller_ms":990,"allocation_ms":2431,"eligibility_ms":728,"transaction_observed_ms":3646},
+    {"correlation_id":"be8-slot-8fab1a0e125a465da4f8","status":200,"request_ms":4629,"observed_query_count":14,"redis_ms":6,"pre_controller_ms":984,"allocation_ms":2428,"eligibility_ms":727,"transaction_observed_ms":3641},
+    {"correlation_id":"be8-slot-5803783e9d79455fadb2","status":200,"request_ms":4369,"observed_query_count":14,"redis_ms":7,"pre_controller_ms":738,"allocation_ms":2420,"eligibility_ms":723,"transaction_observed_ms":3628},
+    {"correlation_id":"be8-slot-89f153c1576846c7a23c","status":200,"request_ms":4417,"observed_query_count":14,"redis_ms":6,"pre_controller_ms":741,"allocation_ms":2454,"eligibility_ms":727,"transaction_observed_ms":3668}
+  ],
+  "observed_individual_query_ms": "typically 240-257",
+  "interpretation": "Cross-region database round trips dominate; Redis is not the bottleneck. Nested phase timings overlap and must not be summed. Connection acquisition and pre-controller query breakdown were not measured separately."
+}

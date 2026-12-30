@@ -1,0 +1,14 @@
+{
+  "environment": "disposable PostgreSQL 18.7 Testcontainers",
+  "operator_hosted_baseline": {"samples": 5, "status_200": 5, "observed_query_count": 14, "per_query_ms": "about 240-257", "redis_ms": "6-8"},
+  "tests": [
+    {"run": "initial batch", "count": 5, "failures": 0, "errors": 0, "skipped": 0},
+    {"run": "combined context parity", "count": 4, "failures": 0, "errors": 0, "skipped": 0},
+    {"run": "staff inventory setup attempt", "count": 4, "failures": 0, "errors": 1, "reason": "test fixture tried to create a duplicate Cut service; no application failure established"},
+    {"run": "corrected two-service parity", "count": 1, "failures": 0, "errors": 0, "skipped": 0}
+  ],
+  "slot_path_observed_query_count_after_batch": 7,
+  "local_parity": "traced two-service search equals existing search",
+  "hosted_latency_target": "not yet measured for this candidate",
+  "provider_transactions": "none"
+}

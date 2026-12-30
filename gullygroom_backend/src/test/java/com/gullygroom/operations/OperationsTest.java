@@ -630,6 +630,36 @@ class OperationsTest {
     }
 
     @Test
+    void batchedSlotPreviewEligibilityMatchesLockedReservationDecision() {
+        prepare();
+        db.update("update shops set introduction_started_at=now() where id=?",shop);
+        long buyer=user(slug + "-waiver-preview@example.invalid", "CUSTOMER");
+        var pricing=new PricingService(db);
+        assertThat(pricing.introductoryEligibilityPreview(shop,buyer))
+            .isEqualTo(pricing.introductoryEligibility(shop,buyer));
+        login(buyer);
+        visits.hold(request(false));
+        assertThat(pricing.introductoryEligibilityPreview(shop,buyer))
+            .isEqualTo(pricing.introductoryEligibility(shop,buyer));
+    }
+
+    @Test
+    void tracedSlotContextAndBusyRangesMatchRegularSearch() {
+        prepare();
+        long extra=((Number)catalog.save(shop,null,new CatalogService.Item(
+            "Trim","Description","HAIR",BigDecimal.TEN,30,5,true,1,"ACTIVE",null)).get("id")).longValue();
+        assignments.assign(shop,staff,extra,new AssignmentService.Link(null,null,true,null));
+        login(user(slug + "-traced-slot@example.invalid", "CUSTOMER"));
+        var input=new Visits.Search(new Allocation.Pick(shop,0,0,List.of(sid,extra),Allocation.Mode.AUTO,(Instant)null),
+            bookingTime().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate());
+        var regular=visits.slots(input);
+        assertThat(regular).isNotEmpty();
+        SlotTrace.begin();
+        try { assertThat(visits.slots(input)).isEqualTo(regular); }
+        finally { SlotTrace.finish(200); }
+    }
+
+    @Test
     void partialLeave() {
         prepare();
         db.update("update shop_staff set user_id=? where id=?", customer, staff);

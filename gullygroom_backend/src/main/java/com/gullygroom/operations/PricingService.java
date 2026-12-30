@@ -71,7 +71,20 @@ class PricingService {
     // Slot previews have no reservation side effect. The hold path above still serializes
     // waiver decisions against the shop row before it writes the pricing snapshot.
     IntroductoryEligibility introductoryEligibilityPreview(long shop, long customer) {
-        return introductoryEligibilityAfterLock(shop,customer);
+        var row=SlotTrace.query("eligibility_preview", () -> db.queryForMap("""
+            select
+              not exists(select 1 from gg_visits v where v.customer=?
+                and v.state not in ('EXPIRED','DECLINED','CANCELLED')) first_customer_booking,
+              (s.introduction_started_at>now()-interval '30 days') salon_active,
+              case when s.introduction_started_at>now()-interval '30 days' then
+                (select count(*) from gg_visits v where v.shop=s.id
+                  and v.pricing_salon_commission_waived
+                  and v.state in ('PAY','REQUESTED','CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE'))
+              else 0 end reserved
+            from shops s where s.id=?
+            """,customer,shop));
+        return new IntroductoryEligibility(Boolean.TRUE.equals(row.get("first_customer_booking")),
+            Boolean.TRUE.equals(row.get("salon_active")),((Number)row.get("reserved")).longValue());
     }
 
     private IntroductoryEligibility introductoryEligibilityAfterLock(long shop, long customer) {
@@ -231,7 +244,7 @@ class PricingService {
         );
     }
 
-    private static PricingEngine.Policy policy(
+    static PricingEngine.Policy policy(
         long id,
         Long shopId,
         long revision,
