@@ -1,0 +1,32 @@
+[
+  {
+    "check": "slots_visible",
+    "count": 1,
+    "api": [
+      {
+        "path": "/visits/slots",
+        "status": 200
+      }
+    ],
+    "overflow": false,
+    "js_errors": []
+  },
+  {
+    "check": "booking_navigation",
+    "path": "/account/bookings",
+    "hold_responses": [
+      {
+        "path": "/visits",
+        "status": 200
+      }
+    ],
+    "js_errors": []
+  },
+  {
+    "check": "database_postcheck",
+    "state": "REQUESTED",
+    "token": 0,
+    "shop": 1,
+    "customer_visit_count": 1
+  }
+]

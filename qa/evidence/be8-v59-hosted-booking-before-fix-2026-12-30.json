@@ -1,0 +1,59 @@
+[
+  {
+    "actor": "owner_a",
+    "check": "csrf",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "check": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_a",
+    "check": "csrf",
+    "status": 200
+  },
+  {
+    "actor": "customer_a",
+    "check": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_b",
+    "check": "csrf",
+    "status": 200
+  },
+  {
+    "actor": "customer_b",
+    "check": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "check": "staff_before",
+    "status": 200,
+    "count": 2
+  },
+  {
+    "actor": "owner_a",
+    "check": "existing_self_staff",
+    "status": 200,
+    "staff_id": 2
+  },
+  {
+    "actor": "owner_a",
+    "check": "saved_schedule",
+    "status": 200,
+    "window_count": 7
+  },
+  {
+    "actor": "customer_a",
+    "check": "slots",
+    "status": 503,
+    "count": null,
+    "date": "2027-01-02",
+    "error_type": null,
+    "error_title": null
+  }
+]

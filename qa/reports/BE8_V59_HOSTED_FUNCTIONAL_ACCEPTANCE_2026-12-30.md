@@ -1,5 +1,7 @@
 # BE.8 hosted Development functional acceptance — 30 December 2026
 
+**Continuation:** The slot lookup and Admin workspace logout defects below were fixed and retested later the same day. See `BE8_V59_HOSTED_DEFECT_FIXES_2026-12-30.md` for current deployment identities and results. The findings below preserve the pre-fix evidence.
+
 Scope: existing V59 AppSail deployment `75931000000136414`, Customer Slate build `26956000000009155`, Admin Slate build `26956000000012217`, and isolated Development `neondb_v59`. Existing V50 `neondb`, Cloudflare routing, and Production were not changed. Six synthetic, email-verified accounts (Customer A/B, Owner A/B, Staff, Admin) were inserted only after a guarded V59/empty-database check. Passwords are in a local DPAPI vault, not this repository. Provider dispatch remained non-sending; no real financial transaction occurred.
 
 ## Actual results

@@ -1,0 +1,33 @@
+{
+  "database": "neondb_v59",
+  "invitation_jobs": [
+    [
+      "INVITE",
+      "REVIEW",
+      1
+    ],
+    [
+      "OWNER_JOINED",
+      "REVIEW",
+      1
+    ],
+    [
+      "STAFF_JOINED",
+      "REVIEW",
+      1
+    ]
+  ],
+  "booking_inbox": [
+    [
+      "REQUESTED",
+      "PENDING",
+      2
+    ]
+  ],
+  "visits": [
+    [
+      "REQUESTED",
+      1
+    ]
+  ]
+}

@@ -34,7 +34,7 @@
         "status": 200
       }
     ],
-    "body_excerpt": "ADMIN WORKSPACE\n\nOverview\nApprovals\nSalons\nUsers\nOperations\nFinance & settlement\nOffers & referrals\nSecurity\nADMINISTRATOR WORKSPACE\nPlatform overview\n\nPlatform oversight \u00b7 Review "
+    "body_excerpt": "Admin navigation\nADMINISTRATOR WORKSPACE\nPlatform overview\n\nPlatform oversight \u00b7 Review salon applications, operations, and user access.\n\nAction centre\nOpen approvals\n\n0 pending sa"
   },
   {
     "actor": "admin",
@@ -46,11 +46,30 @@
       "Platform overview"
     ],
     "visible_signout_count": 0,
-    "body_excerpt": "ADMIN WORKSPACE\n\nOverview\nApprovals\nSalons\nUsers\nOperations\nFinance & settlement\nOffers & referrals\nSecurity\nADMINISTRATOR WORKSPACE\nPlatform overview\n\nPlatform oversight \u00b7 Review "
+    "body_excerpt": "Admin navigation\nADMINISTRATOR WORKSPACE\nPlatform overview\n\nPlatform oversight \u00b7 Review salon applications, operations, and user access.\n\nAction centre\nOpen approvals\n\n0 pending sa"
   },
   {
     "actor": "admin",
-    "check": "logout_button_missing",
-    "url_path": "/admin/dashboard"
+    "check": "mobile_navigation_open",
+    "visible_signout_count": 1
+  },
+  {
+    "actor": "admin",
+    "check": "logout_redirect",
+    "url_path": "/login",
+    "js_errors": [],
+    "logout_responses": [
+      {
+        "path": "/auth/logout",
+        "status": 204
+      }
+    ],
+    "body_excerpt": ""
+  },
+  {
+    "actor": "admin",
+    "check": "protected_after_logout",
+    "url_path": "/login?next=%2Fadmin%2Fdashboard",
+    "dashboard_visible": false
   }
 ]

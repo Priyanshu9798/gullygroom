@@ -50,9 +50,10 @@
   {
     "actor": "customer_a",
     "check": "slots",
-    "status": 503,
-    "count": null,
+    "status": 200,
+    "count": 31,
     "date": "2027-01-02",
+    "elapsed_ms": 4253,
     "error_type": null,
     "error_title": null
   }
