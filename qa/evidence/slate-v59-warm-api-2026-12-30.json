@@ -1,0 +1,92 @@
+[
+  {
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "type": "application/json",
+    "json": true,
+    "cors": "https://gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/shops",
+    "status": 200,
+    "type": "application/json",
+    "json": true,
+    "cors": "https://gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/auth/csrf",
+    "status": 200,
+    "type": "application/json",
+    "json": true,
+    "cors": "https://gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/users/me",
+    "status": 401,
+    "type": "application/problem+json",
+    "json": true,
+    "cors": "https://gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/admin/mfa/status",
+    "status": 401,
+    "type": "application/problem+json",
+    "json": true,
+    "cors": "https://gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "type": "application/json",
+    "json": true,
+    "cors": "https://admin-gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/shops",
+    "status": 200,
+    "type": "application/json",
+    "json": true,
+    "cors": "https://admin-gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/auth/csrf",
+    "status": 200,
+    "type": "application/json",
+    "json": true,
+    "cors": "https://admin-gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/users/me",
+    "status": 401,
+    "type": "application/problem+json",
+    "json": true,
+    "cors": "https://admin-gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  },
+  {
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/admin/mfa/status",
+    "status": 401,
+    "type": "application/problem+json",
+    "json": true,
+    "cors": "https://admin-gullygroom.anonymouschat.online",
+    "csrf_cookie": true
+  }
+]

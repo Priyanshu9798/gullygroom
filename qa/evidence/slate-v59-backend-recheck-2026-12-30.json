@@ -1,0 +1,164 @@
+[
+  {
+    "cycle": 0,
+    "origin": "https://gullygroom-backend-50048924081.development.catalystappsail.in",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 1737,
+    "content_type": "application/json",
+    "body": "{\"status\":\"UP\"}"
+  },
+  {
+    "cycle": 0,
+    "origin": "https://gullygroom-backend-50048924081.development.catalystappsail.in",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 951,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:38:30.633668909Z\",\"correlationId\":\"dc57d3f7-d"
+  },
+  {
+    "cycle": 0,
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 1249,
+    "content_type": "application/json",
+    "body": "{\"status\":\"UP\"}"
+  },
+  {
+    "cycle": 0,
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 2153,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:38:33.924335326Z\",\"correlationId\":\"33a26680-a"
+  },
+  {
+    "cycle": 0,
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 1054,
+    "content_type": "text/html",
+    "body": "<!doctype html>\r\n<html lang=\"en\">\r\n  <head>\n    <meta name=\"gg-revision\" content=\"unknown\">\n\r\n    <meta charset=\"UTF-8\" />\r\n    <meta name=\"viewport\" content=\"w"
+  },
+  {
+    "cycle": 0,
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 1101,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:38:36.132009728Z\",\"correlationId\":\"a7acae91-f"
+  },
+  {
+    "cycle": 1,
+    "origin": "https://gullygroom-backend-50048924081.development.catalystappsail.in",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 629,
+    "content_type": "application/json",
+    "body": "{\"status\":\"UP\"}"
+  },
+  {
+    "cycle": 1,
+    "origin": "https://gullygroom-backend-50048924081.development.catalystappsail.in",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 852,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:38:45.677875684Z\",\"correlationId\":\"0be6ffba-4"
+  },
+  {
+    "cycle": 1,
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 1217,
+    "content_type": "application/json",
+    "body": "{\"status\":\"UP\"}"
+  },
+  {
+    "cycle": 1,
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 1253,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:38:48.043887317Z\",\"correlationId\":\"cce4c94c-e"
+  },
+  {
+    "cycle": 1,
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 542,
+    "content_type": "text/html",
+    "body": "<!doctype html>\r\n<html lang=\"en\">\r\n  <head>\n    <meta name=\"gg-revision\" content=\"unknown\">\n\r\n    <meta charset=\"UTF-8\" />\r\n    <meta name=\"viewport\" content=\"w"
+  },
+  {
+    "cycle": 1,
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 1063,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:38:49.692596640Z\",\"correlationId\":\"ac0a36f3-c"
+  },
+  {
+    "cycle": 2,
+    "origin": "https://gullygroom-backend-50048924081.development.catalystappsail.in",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 615,
+    "content_type": "application/json",
+    "body": "{\"status\":\"UP\"}"
+  },
+  {
+    "cycle": 2,
+    "origin": "https://gullygroom-backend-50048924081.development.catalystappsail.in",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 593,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:38:58.959627174Z\",\"correlationId\":\"edeea0f0-9"
+  },
+  {
+    "cycle": 2,
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 821,
+    "content_type": "application/json",
+    "body": "{\"status\":\"UP\"}"
+  },
+  {
+    "cycle": 2,
+    "origin": "https://gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 1545,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:39:01.218315436Z\",\"correlationId\":\"ab0cc8f2-3"
+  },
+  {
+    "cycle": 2,
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/actuator/health/readiness",
+    "status": 200,
+    "ms": 546,
+    "content_type": "text/html",
+    "body": "<!doctype html>\r\n<html lang=\"en\">\r\n  <head>\n    <meta name=\"gg-revision\" content=\"unknown\">\n\r\n    <meta charset=\"UTF-8\" />\r\n    <meta name=\"viewport\" content=\"w"
+  },
+  {
+    "cycle": 2,
+    "origin": "https://admin-gullygroom.anonymouschat.online",
+    "path": "/api/v1/status",
+    "status": 200,
+    "ms": 1312,
+    "content_type": "application/json",
+    "body": "{\"service\":\"GullyGroom API\",\"apiVersion\":\"v1\",\"status\":\"UP\",\"schemaVersion\":\"module-01\",\"timestamp\":\"2026-12-30T12:39:03.114289888Z\",\"correlationId\":\"10003e7c-e"
+  }
+]
