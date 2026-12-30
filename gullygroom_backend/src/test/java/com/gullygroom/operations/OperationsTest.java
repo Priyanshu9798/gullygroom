@@ -274,6 +274,23 @@ class OperationsTest {
     }
 
     @Test
+    void staffMembershipAndInvitationHttpRejectWrongRolesWithoutChangingInvitations() throws Exception {
+        invites.send(shop, address, null, null);
+        long outsider = user(slug + "-outsider@example.org", "CUSTOMER");
+        Integer before = db.queryForObject("select count(*) from staff_invitations where shop_id=?", Integer.class, shop);
+
+        mvc.perform(get("/api/v1/staff/memberships")
+            .with(documentUser(outsider, "CUSTOMER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/staff/invitations")
+            .with(documentUser(outsider, "CUSTOMER"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/staff/invitations")
+            .with(documentUser(owner, "OWNER"))).andExpect(status().isForbidden());
+
+        assertThat(db.queryForObject("select count(*) from staff_invitations where shop_id=?", Integer.class, shop))
+            .isEqualTo(before);
+    }
+
+    @Test
     void joiningRevokesOtherSalons() {
         invites.send(shop, address, null, null);
         var first = answer();

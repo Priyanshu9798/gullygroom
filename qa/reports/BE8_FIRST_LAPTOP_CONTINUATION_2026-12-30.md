@@ -1,0 +1,51 @@
+# BE.8 first-laptop continuation, 30 December 2026
+
+## Baseline and limits
+
+`origin` is `https://github.com/Priyanshu9798/gullygroom.git`; remote `verification/be8-local-acceptance` resolved to `1f8e3c7725df9961a357cf94a763d6fcb7c4ebeb`. An isolated, clean detached worktree at that commit was used for this audit. The original checkout remains on `checkpoint/pv2-pv7-source-freeze` at `4d2a5a5`, with its pre-existing modified and untracked files untouched. No merge, push, deployment, migration or payment transaction occurred.
+
+The handoff reports 399/399 backend, 180/180 customer and 155/155 admin tests, clean lint/typecheck/builds, V1-V59 and V58-to-V59 migrations, connected browser journeys, backup/restore and concurrency. These results are retained as reported evidence; no full regression was repeated on this limited-RAM laptop. The reconciliation CSV and canonical register agree: 60 open entries, 32 production blockers. GG-OUT-018 and -055 stay closed. BE.8 remains incomplete.
+
+The complete route matrix has 219 rows: 90 GET, 84 POST, 22 PUT, 12 DELETE and 11 PATCH. Priorities are 112 TENANT_STATE, 44 FINANCIAL_AUTH and 63 GENERAL. All 219 acceptance states are PARTIAL. All 129 non-GET authorized-write fields are NOT_PROBED. Existing MockMvc, browser and 219-route anonymous/wrong-role HTTP evidence does not establish authorized writes, cross-customer isolation, persisted effects, revocation, fresh MFA or financial idempotency. Generic wrong-role 400/410/415 responses remain inconclusive.
+
+## Classification of every open register item
+
+Each ID appears once below. A class indicates the next useful work location; it does not alter the canonical status or priority.
+
+| Class | IDs | Next action and acceptance evidence |
+| --- | --- | --- |
+| A. Lightweight source corrections | 003, 012, 013, 020, 060, 061 | Map server-controlled DTO fields; add fixed-label business/security metrics and Redis alerts; inspect duplicate frontend requests; finish financial notification exception scope and provider crash-gap handling. Accept with focused tests, response review and DB assertions. |
+| B. Remaining local runtime verification | 002, 008, 019, 048, 052, 053, 054, 056, 057, 058, 059, 062 | Complete high-risk tenant/DTO and write HTTP cases first; bounded failure and concurrency runs; cold browser/network, keyboard and screen-reader checks; connected frontend/payment-status checks; notification migration, consent, OTP and template capture. Record route-specific HTTP, denied foreign actor and unchanged DB, valid writes and expected state. Use a stronger host for resource-heavy cases. |
+| C. Hosted Development acceptance | 001, 004, 005, 009, 010, 011, 014, 015, 016, 017, 037, 038 | Verify deployed session revocation, MFA, edge and storage policies, Razorpay Test Mode, backup/restore, reconciliation, alert delivery and bounded hosted performance on synthetic accounts. Require separate approval before any hosted mutation, payment, migration or configuration change. |
+| D. Production-only release gates | 006, 007, 040, 049, 051 | Scan the exact release image and prove CI provenance; complete staged release acceptance, owner visual approval and public asset rights. Require reviewed artifacts and explicit release approval. No Production access in this continuation. |
+| E. Optional or deferred | 021-036, 039, 041-047, 050 | Frontend quality and redesign, resource benchmarks needing more RAM, conditional architecture and model-rights/WebGL comparison. Keep deferred until blocker work is complete or a separate decision is made. |
+
+## Focused API acceptance order
+
+1. **Authentication, role transitions and tenant writes (001-003, 056, 062).** Reuse disposable PostgreSQL/Redis and synthetic Customer A/B, Owner A/B, STAFF and allowlisted ADMIN. For each selected mapping record authorized status and response fields, foreign actor status, pre/post DB state, forbidden DTO fields, CSRF and revocation behavior. Start with session revocation, staff memberships/invitations and booking mutations. A 400 from a generic invalid request does not count as authorization denial.
+2. **Booking, payments and finance (008-010, 060-062).** Run valid authorized booking/payment/refund/settlement requests with provider mocks locally. Check one-winner concurrency, idempotency keys, journals, visit-scoped deduplication, provider timeout/crash gaps, notification outbox and retry. Keep live Razorpay Test Mode transactions for separately approved hosted acceptance.
+3. **Fresh administrator MFA and notifications (004, 057-061).** Exercise enrollment/recovery with a new synthetic admin, then role denial and preserved audit/financial history. Capture email templates, invitation OTP and consent/unsubscribe behavior. Hosted account creation, cleanup and actual delivery require approval.
+
+For each route, keep one matrix row with fixture identity, exact request shape, HTTP status, response-field review, before/after persisted assertions, existing test reference and evidence path. Mark only executed fields; preserve NOT_PROBED for pending cases. A full 129-write sweep and provider crash-gap matrix are pending a host with adequate memory and disposable services. No source correction was justified solely by the existing matrix, so none was made here.
+
+## Hosted Development release preparation
+
+**Known from repository, not independently observed on hosted services:** the candidate source SHA is `1f8e3c7`; the Development deploy script names AppSail `gullygroom-backend` and Slate `gullygroom-frontend` and points to a Development AppSail origin. It checks for both customer and admin `dist/index.html` but calls a single `catalyst deploy`; that script does not prove that both Slate sites target the correct release. The Neon migration script is explicitly pinned to V50 and must not be used for V59. V59 replaces the promotional publication trigger function; fresh V1-V59 and local V58-to-V59 are reported green. Current Catalyst project/configuration, deployed API digest, each Slate release, Neon project/branch/database identity and hosted Flyway version are **unverified**. No hosted credential or configuration was inspected.
+
+One bounded read-only request to the documented Development AppSail `/api/v1/status` returned HTTP 503 with `application/json` on this laptop. It establishes endpoint reachability only; no deployed API version or migration level can be inferred. Investigate readiness and deployment identity before planning acceptance traffic.
+
+Before requesting release approval, collect read-only Development metadata: Catalyst project/environment and AppSail digest/config revision; customer and admin Slate site IDs, linked source SHA, build digest and API base; Neon project/branch/host/database, PostgreSQL major version, current `flyway_schema_history` through V58 or other observed level, pending migrations and retention/restore window. Compare these with the candidate SHA and artifact hashes. Never infer hosted version from local files.
+
+Prepare a V59-specific guarded preflight: verify the independently identified Development endpoint, backup and isolated restore, strict Flyway history/checksums and expected predecessor, then review the exact V59 SQL and apply only after separate approval. Disable or drain old workers and financial dispatch for the cutover; confirm one active generation. Post-migration, validate Flyway, startup/readiness, public and protected HTTP, trigger publication with synthetic data, and financial/notification invariants. Do not run the V50-pinned script as a V59 migration path.
+
+Record required environment settings by name and presence, never values: JDBC/SSL and Flyway credentials; Redis endpoint; JWT/session/CSRF and admin MFA secrets; Razorpay Test Mode keys and webhook secret; email provider and sender; media/private-document storage credentials and policy; frontend same-origin API base; worker and refund dispatch flags; health/metrics/alert endpoints. Confirm each setting belongs to Development and has an owner and rollback value.
+
+For recovery, capture a protected encrypted custom-format PostgreSQL dump plus Neon restore point and SHA-256, and rehearse `pg_restore --single-transaction --exit-on-error` into an isolated empty database. Record UTC cutoff, object-storage consistency, provider event IDs and outstanding jobs. A restored database can resurrect a revoked session: invalidate sessions and reconcile post-cutoff booking, payment, refund, settlement, email and storage events before resuming workers. The approved strategy states six-hour backup cadence, 14-day retention, six-hour RPO and four-hour RTO as targets; hosted automation and measured recovery remain open.
+
+Rollback must pin the previous AppSail digest, both Slate releases and configuration revisions. After V59 commits, prefer a reviewed V59-compatible forward fix; a previous binary may reject newer Flyway history. Never edit migration checksums or overwrite intervening writes. Reconcile provider-side effects before enabling financial dispatch.
+
+Synthetic hosted acceptance requires separate Customer A/B, Owner A/B, STAFF and fresh allowlisted ADMIN accounts, distinct tenant shops, known test bookings and invitation/notification fixtures. Use Razorpay Test Mode only with reviewed transaction limits and transfers disabled; verify webhook signatures, duplicate/out-of-order delivery, refund and settlement journals, and notification idempotency. Verify MFA enrollment/recovery and cleanup audit, captured email and OTP, private-object denial across tenants, edge headers/WAF, protected metrics, alert delivery, latency/5xx, queue depth, Redis pressure and DB pool. No synthetic hosted account or transaction was created in this audit.
+
+## Approval and dependency path
+
+First, finish the bounded local route cases and focused corrections in A/B. Then obtain read-only Development access to establish actual identities and migration level. Prepare exact artifacts and recovery evidence before requesting **separate explicit approval** for any hosted migration, deployment, account mutation, payment transaction or configuration change. Production access, merge and promotion require their own later decision. Current blocker count remains 32 until each canonical acceptance criterion has evidence and the register is reconciled again.
