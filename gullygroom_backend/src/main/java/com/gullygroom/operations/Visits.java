@@ -140,13 +140,14 @@ class Visits {
 
     @PostMapping("/slots")
     public List<CustomerQuote> slots(@RequestBody Search search) {
-        long customer=a.customer();
-        var available=availability.find(search.pick, search.date, customer, null, false);
+        SlotTrace.controllerEntered();
+        long customer=SlotTrace.query("customer_auth", a::customer);
+        var available=SlotTrace.time("allocation", () -> availability.find(search.pick, search.date, customer, null, false));
         if (available.isEmpty()) return List.of();
         var eligibility="WALK_IN".equals(available.getFirst().pricing().paymentMode())
-            ? null : pricing.introductoryEligibility(search.pick.shop(),customer);
-        return available.stream()
-            .map(q->CustomerQuote.from(promote(q,customer,eligibility))).toList();
+            ? null : SlotTrace.time("eligibility", () -> pricing.introductoryEligibilityPreview(search.pick.shop(),customer));
+        return SlotTrace.time("quote_mapping", () -> available.stream()
+            .map(q->CustomerQuote.from(promote(q,customer,eligibility))).toList());
     }
 
     @PostMapping("/quote")

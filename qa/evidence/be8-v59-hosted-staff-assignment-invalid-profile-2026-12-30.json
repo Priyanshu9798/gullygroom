@@ -1,0 +1,50 @@
+[
+  {
+    "actor": "owner_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_b",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "staff",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "action": "staff_detail",
+    "status": 200,
+    "version": 0,
+    "bookable": false
+  },
+  {
+    "actor": "owner_b",
+    "action": "foreign_assignment_denied",
+    "status": 403,
+    "db": {
+      "member": [
+        false,
+        "ACTIVE",
+        0
+      ],
+      "link": null
+    }
+  },
+  {
+    "actor": "owner_a",
+    "action": "enable_bookable",
+    "status": 400,
+    "db": {
+      "member": [
+        false,
+        "ACTIVE",
+        0
+      ],
+      "link": null
+    }
+  }
+]

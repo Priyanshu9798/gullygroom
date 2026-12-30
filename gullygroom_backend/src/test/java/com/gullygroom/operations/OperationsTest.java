@@ -608,6 +608,28 @@ class OperationsTest {
     }
 
     @Test
+    void slotPreviewDoesNotWaitForShopMutationLock() throws Exception {
+        prepare();
+        long buyer = user(slug + "-nonblocking-buyer@example.invalid", "CUSTOMER");
+        var pricing = new PricingService(db);
+        try (var locked = Objects.requireNonNull(db.getDataSource()).getConnection();
+             var statement = locked.prepareStatement("select id from shops where id=? for update")) {
+            locked.setAutoCommit(false);
+            statement.setLong(1, shop);
+            try (var result = statement.executeQuery()) { assertThat(result.next()).isTrue(); }
+            try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+                var preview = workers.submit(() -> pricing.introductoryEligibilityPreview(shop, buyer));
+                assertThat(preview.get(2, TimeUnit.SECONDS)).isNotNull();
+                var reservation = workers.submit(() -> pricing.introductoryEligibility(shop, buyer));
+                Thread.sleep(150);
+                assertThat(reservation.isDone()).isFalse();
+                locked.rollback();
+                assertThat(reservation.get(2, TimeUnit.SECONDS)).isNotNull();
+            }
+        }
+    }
+
+    @Test
     void partialLeave() {
         prepare();
         db.update("update shop_staff set user_id=? where id=?", customer, staff);

@@ -122,11 +122,11 @@ class Allocation {
                 (p.mode != Mode.SPECIFIC || p.staff > 0)
         );
         long shop = p.shop;
-        var settings = a.one("select * from shops where id=? and status='ACTIVE'", shop);
-        var policy = pricing.effective(shop);
+        var settings = SlotTrace.query("shop", () -> a.one("select * from shops where id=? and status='ACTIVE'", shop));
+        var policy = SlotTrace.query("pricing_policy", () -> pricing.effective(shop));
         // The walk flag also serves group guests: it skips the individual lead time
         // and token, not the salon's walk-in policy.
-        var zone = schedule.zone(shop);
+        var zone = SlotTrace.query("timezone", () -> schedule.zone(shop));
         var now = clock.instant();
         int step = (int) settings.get("slot_minutes");
         var earliest = now.plusSeconds(walk ? 0 : 60L * (int) settings.get("notice_minutes"));
@@ -137,9 +137,9 @@ class Allocation {
         var day = date.atStartOfDay(zone).toInstant();
         var end = date.plusDays(1).atStartOfDay(zone).toInstant();
         check(day.isBefore(latest) && end.isAfter(now));
-        var hours = schedule.hours(shop, date.getDayOfWeek().getValue(), date);
+        var hours = SlotTrace.time("business_hours", () -> schedule.hours(shop, date.getDayOfWeek().getValue(), date));
         var candidates = new ArrayList<Candidate>();
-        for (var row : a.db.queryForList(
+        for (var row : SlotTrace.query("staff_chairs", () -> a.db.queryForList(
             """
             select t.id,t.display_name,c.id chair,c.number
             from shop_staff t join shop_chairs c on c.shop_id=t.shop_id and c.status='ACTIVE'
@@ -154,14 +154,14 @@ class Allocation {
             p.mode == Mode.AUTO,
             Timestamp.from(day),
             Timestamp.from(end)
-        )) {
+        ))) {
             long staff = (long) row.get("id");
             var items = new ArrayList<AssignmentService.Offer>();
             int minutes = 0,
                 buffer = 0;
             BigDecimal price = BigDecimal.ZERO;
             for (long id : p.services) {
-                var offers = assignments.offers(shop, staff, id);
+                var offers = SlotTrace.query("staff_services", () -> assignments.offers(shop, staff, id));
                 if (offers.isEmpty()) break;
                 var offer = offers.getFirst();
                 items.add(offer);
@@ -189,9 +189,9 @@ class Allocation {
         }
         var staffIds = new LinkedHashSet<Long>();
         for (var candidate : candidates) staffIds.add(candidate.staff());
-        var windows = schedule.windowsForDate(shop, staffIds, date);
+        var windows = SlotTrace.time("staff_schedule", () -> schedule.windowsForDate(shop, staffIds, date));
         if (p.mode == Mode.FASTEST) candidates.sort(Comparator.comparingInt(Candidate::minutes));
-        var blocks = a.db.query(
+        var blocks = SlotTrace.query("resource_blocks", () -> a.db.query(
             """
             select v.staff,v.chair,v.starts,timing.effective_release
             from gg_visits v
@@ -220,15 +220,15 @@ class Allocation {
             shop,
             Timestamp.from(end),
             Timestamp.from(day)
-        );
-        var personal = a.db.query(
+        ));
+        var personal = SlotTrace.query("customer_blocks", () -> a.db.query(
             "select starts,finishes from gg_visits where customer=? and id is distinct from ?::uuid and starts<? and finishes>? and (state in ('CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE') or state in ('PAY','REQUESTED') and deadline>clock_timestamp())",
             (rs, i) -> new Block(null, null, rs.getTimestamp(1).toInstant(), rs.getTimestamp(2).toInstant()),
             user,
             ignore,
             Timestamp.from(end),
             Timestamp.from(day)
-        );
+        ));
         var result = new ArrayList<Quote>();
         for (Instant start = day; start.isBefore(end); start = start.plusSeconds(step * 60L)) {
             if (

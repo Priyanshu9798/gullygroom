@@ -1,0 +1,18 @@
+{
+  "environment": "disposable PostgreSQL 18.7 Testcontainers",
+  "suite": "com.gullygroom.operations.OperationsTest",
+  "tests": 6,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "cases": [
+    "reviewProofAndConsumption",
+    "checkinOtpIsRateLimitedAttemptedAndSingleUse",
+    "competingRefundWorkersClaimQueuedPaymentOnce",
+    "competingNotificationWorkersClaimOneDelivery",
+    "slotPreviewDoesNotWaitForShopMutationLock",
+    "slotSearchLoadsIntroductoryEligibilityOnceForAllAvailableTimes"
+  ],
+  "source": "gullygroom_backend/target/surefire-reports/TEST-com.gullygroom.operations.OperationsTest.xml",
+  "provider_transactions": "mocked only"
+}

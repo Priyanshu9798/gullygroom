@@ -64,16 +64,26 @@ class PricingService {
     record IntroductoryEligibility(boolean firstCustomerBooking, boolean salonActive, long reserved) {}
 
     IntroductoryEligibility introductoryEligibility(long shop, long customer) {
-        db.queryForObject("select id from shops where id=? for update",Long.class,shop);
-        boolean firstCustomerBooking=db.queryForObject(
-            "select not exists(select 1 from gg_visits where customer=? and state not in ('EXPIRED','DECLINED','CANCELLED'))",Boolean.class,customer);
-        var salon=db.queryForMap("select introduction_started_at, introduction_started_at>now()-interval '30 days' active from shops where id=?",shop);
+        SlotTrace.query("eligibility_lock", () -> db.queryForObject("select id from shops where id=? for update",Long.class,shop));
+        return introductoryEligibilityAfterLock(shop,customer);
+    }
+
+    // Slot previews have no reservation side effect. The hold path above still serializes
+    // waiver decisions against the shop row before it writes the pricing snapshot.
+    IntroductoryEligibility introductoryEligibilityPreview(long shop, long customer) {
+        return introductoryEligibilityAfterLock(shop,customer);
+    }
+
+    private IntroductoryEligibility introductoryEligibilityAfterLock(long shop, long customer) {
+        boolean firstCustomerBooking=SlotTrace.query("customer_eligibility", () -> db.queryForObject(
+            "select not exists(select 1 from gg_visits where customer=? and state not in ('EXPIRED','DECLINED','CANCELLED'))",Boolean.class,customer));
+        var salon=SlotTrace.query("salon_eligibility", () -> db.queryForMap("select introduction_started_at, introduction_started_at>now()-interval '30 days' active from shops where id=?",shop));
         long reserved=0;
         if (Boolean.TRUE.equals(salon.get("active"))) {
-            reserved=db.queryForObject("""
+            reserved=SlotTrace.query("waiver_reservations", () -> db.queryForObject("""
                 select count(*) from gg_visits where shop=? and pricing_salon_commission_waived
                   and state in ('PAY','REQUESTED','CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE')
-                """,Long.class,shop);
+                """,Long.class,shop));
         }
         return new IntroductoryEligibility(firstCustomerBooking,Boolean.TRUE.equals(salon.get("active")),reserved);
     }

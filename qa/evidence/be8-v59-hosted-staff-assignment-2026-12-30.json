@@ -1,0 +1,78 @@
+[
+  {
+    "actor": "owner_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_b",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "staff",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "action": "staff_detail",
+    "status": 200,
+    "version": 0,
+    "bookable": false
+  },
+  {
+    "actor": "owner_b",
+    "action": "foreign_assignment_denied",
+    "status": 403,
+    "db": {
+      "member": [
+        false,
+        "ACTIVE",
+        0
+      ],
+      "link": null
+    }
+  },
+  {
+    "actor": "owner_a",
+    "action": "enable_bookable",
+    "status": 200,
+    "db": {
+      "member": [
+        true,
+        "ACTIVE",
+        1
+      ],
+      "link": null
+    }
+  },
+  {
+    "actor": "owner_a",
+    "action": "assign_service",
+    "status": 204,
+    "db": {
+      "member": [
+        true,
+        "ACTIVE",
+        1
+      ],
+      "link": [
+        true,
+        0
+      ]
+    }
+  },
+  {
+    "actor": "staff",
+    "action": "memberships",
+    "status": 200,
+    "count": 1
+  },
+  {
+    "actor": "owner_a",
+    "action": "assignments",
+    "status": 200,
+    "count": 2
+  }
+]

@@ -3,6 +3,7 @@ package com.gullygroom.security;
 import com.gullygroom.common.exception.RateLimitExceededException;
 import com.gullygroom.common.exception.ServiceUnavailableException;
 import com.gullygroom.config.RateLimitProperties;
+import com.gullygroom.operations.SlotTrace;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,10 +73,10 @@ public class RedisRateLimiter {
 
         List<?> result;
         try {
-            result = redisTemplate.execute(
+            result = SlotTrace.time("redis_rate_limit", () -> redisTemplate.execute(
                     RATE_LIMIT_SCRIPT,
                     List.of(redisKey),
-                    String.valueOf(windowMillis));
+                    String.valueOf(windowMillis)));
         } catch (DataAccessException ex) {
             log.error("Redis unavailable during rate limit check for rule={} exceptionType={}", ruleName, ex.getClass().getSimpleName());
             throw new ServiceUnavailableException(

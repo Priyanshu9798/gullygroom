@@ -52,7 +52,7 @@ class ScheduleService {
 
     List<Window> hours(long shop, int weekday, LocalDate date) {
         if (date != null) {
-            var specials = access.db.query(
+            var specials = SlotTrace.query("holiday", () -> access.db.query(
                 """
                 select closed,special_open_time,special_close_time from shop_holidays
                 where shop_id=? and ? between start_date and end_date order by closed desc,start_date desc
@@ -68,12 +68,12 @@ class ScheduleService {
                     ),
                 shop,
                 date
-            );
+            ));
             if (!specials.isEmpty()) return specials.getFirst().kind.equals("OFF")
                 ? List.of()
                 : List.of(specials.getFirst());
         }
-        return access.db.query(
+        return SlotTrace.query("business_hours_query", () -> access.db.query(
             """
             select i.start_time,i.end_time from shop_business_hours h join shop_business_intervals i
             on h.id=i.business_hour_id where h.shop_id=? and h.day_of_week=? and not h.closed
@@ -89,7 +89,7 @@ class ScheduleService {
                 ),
             shop,
             weekday
-        );
+        ));
     }
 
     List<Window> windows(long shop, long staff) {
@@ -126,7 +126,7 @@ class ScheduleService {
         args.addAll(staff);
         args.add(date);
         args.add(date.getDayOfWeek().getValue());
-        var rows = access.db.query(
+        var rows = SlotTrace.query("staff_windows", () -> access.db.query(
             """
             select staff_id,weekday,work_date,kind,label,starts,ends from staff_windows
             where shop_id=? and staff_id in (%s)
@@ -135,7 +135,7 @@ class ScheduleService {
             """.formatted(placeholders),
             (row, index) -> new StaffWindow(row.getLong("staff_id"), readWindow(row)),
             args.toArray()
-        );
+        ));
 
         Map<Long, List<Window>> weekly = new HashMap<>();
         Map<Long, List<Window>> overrides = new HashMap<>();
