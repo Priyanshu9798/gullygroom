@@ -2,7 +2,7 @@
 
 import { dataMode } from "@/config/brand";
 import { Armchair } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -19,8 +19,9 @@ import {
   CalendarOff,
   ClipboardList,
   Heart,
+  LogOut,
 } from "lucide-react";
-import { useStore } from "@/lib/api/hooks";
+import { useCommand, useStore } from "@/lib/api/hooks";
 import { useFavorites } from "@/lib/favourites";
 import { currentUser } from "@/mocks/engine";
 import { Empty } from "@/components/shared/ui";
@@ -81,6 +82,8 @@ const adminLinks = [
 // Draws the side menu for the signed-in user's role, with live badge counts.
 export function Workspace({ children }) {
   const s = useStore();
+  const logout = useCommand();
+  const navigate = useNavigate();
   const path = useLocation().pathname;
   const { favorites, count = favorites.length } = useFavorites();
   const u = s ? currentUser(s) : null;
@@ -149,6 +152,25 @@ export function Workspace({ children }) {
           </Link>
         );
       })}
+      {u.role === "ADMIN" && (
+        <button
+          type="button"
+          className="workspace-signout"
+          aria-label="Sign out"
+          disabled={logout.isPending}
+          onClick={async () => {
+            try {
+              await logout.mutateAsync({ kind: "logout" });
+              navigate("/login", { replace: true });
+            } catch {
+              // useCommand reports the error; retain the session for a manual retry.
+            }
+          }}
+        >
+          <LogOut aria-hidden="true" />
+          <span>{logout.isPending ? "Signing out…" : "Sign out"}</span>
+        </button>
+      )}
     </>
   );
 

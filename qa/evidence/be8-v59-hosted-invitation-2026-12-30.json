@@ -1,0 +1,92 @@
+[
+  {
+    "actor": "owner_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_b",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "staff",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "action": "invitations_before",
+    "status": 200,
+    "count": 0
+  },
+  {
+    "actor": "owner_a",
+    "action": "queue_invitation",
+    "status": 202,
+    "invitation_id": "3978c214-8232-4252-b613-098eb56dd253",
+    "delivery_status": "QUEUED"
+  },
+  {
+    "actor": "owner_b",
+    "action": "foreign_invitation_list",
+    "status": 403
+  },
+  {
+    "actor": "customer_a",
+    "action": "staff_inbox_denied",
+    "status": 403
+  },
+  {
+    "actor": "staff",
+    "action": "invitation_inbox",
+    "status": 200,
+    "count": 1
+  },
+  {
+    "actor": "fixture",
+    "action": "recover_non_sending_invitation_otp",
+    "status": 200,
+    "found": true
+  },
+  {
+    "actor": "staff",
+    "action": "accept_invitation",
+    "status": 204
+  },
+  {
+    "actor": "staff",
+    "action": "memberships",
+    "status": 200,
+    "count": 1
+  },
+  {
+    "actor": "database",
+    "action": "invitation_postcheck",
+    "status": 200,
+    "state": "ACCEPTED",
+    "accepted_user_id": 5,
+    "jobs": [
+      {
+        "event": "INVITE",
+        "status": "REVIEW",
+        "failure_class": "UNKNOWN_OUTCOME"
+      },
+      {
+        "event": "STAFF_JOINED",
+        "status": "QUEUED",
+        "failure_class": null
+      },
+      {
+        "event": "OWNER_JOINED",
+        "status": "QUEUED",
+        "failure_class": null
+      }
+    ]
+  }
+]

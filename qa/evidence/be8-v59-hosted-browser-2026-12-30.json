@@ -1,0 +1,56 @@
+[
+  {
+    "actor": "admin",
+    "check": "login_navigation",
+    "url_path": "/admin/dashboard",
+    "js_errors": []
+  },
+  {
+    "actor": "admin",
+    "check": "mfa_gate_visible",
+    "visible": true,
+    "headings": [
+      "Administrator MFA Verification"
+    ]
+  },
+  {
+    "actor": "admin",
+    "check": "mfa_verify_http",
+    "status": 200
+  },
+  {
+    "actor": "admin",
+    "check": "mfa_navigation",
+    "url_path": "/admin/dashboard",
+    "gate_visible": false,
+    "js_errors": [],
+    "mfa_responses": [
+      {
+        "path": "/admin/mfa/status",
+        "status": 200
+      },
+      {
+        "path": "/admin/mfa/verify",
+        "status": 200
+      }
+    ],
+    "body_excerpt": "ADMIN WORKSPACE\n\nOverview\nApprovals\nSalons\nUsers\nOperations\nFinance & settlement\nOffers & referrals\nSecurity\nADMINISTRATOR WORKSPACE\nPlatform overview\n\nPlatform oversight \u00b7 Review "
+  },
+  {
+    "actor": "admin",
+    "check": "session_recovery",
+    "url_path": "/admin/dashboard",
+    "overflow": false,
+    "js_errors": [],
+    "headings": [
+      "Platform overview"
+    ],
+    "visible_signout_count": 0,
+    "body_excerpt": "ADMIN WORKSPACE\n\nOverview\nApprovals\nSalons\nUsers\nOperations\nFinance & settlement\nOffers & referrals\nSecurity\nADMINISTRATOR WORKSPACE\nPlatform overview\n\nPlatform oversight \u00b7 Review "
+  },
+  {
+    "actor": "admin",
+    "check": "logout_button_missing",
+    "url_path": "/admin/dashboard"
+  }
+]

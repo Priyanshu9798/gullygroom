@@ -1,0 +1,189 @@
+[
+  {
+    "actor": "database",
+    "action": "preflight",
+    "status": 200,
+    "database": "neondb_v59",
+    "shops_before": 0,
+    "flyway": 59
+  },
+  {
+    "actor": "owner_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "owner_b",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "customer_a",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "staff",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "admin",
+    "action": "login",
+    "status": 200
+  },
+  {
+    "actor": "admin",
+    "action": "pre_mfa_admin_shops",
+    "status": 403
+  },
+  {
+    "actor": "admin",
+    "action": "mfa_verify",
+    "status": 200,
+    "token_present": true
+  },
+  {
+    "actor": "admin",
+    "action": "post_mfa_admin_shops",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "action": "list_shops_before",
+    "status": 200,
+    "count": 0
+  },
+  {
+    "actor": "owner_a",
+    "action": "create_shop",
+    "status": 201,
+    "shop_id": 1
+  },
+  {
+    "actor": "owner_a",
+    "action": "set_address",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "action": "set_business_hours",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "action": "submit_shop",
+    "status": 200
+  },
+  {
+    "actor": "owner_b",
+    "action": "list_shops_before",
+    "status": 200,
+    "count": 0
+  },
+  {
+    "actor": "owner_b",
+    "action": "create_shop",
+    "status": 201,
+    "shop_id": 2
+  },
+  {
+    "actor": "owner_b",
+    "action": "set_address",
+    "status": 200
+  },
+  {
+    "actor": "owner_b",
+    "action": "set_business_hours",
+    "status": 200
+  },
+  {
+    "actor": "owner_b",
+    "action": "submit_shop",
+    "status": 200
+  },
+  {
+    "actor": "owner_a",
+    "action": "foreign_shop_read",
+    "status": 404,
+    "foreign_shop": 2
+  },
+  {
+    "actor": "owner_b",
+    "action": "foreign_shop_read",
+    "status": 404,
+    "foreign_shop": 1
+  },
+  {
+    "actor": "customer_a",
+    "action": "owner_shop_read_denied",
+    "status": 403
+  },
+  {
+    "actor": "staff",
+    "action": "owner_shop_read_denied",
+    "status": 403
+  },
+  {
+    "actor": "admin",
+    "action": "approve_shop",
+    "status": 200,
+    "shop_id": 1
+  },
+  {
+    "actor": "owner_a",
+    "action": "create_service",
+    "status": 201,
+    "service_id": 1
+  },
+  {
+    "actor": "owner_a",
+    "action": "create_chair",
+    "status": 201,
+    "chair_id": 1
+  },
+  {
+    "actor": "owner_a",
+    "action": "create_holiday",
+    "status": 201,
+    "holiday_id": "ce2faf39-a395-4f1b-b37a-e0701cb19676"
+  },
+  {
+    "actor": "admin",
+    "action": "approve_shop",
+    "status": 200,
+    "shop_id": 2
+  },
+  {
+    "actor": "owner_b",
+    "action": "create_service",
+    "status": 201,
+    "service_id": 2
+  },
+  {
+    "actor": "owner_b",
+    "action": "create_chair",
+    "status": 201,
+    "chair_id": 2
+  },
+  {
+    "actor": "owner_b",
+    "action": "create_holiday",
+    "status": 201,
+    "holiday_id": "015de4d6-c380-462b-b8eb-93e70ad094d0"
+  },
+  {
+    "actor": "customer_a",
+    "action": "public_discovery",
+    "status": 200,
+    "count": null
+  },
+  {
+    "actor": "database",
+    "action": "postcheck",
+    "status": 200,
+    "shops": 2,
+    "services": 2,
+    "chairs": 2
+  }
+]

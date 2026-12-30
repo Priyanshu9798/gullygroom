@@ -61,20 +61,32 @@ class PricingService {
         return PricingEngine.calculate(policy, amount, walkIn);
     }
 
-    PricingEngine.Breakdown introductoryWaivers(long shop, long customer, PricingEngine.Breakdown quote) {
-        if ("WALK_IN".equals(quote.paymentMode())) return quote;
+    record IntroductoryEligibility(boolean firstCustomerBooking, boolean salonActive, long reserved) {}
+
+    IntroductoryEligibility introductoryEligibility(long shop, long customer) {
         db.queryForObject("select id from shops where id=? for update",Long.class,shop);
         boolean firstCustomerBooking=db.queryForObject(
             "select not exists(select 1 from gg_visits where customer=? and state not in ('EXPIRED','DECLINED','CANCELLED'))",Boolean.class,customer);
-        PricingEngine.Breakdown result=firstCustomerBooking ? quote.waiveCustomerFee() : quote;
         var salon=db.queryForMap("select introduction_started_at, introduction_started_at>now()-interval '30 days' active from shops where id=?",shop);
+        long reserved=0;
         if (Boolean.TRUE.equals(salon.get("active"))) {
-            long reserved=db.queryForObject("""
+            reserved=db.queryForObject("""
                 select count(*) from gg_visits where shop=? and pricing_salon_commission_waived
                   and state in ('PAY','REQUESTED','CONFIRMED','CHECKED_IN','IN_PROGRESS','DONE')
                 """,Long.class,shop);
-            if (reserved<20) result=result.waiveSalonCommission();
         }
+        return new IntroductoryEligibility(firstCustomerBooking,Boolean.TRUE.equals(salon.get("active")),reserved);
+    }
+
+    PricingEngine.Breakdown introductoryWaivers(long shop, long customer, PricingEngine.Breakdown quote) {
+        if ("WALK_IN".equals(quote.paymentMode())) return quote;
+        return introductoryWaivers(quote,introductoryEligibility(shop,customer));
+    }
+
+    PricingEngine.Breakdown introductoryWaivers(PricingEngine.Breakdown quote, IntroductoryEligibility eligibility) {
+        if ("WALK_IN".equals(quote.paymentMode())) return quote;
+        PricingEngine.Breakdown result=eligibility.firstCustomerBooking() ? quote.waiveCustomerFee() : quote;
+        if (eligibility.salonActive() && eligibility.reserved()<20) result=result.waiveSalonCommission();
         return result;
     }
 

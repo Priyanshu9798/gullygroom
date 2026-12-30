@@ -1,0 +1,23 @@
+[
+  {
+    "attempt": 0,
+    "url": "https://gullygroom-backend-50048924081.development.catalystappsail.in/actuator/health/readiness",
+    "status": 200,
+    "ms": 1617,
+    "json": true
+  },
+  {
+    "attempt": 0,
+    "url": "https://gullygroom.anonymouschat.online/api/v1/status",
+    "status": 200,
+    "ms": 1252,
+    "json": true
+  },
+  {
+    "attempt": 0,
+    "url": "https://admin-gullygroom.anonymouschat.online/api/v1/status",
+    "status": 200,
+    "ms": 1211,
+    "json": true
+  }
+]

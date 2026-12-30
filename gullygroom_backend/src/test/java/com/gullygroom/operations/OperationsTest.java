@@ -587,6 +587,27 @@ class OperationsTest {
     }
 
     @Test
+    void slotSearchLoadsIntroductoryEligibilityOnceForAllAvailableTimes() {
+        prepare();
+        login(user(slug + "-slot-buyer@example.invalid", "CUSTOMER"));
+        int[] eligibilityReads = {0};
+        var counted = new JdbcTemplate(db.getDataSource()) {
+            @Override
+            public Map<String, Object> queryForMap(String sql, Object... args) {
+                if (sql.contains("introduction_started_at")) eligibilityReads[0]++;
+                return super.queryForMap(sql, args);
+            }
+        };
+        var search = new Visits(new SalonAccess(db), allocator, null,
+            new PricingService(counted), offers, new SalonOffers(db));
+        var quotes = search.slots(new Visits.Search(
+            new Allocation.Pick(shop, 0, 0, List.of(sid), Allocation.Mode.AUTO, (Instant) null),
+            bookingTime().atZone(ZoneId.of("Asia/Kolkata")).toLocalDate()));
+        assertThat(quotes.size()).isGreaterThan(10);
+        assertThat(eligibilityReads[0]).isEqualTo(1);
+    }
+
+    @Test
     void partialLeave() {
         prepare();
         db.update("update shop_staff set user_id=? where id=?", customer, staff);

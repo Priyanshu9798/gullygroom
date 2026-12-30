@@ -1,0 +1,279 @@
+[
+  {
+    "actor": "customer_a",
+    "check": "csrf",
+    "status": 200,
+    "token_present": true
+  },
+  {
+    "actor": "customer_a",
+    "check": "login",
+    "status": 200,
+    "access_token_present": true,
+    "refresh_cookie_present": true
+  },
+  {
+    "actor": "customer_a",
+    "check": "/api/v1/users/me",
+    "status": 200,
+    "role": "CUSTOMER",
+    "enrolled": null
+  },
+  {
+    "actor": "customer_a",
+    "check": "/api/v1/admin/mfa/status",
+    "status": 403,
+    "role": null,
+    "enrolled": null
+  },
+  {
+    "actor": "customer_a",
+    "check": "refresh",
+    "status": 200,
+    "rotated_access_token_present": true
+  },
+  {
+    "actor": "customer_a",
+    "check": "logout",
+    "status": 204
+  },
+  {
+    "actor": "customer_a",
+    "check": "refresh_after_logout",
+    "status": 401
+  },
+  {
+    "actor": "customer_b",
+    "check": "csrf",
+    "status": 200,
+    "token_present": true
+  },
+  {
+    "actor": "customer_b",
+    "check": "login",
+    "status": 200,
+    "access_token_present": true,
+    "refresh_cookie_present": true
+  },
+  {
+    "actor": "customer_b",
+    "check": "/api/v1/users/me",
+    "status": 200,
+    "role": "CUSTOMER",
+    "enrolled": null
+  },
+  {
+    "actor": "customer_b",
+    "check": "/api/v1/admin/mfa/status",
+    "status": 403,
+    "role": null,
+    "enrolled": null
+  },
+  {
+    "actor": "customer_b",
+    "check": "refresh",
+    "status": 200,
+    "rotated_access_token_present": true
+  },
+  {
+    "actor": "customer_b",
+    "check": "logout",
+    "status": 204
+  },
+  {
+    "actor": "customer_b",
+    "check": "refresh_after_logout",
+    "status": 401
+  },
+  {
+    "actor": "owner_a",
+    "check": "csrf",
+    "status": 200,
+    "token_present": true
+  },
+  {
+    "actor": "owner_a",
+    "check": "login",
+    "status": 200,
+    "access_token_present": true,
+    "refresh_cookie_present": true
+  },
+  {
+    "actor": "owner_a",
+    "check": "/api/v1/users/me",
+    "status": 200,
+    "role": "OWNER",
+    "enrolled": null
+  },
+  {
+    "actor": "owner_a",
+    "check": "/api/v1/admin/mfa/status",
+    "status": 403,
+    "role": null,
+    "enrolled": null
+  },
+  {
+    "actor": "owner_a",
+    "check": "refresh",
+    "status": 200,
+    "rotated_access_token_present": true
+  },
+  {
+    "actor": "owner_a",
+    "check": "logout",
+    "status": 204
+  },
+  {
+    "actor": "owner_a",
+    "check": "refresh_after_logout",
+    "status": 401
+  },
+  {
+    "actor": "owner_b",
+    "check": "csrf",
+    "status": 200,
+    "token_present": true
+  },
+  {
+    "actor": "owner_b",
+    "check": "login",
+    "status": 200,
+    "access_token_present": true,
+    "refresh_cookie_present": true
+  },
+  {
+    "actor": "owner_b",
+    "check": "/api/v1/users/me",
+    "status": 200,
+    "role": "OWNER",
+    "enrolled": null
+  },
+  {
+    "actor": "owner_b",
+    "check": "/api/v1/admin/mfa/status",
+    "status": 403,
+    "role": null,
+    "enrolled": null
+  },
+  {
+    "actor": "owner_b",
+    "check": "refresh",
+    "status": 200,
+    "rotated_access_token_present": true
+  },
+  {
+    "actor": "owner_b",
+    "check": "logout",
+    "status": 204
+  },
+  {
+    "actor": "owner_b",
+    "check": "refresh_after_logout",
+    "status": 401
+  },
+  {
+    "actor": "staff",
+    "check": "csrf",
+    "status": 200,
+    "token_present": true
+  },
+  {
+    "actor": "staff",
+    "check": "login",
+    "status": 200,
+    "access_token_present": true,
+    "refresh_cookie_present": true
+  },
+  {
+    "actor": "staff",
+    "check": "/api/v1/users/me",
+    "status": 200,
+    "role": "STAFF",
+    "enrolled": null
+  },
+  {
+    "actor": "staff",
+    "check": "/api/v1/admin/mfa/status",
+    "status": 403,
+    "role": null,
+    "enrolled": null
+  },
+  {
+    "actor": "staff",
+    "check": "refresh",
+    "status": 200,
+    "rotated_access_token_present": true
+  },
+  {
+    "actor": "staff",
+    "check": "logout",
+    "status": 204
+  },
+  {
+    "actor": "staff",
+    "check": "refresh_after_logout",
+    "status": 401
+  },
+  {
+    "actor": "admin",
+    "check": "csrf",
+    "status": 200,
+    "token_present": true
+  },
+  {
+    "actor": "admin",
+    "check": "login",
+    "status": 200,
+    "access_token_present": true,
+    "refresh_cookie_present": true
+  },
+  {
+    "actor": "admin",
+    "check": "/api/v1/users/me",
+    "status": 200,
+    "role": "ADMIN",
+    "enrolled": null
+  },
+  {
+    "actor": "admin",
+    "check": "/api/v1/admin/mfa/status",
+    "status": 200,
+    "role": null,
+    "enrolled": false
+  },
+  {
+    "actor": "admin",
+    "check": "mfa_enroll",
+    "status": 200,
+    "secret_present": true
+  },
+  {
+    "actor": "admin",
+    "check": "mfa_confirm",
+    "status": 200,
+    "mfa_token_present": true,
+    "recovery_code_count": 8
+  },
+  {
+    "actor": "admin",
+    "check": "mfa_status_after",
+    "status": 200,
+    "enrolled": true
+  },
+  {
+    "actor": "admin",
+    "check": "refresh",
+    "status": 200,
+    "rotated_access_token_present": true
+  },
+  {
+    "actor": "admin",
+    "check": "logout",
+    "status": 204
+  },
+  {
+    "actor": "admin",
+    "check": "refresh_after_logout",
+    "status": 401
+  }
+]

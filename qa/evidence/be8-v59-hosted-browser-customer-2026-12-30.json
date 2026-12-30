@@ -1,0 +1,31 @@
+[
+  {
+    "actor": "customer_a",
+    "check": "login_navigation",
+    "url_path": "/account/bookings",
+    "js_errors": []
+  },
+  {
+    "actor": "customer_a",
+    "check": "session_recovery",
+    "url_path": "/account/bookings",
+    "overflow": false,
+    "js_errors": [],
+    "headings": [],
+    "visible_signout_count": 1,
+    "body_excerpt": "GullyGroom\nJabalpur\nLIVE API MODE\nHome\nBookings\nSaved\nProfile"
+  },
+  {
+    "actor": "customer_a",
+    "check": "logout_redirect",
+    "url_path": "/login",
+    "js_errors": [],
+    "logout_responses": [
+      {
+        "path": "/auth/logout",
+        "status": 204
+      }
+    ],
+    "body_excerpt": "GullyGroom\nJabalpur\nSign in\nLIVE API MODE\nHome\nExplore\nBookings\nSign in"
+  }
+]

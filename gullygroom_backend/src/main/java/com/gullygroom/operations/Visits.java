@@ -141,8 +141,12 @@ class Visits {
     @PostMapping("/slots")
     public List<CustomerQuote> slots(@RequestBody Search search) {
         long customer=a.customer();
-        return availability.find(search.pick, search.date, customer, null, false).stream()
-            .map(q->CustomerQuote.from(promote(q,customer))).toList();
+        var available=availability.find(search.pick, search.date, customer, null, false);
+        if (available.isEmpty()) return List.of();
+        var eligibility="WALK_IN".equals(available.getFirst().pricing().paymentMode())
+            ? null : pricing.introductoryEligibility(search.pick.shop(),customer);
+        return available.stream()
+            .map(q->CustomerQuote.from(promote(q,customer,eligibility))).toList();
     }
 
     @PostMapping("/quote")
@@ -156,7 +160,13 @@ class Visits {
     }
 
     private Quote promote(Quote q,long customer) {
-        var b=pricing.introductoryWaivers(q.pick().shop(),customer,q.pricing());
+        return promote(q,customer,null);
+    }
+
+    private Quote promote(Quote q,long customer,PricingService.IntroductoryEligibility eligibility) {
+        var b=eligibility==null
+            ? pricing.introductoryWaivers(q.pick().shop(),customer,q.pricing())
+            : pricing.introductoryWaivers(q.pricing(),eligibility);
         var offer=offers.quote(q.pick().offerCode(),customer,b);
         var salonOffer=salonOffers.quote(q.pick().salonOfferCode(),q.pick().shop(),customer,q.pick().services(),q.pick().start(),offer.pricing());
         b=salonOffer.pricing();
