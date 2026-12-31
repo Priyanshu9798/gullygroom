@@ -10,11 +10,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 class RefundQueue {
 
     private static final int MAX_ATTEMPTS = 3;
+    private static final Logger log = LoggerFactory.getLogger(RefundQueue.class);
     final SalonAccess a;
     final RazorpayGateway gateway;
     final FinancialLedger ledger;
@@ -75,6 +78,7 @@ class RefundQueue {
             refund = gateway.refund(payment, amount);
         } catch (RestClientResponseException rejected) {
             int code = rejected.getStatusCode().value();
+            logProviderRejection(rejected, amount, attempts);
             // A timeout or server error can follow a successful provider write.
             // Only an explicit throttling rejection is safe to retry automatically.
             failure(payment, attempts, code == 429, "HTTP_" + code);
@@ -122,6 +126,12 @@ class RefundQueue {
             if (updated != 1) throw new IllegalStateException("Refund claim changed during completion");
             if (status.equals("PROCESSED")) ledger.refundProcessed(reference, payment);
         });
+    }
+
+    static void logProviderRejection(RestClientResponseException rejected, int amount, int attempts) {
+        var detail = RefundProviderError.from(rejected.getResponseBodyAsByteArray());
+        log.warn("refund_provider_rejected status={} error_code={} error_description={} amount_paise={} attempt={}",
+            rejected.getStatusCode().value(), detail.code(), detail.description(), amount, attempts);
     }
 
     private void failure(String payment, int attempts, boolean retryable, String error) {
