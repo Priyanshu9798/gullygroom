@@ -34,6 +34,11 @@ class ConfiguredDocumentScannerTest {
         server.createContext("/infected", exchange -> respond(exchange, 200, "INFECTED"));
         server.createContext("/unknown", exchange -> respond(exchange, 200, "UNKNOWN"));
         server.createContext("/down", exchange -> respond(exchange, 503, "unavailable"));
+        server.createContext("/slow", exchange -> {
+            try { Thread.sleep(6500); respond(exchange, 200, "CLEAN"); }
+            catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+            catch (java.io.IOException ignored) { /* Client timed out and closed its socket. */ }
+        });
         server.createContext("/large", exchange -> respond(exchange, 200, "X".repeat(1024)));
         server.start();
     }
@@ -65,6 +70,18 @@ class ConfiguredDocumentScannerTest {
                 .isEqualTo(DocumentScanner.Result.UNAVAILABLE);
         assertThat(new ConfiguredDocumentScanner("https://scanner.example.com/scan", TOKEN).scan(new byte[] {1}))
                 .isEqualTo(DocumentScanner.Result.UNAVAILABLE);
+    }
+
+    @Test void oversizedInputAndMissingBearerFailWithoutContactingScanner() {
+        submitted.set(null);
+        assertThat(scanner("/clean").scan(new byte[5_000_001])).isEqualTo(DocumentScanner.Result.UNAVAILABLE);
+        assertThat(new ConfiguredDocumentScanner("http://127.0.0.1:" + server.getAddress().getPort() + "/clean", "short")
+                .scan(new byte[] {1})).isEqualTo(DocumentScanner.Result.UNAVAILABLE);
+        assertThat(submitted.get()).isNull();
+    }
+
+    @Test void slowScannerTimesOutFailClosed() {
+        assertThat(scanner("/slow").scan(new byte[] {1})).isEqualTo(DocumentScanner.Result.UNAVAILABLE);
     }
 
     private ConfiguredDocumentScanner scanner(String path) {

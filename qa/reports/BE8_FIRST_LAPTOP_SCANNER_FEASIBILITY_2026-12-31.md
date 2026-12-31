@@ -1,0 +1,19 @@
+# BE.8 first-laptop private scanner feasibility — 31 December 2026
+
+## Resource decision
+
+- This laptop has 5.86 GiB total RAM; observed free RAM was 581 MiB before tests, 546–660 MiB during image scans and 889 MiB after focused tests. Free disk was 52.16 GiB. Docker Desktop reports a 2.77 GiB memory limit and 12 CPUs. No ClamAV native executable or existing ClamAV image/container was present; no scanner process was started. No public scanner port was opened.
+- Native `clamd` would compete for host RAM and signature reload headroom; a Docker container cannot exceed the 2.77 GiB VM allocation. Standard ClamAV recommends at least 3 GiB RAM and 5 GiB free disk for its signature database, with additional memory needed during updates. Disk was sufficient, memory was not. Real ClamAV and EICAR rejection are therefore **UNEXECUTED**, not passed. [ClamAV requirements](https://docs.clamav.net/), [ClamAV Docker guidance](https://docs.clamav.net/manual/Installing/Docker.html).
+- A 16 GiB laptop has not been connected or made remotely accessible in this first-laptop session. The user requested first-laptop-only testing, so no transfer was made. A private HTTPS endpoint reachable from Development AppSail, its certificate and protected token are not yet available. Authenticated hosted scanner connectivity and real signature freshness are **BLOCKED**. No DNS or hosting configuration was changed.
+
+## Focused evidence
+
+- Offline Trivy 0.77.0 scanned the exact current backend archive SHA-256 `A72EC4D3868ACA16CA7986669E78E24DE1B53603D434727EC54BA8358557E891` in two sequential, network-disabled containers capped at 384 MiB. OS: 0 critical, 0 high, 45 medium, 13 low. Java: 137 packages, 0 reported vulnerabilities. Full report paths and SHA-256 values are in `qa/evidence/be8-v60-cloudinary-image-vulnerability-scan-2026-12-31.json`. The cached scanner databases give point-in-time evidence; medium/low applicability review remains open.
+- Focused offline Maven tests passed: `ConfiguredDocumentScannerTest` 6/6 (including new oversized-input, missing bearer and six-second timeout checks), `DocumentPdfValidatorTest` 6/6 (small PDF acceptance, malformed/active/oversized rejection), and `StratusDocumentStorageTest` 8/8 (including encrypted upload/read round trip and authorization header contract). Total 20 passed, 0 failed, 0 skipped. These use loopback mock services, not real ClamAV or hosted Stratus. Prior direct Development Stratus encrypted/concurrent provider acceptance remains valid separately.
+- Hosted Development `gullygroom-backend` revision `75931000000147005` readback showed 30 variables, `DOCUMENT_STORAGE_ENABLED=false`, `STRATUS_ENABLED=false`, and no scanner URL/token. A first read-only document authorization probe met an HTTP 503 cold start and produced no authorization result. After a bounded status check returned JSON 200, synthetic Owner A `GET /api/v1/owner/shops/1/documents` returned 200 JSON and synthetic Customer A returned 403 `application/problem+json`. No document was uploaded or downloaded.
+
+## Gates before hosted private documents
+
+1. Establish a separate scanner host with at least 3 GiB ClamAV headroom plus signature-update peak; keep raw `clamd` on a local socket or loopback. Verify an authenticated private HTTPS adapter reachable from AppSail, with the required 5 MB, six-second, 32-byte verdict and fresh-signature contract. No purchase or public raw port is authorized.
+2. Prove real clean PDF/image acceptance, EICAR rejection, stale/missing signature rejection, timeout/outage fail-closed behavior, and no plaintext retention on that host. The current mock results do not close this gate.
+3. Complete the existing adversarial PDF/parser resource gate and hosted encrypted Stratus upload/read/unauthorized-access/cleanup tests before enabling `DOCUMENT_STORAGE_ENABLED` or `STRATUS_ENABLED`. Both remain false.
