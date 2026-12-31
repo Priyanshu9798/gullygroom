@@ -2,14 +2,17 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import SecuritySettings from "@/features/workspace/SecuritySettings";
 import { request } from "@/lib/api/client";
+import QRCode from "qrcode";
 
 vi.mock("@/lib/api/client", () => ({ request: vi.fn() }));
+vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn() } }));
 
 const profile = { fullName: "Synthetic Admin", email: "admin@example.org", role: "ADMIN" };
 const sessions = [{ id: "s1", deviceLabel: "Browser" }];
 
 beforeEach(() => {
   request.mockReset();
+  QRCode.toDataURL.mockReset().mockResolvedValue("data:image/png;base64,synthetic");
   request.mockImplementation(
     (path) =>
       ({
@@ -33,7 +36,7 @@ describe("SecuritySettings", () => {
       if (path === "/admin/mfa/status") return { enrolled: true, remainingRecoveryCodes: 2 };
       if (path === "/users/me/sessions") return sessions;
       if (path.endsWith("/replacement/start"))
-        return { challengeId: "c1", otpauthUri: "otpauth://test" };
+        return { challengeId: "c1", otpauthUri: "otpauth://test", secret: "TESTSETUPKEY" };
       if (path.endsWith("/replacement/confirm")) return { recoveryCodes: ["NEW-1"] };
       return {};
     });
@@ -41,7 +44,12 @@ describe("SecuritySettings", () => {
     await screen.findByText(/Synthetic Admin/);
     fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "secret" } });
     fireEvent.click(screen.getByRole("button", { name: "Start replacement" }));
-    expect(await screen.findByText(/otpauth:\/\/test/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("img", { name: "Scan the new authenticator QR code" }),
+    ).toHaveAttribute("src", "data:image/png;base64,synthetic");
+    expect(QRCode.toDataURL).toHaveBeenCalledWith("otpauth://test", { width: 200, margin: 1 });
+    expect(screen.getByText("TESTSETUPKEY")).toBeInTheDocument();
+    expect(screen.queryByText(/otpauth:\/\/test/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("New TOTP"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm replacement" }));
     expect(await screen.findByText("NEW-1")).toBeInTheDocument();

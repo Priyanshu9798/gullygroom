@@ -1,16 +1,35 @@
 import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { request } from "@/lib/api/client";
 
 export default function SecuritySettings() {
   const [profile, setProfile] = useState(null);
   const [form, setForm] = useState({ currentPassword: "", currentCode: "", recoveryCode: "" });
   const [challenge, setChallenge] = useState(null);
+  const [qrDataUrl, setQrDataUrl] = useState("");
   const [code, setCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [mfa, setMfa] = useState(null);
   const [sessions, setSessions] = useState([]);
+  useEffect(() => {
+    if (!challenge?.otpauthUri) {
+      setQrDataUrl("");
+      return;
+    }
+    let active = true;
+    QRCode.toDataURL(challenge.otpauthUri, { width: 200, margin: 1 })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl("");
+      });
+    return () => {
+      active = false;
+    };
+  }, [challenge]);
   useEffect(() => {
     Promise.all([
       request("/users/me"),
@@ -133,11 +152,25 @@ export default function SecuritySettings() {
       {challenge && (
         <form onSubmit={confirm}>
           <h2>Scan the new authenticator</h2>
-          <p>Manual setup URI: {challenge.otpauthUri}</p>
+          {qrDataUrl && (
+            <img
+              src={qrDataUrl}
+              alt="Scan the new authenticator QR code"
+              width="200"
+              height="200"
+            />
+          )}
+          <p>
+            Scan this QR code with your authenticator app. If you cannot scan it, enter this manual
+            setup key:
+          </p>
+          <code>{challenge.secret}</code>
           <label>
             New TOTP
             <input
               inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value)}
               required
