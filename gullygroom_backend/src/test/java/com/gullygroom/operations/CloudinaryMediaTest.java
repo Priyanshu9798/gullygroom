@@ -179,8 +179,8 @@ class CloudinaryMediaTest {
             .containsExactly("id","expires");
         assertThat(grant.fields()).containsEntry("timestamp","1699996700")
             .containsEntry("overwrite","false").containsEntry("type","authenticated")
-            .containsEntry("allowed_formats","jpg").doesNotContainValue(media.secret);
-        assertThat(grant.fields().get("signature")).isEqualTo("f8534437ccb52c475addf8c453ba045c45260a6aa014e475a3f67a01bf7f3b68");
+            .containsEntry("allowed_formats","jpg").containsEntry("access_control","[]").doesNotContainValue(media.secret);
+        assertThat(grant.fields().get("signature")).isEqualTo("de8b63cc3152cdce0ba1a327ea71e019119cbecc35c6bf4905f8b8f232bbab7f");
         assertThat(grant.toString()).doesNotContain(grant.fields().get("signature"));
         assertThat(media.variants("gg_example",123,"AVATAR")).isEmpty();
         var tiny=media.delivery("small",1,"COVER",60,90);

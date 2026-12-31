@@ -69,7 +69,7 @@ class CloudinaryMedia implements MediaProvider {
         return new Grant(api()+"image/upload", signed(Map.of(
             "timestamp", Long.toString(expires.minusSeconds(3600).getEpochSecond()),
             "public_id", object, "type", "authenticated", "overwrite", "false",
-            "allowed_formats", "jpg", "upload_preset", preset)));
+            "allowed_formats", "jpg", "upload_preset", preset, "access_control", "[]")));
     }
 
     private HttpRequest.Builder request(String url) {

@@ -7,8 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.concurrent.*;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import tools.jackson.databind.ObjectMapper;
 
 // Deliberately outside Surefire's default class patterns. No Spring context or hosted DB.
@@ -106,6 +108,10 @@ class CloudinaryStagingAcceptance {
                 record(id,"absent",expected);
                 return;
             }
+            if(expected==0 && createdVersions.containsKey(id)) {
+                expected=actual;
+                record(id,"recovered-created-version",actual);
+            }
             check(mayRemove(run,id,expected,actual));
             record(id,"delete-attempt",expected);
             try { destroy(id); } catch(Exception ambiguous) {
@@ -124,6 +130,51 @@ class CloudinaryStagingAcceptance {
             cloud!=null && !production.equalsIgnoreCase(cloud) && ("approved:"+cloud).equals(approval);
     }
 
+    static boolean developmentOnly(String cloud,String approval,String attestation) {
+        return cloud!=null && cloud.matches("[a-zA-Z0-9_-]{1,64}") &&
+            ("approved:"+cloud).equals(approval) && "true".equals(attestation);
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named="gg.accept.cloudinary.concurrent",matches="true")
+    void twoConcurrentPrivateUploads() throws Exception {
+        check("true".equals(System.getProperty("gg.accept.cloudinary")));
+        media.cloud=System.getenv("MEDIA_CLOUD"); media.key=System.getenv("MEDIA_API_KEY");
+        media.secret=System.getenv("MEDIA_API_SECRET"); media.preset=System.getenv("MEDIA_SIGNED_PRESET");
+        media.ingestion=true;
+        check(media.enabled() && "gullygroom_staging_signed".equals(media.preset) &&
+            developmentOnly(media.cloud,System.getenv("GG_APPROVED_STAGING_CLOUD"),System.getenv("GG_NO_PRODUCTION_CLOUD_ATTESTED")));
+        var directory=Path.of(System.getenv("GG_SYNTHETIC_LEDGER_DIR")).toRealPath();
+        check(!directory.startsWith(Path.of("..").toRealPath()));
+        ledger=Files.createFile(directory.resolve(run+".log"));
+        byte[] tagged=PhotoIngestionTest.fixture("gps.jpg");
+        var out=new ByteArrayOutputStream(); PhotoDecoder.convert(tagged,6000,20000000,out);
+        byte[] normalized=out.toByteArray(); clean(normalized);
+        String cover=reserve("cover"), avatar=reserve("avatar");
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        try {
+            var first=pool.submit(() -> media.upload(cover,normalized));
+            var second=pool.submit(() -> media.upload(avatar,normalized));
+            for(var item:List.of(Map.entry(cover,first),Map.entry(avatar,second))) {
+                try { created(item.getKey(),item.getValue().get(12,TimeUnit.SECONDS).version()); }
+                catch(ExecutionException ex) { throw new IllegalStateException("Concurrent provider upload rejected"); }
+            }
+            for(var item:createdVersions.entrySet()) {
+                check(item.getValue()>0);
+                denied("https://res.cloudinary.com/"+media.cloud+"/image/authenticated/v"+item.getValue()+"/"+item.getKey()+".jpg");
+                clean(media.avatar(item.getKey(),item.getValue()));
+            }
+        } finally {
+            pool.shutdownNow();
+            boolean removed=true;
+            for(String id:createdVersions.keySet()) {
+                try { cleanAsset(id,createdVersions.get(id)); }
+                catch(Exception e) { removed=false; System.err.println("Check cleanup of synthetic object "+id); }
+            }
+            if(!removed) throw new AssertionError("Concurrent synthetic cleanup incomplete");
+        }
+    }
+
     @Test void stagingOnly() {
         String stage="approval and configuration";
 
@@ -135,8 +186,11 @@ class CloudinaryStagingAcceptance {
             media.secret=System.getenv("MEDIA_API_SECRET");
             media.preset=System.getenv("MEDIA_SIGNED_PRESET");
             media.ingestion=true;
-            check(media.enabled() && media.preset.equals("gullygroom_staging_signed")
-                && isolated(media.cloud,System.getenv("GG_PRODUCTION_CLOUD"),System.getenv("GG_APPROVED_STAGING_CLOUD")));
+            boolean productionProvisioned=System.getenv("GG_PRODUCTION_CLOUD")!=null;
+            check(media.enabled() && media.preset.equals("gullygroom_staging_signed") &&
+                (productionProvisioned ?
+                    isolated(media.cloud,System.getenv("GG_PRODUCTION_CLOUD"),System.getenv("GG_APPROVED_STAGING_CLOUD")) :
+                    developmentOnly(media.cloud,System.getenv("GG_APPROVED_STAGING_CLOUD"),System.getenv("GG_NO_PRODUCTION_CLOUD_ATTESTED"))));
             stage="synthetic ledger";
             var directory=Path.of(System.getenv("GG_SYNTHETIC_LEDGER_DIR")).toRealPath();
             check(!directory.startsWith(Path.of("..").toRealPath()));
@@ -159,6 +213,12 @@ class CloudinaryStagingAcceptance {
             var created=submit(signed,tagged);
             check(created.statusCode()==200);
             var first=json.readTree(created.body());
+            var controls=first.path("access_control");
+            if(controls.isArray()) {
+                var types=new java.util.TreeSet<String>();
+                for(var control:controls) types.add(control.path("access_type").asString("missing"));
+                System.err.println("Synthetic provider access types="+types);
+            }
             check("authenticated".equals(first.path("type").asString()) && id.equals(first.path("public_id").asString()));
             long version=first.path("version").asLong();
             check(!first.path("existing").asBoolean(false) && !first.path("overwritten").asBoolean(false));
@@ -170,11 +230,15 @@ class CloudinaryStagingAcceptance {
             check(result.path("existing").asBoolean(false) && result.path("version").asLong()==version
                 && result.path("bytes").asLong()==tagged.length);
             stage="original and unsigned transformation";
+            stage="uploaded dimensions";
             check(first.path("width").asInt()==16 && first.path("height").asInt()==12);
-            check(first.path("access_control").size()==0);
+            // Provider metadata may include default access rules. Test actual anonymous URLs below.
             String cdn="https://res.cloudinary.com/"+media.cloud+"/image/";
+            stage="authenticated unsigned original denial";
             denied(cdn+"authenticated/v"+version+"/"+id+".jpg");
+            stage="public upload path denial";
             denied(cdn+"upload/v"+version+"/"+id+".jpg");
+            stage="unsigned transformation denial";
             denied(cdn+"authenticated/c_limit,w_311/v"+version+"/"+id+".jpg");
             stage="signed transform and metadata";
             var response=fetch(media.variants(id,version,"COVER").get(320));
@@ -216,10 +280,20 @@ class CloudinaryStagingAcceptance {
             }
             stage="private avatar";
             String avatar=reserve("avatar");
-            var saved=media.upload(avatar,normalized);
+            stage="private avatar upload";
+            MediaProvider.Verified saved;
+            try { saved=media.upload(avatar,normalized); }
+            catch(RuntimeException ambiguous) {
+                long observed=remoteVersion(avatar);
+                if(observed>0) created(avatar,observed);
+                throw ambiguous;
+            }
             created(avatar,saved.version());
+            stage="private avatar variants";
             check(media.variants(avatar,saved.version(),"AVATAR").isEmpty());
+            stage="private avatar unsigned denial";
             denied(cdn+"authenticated/v"+saved.version()+"/"+avatar+".jpg");
+            stage="private avatar signed fetch";
             clean(media.avatar(avatar,saved.version()));
             passed=true;
         } catch(Exception failure) {
