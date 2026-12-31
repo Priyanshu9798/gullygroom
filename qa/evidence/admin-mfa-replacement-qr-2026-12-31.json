@@ -1,0 +1,25 @@
+{
+  "environment": "Catalyst Development",
+  "adminSlateAppId": "26956000000011031",
+  "adminSlateDeploymentId": "26956000000011033",
+  "finalBuildId": "26956000000013057",
+  "finalBuildStatus": "Success",
+  "rollbackBuildId": "26956000000007141",
+  "sourceCommit": "0a7d524",
+  "securitySettingsAsset": "SecuritySettings-DbMHC8hW.js",
+  "assetSha256": "62A1CB67444D02A5BED58E9461431C212A09CF9180703F67BF9AC06C656B88AE",
+  "customDomainAssetHttp": 200,
+  "customDomainAssetMatchesLocal": true,
+  "focusedTestsPassed": 4,
+  "focusedTestsFailed": 0,
+  "typecheck": "passed",
+  "changedFileLint": "passed",
+  "build": "passed",
+  "operatorConfirmed": {
+    "replacementQrDisplayed": true,
+    "replacementCompleted": true,
+    "newRecoveryCodesSavedPrivately": true,
+    "newAuthenticatorLoginWorks": true
+  },
+  "scope": "Admin Slate only; backend, Customer Slate, Cloudflare and Production unchanged"
+}
