@@ -27,15 +27,18 @@ public class BrevoEmailSender implements EmailSender {
     private final String apiKey;
     private final String senderEmail;
     private final String senderName;
+    private final TestEmailRecipients testRecipients;
 
     public BrevoEmailSender(
             @Value("${app.notification.email-api-key}") String apiKey,
             @Value("${app.notification.email-sender-email}") String senderEmail,
-            @Value("${app.notification.email-sender-name:GullyGroom}") String senderName
+            @Value("${app.notification.email-sender-name:GullyGroom}") String senderName,
+            @Value("${EMAIL_TEST_RECIPIENT_ALLOWLIST:}") String testRecipientAllowlist
     ) {
         this.apiKey = apiKey;
         this.senderEmail = senderEmail;
         this.senderName = senderName;
+        this.testRecipients = new TestEmailRecipients(testRecipientAllowlist);
         if (apiKey.isBlank() || senderEmail.isBlank()) {
             throw new IllegalStateException("Brevo email provider requires API key and sender email.");
         }
@@ -43,6 +46,9 @@ public class BrevoEmailSender implements EmailSender {
 
     @Override
     public DeliveryResult send(EmailMessage message) {
+        if (!testRecipients.allows(message.to())) {
+            throw new ServiceUnavailableException("Email recipient is outside the controlled test list.");
+        }
         String json = """
                 {"sender":{"name":"%s","email":"%s"},"to":[{"email":"%s"}],
                 "subject":"%s","htmlContent":"%s","textContent":"%s"}

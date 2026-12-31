@@ -19,6 +19,9 @@ class VisitNotifications {
     @Value("${BOOKING_EMAIL_ENABLED:false}")
     boolean enabled;
 
+    @Value("${EMAIL_TEST_RECIPIENT_ALLOWLIST:}")
+    String testRecipientAllowlist;
+
     @Value("${BOOKING_SITE_URL:https://gullygroom.anonymouschat.online}")
     String site;
 
@@ -76,10 +79,13 @@ class VisitNotifications {
             """
             with claimed as (
             update booking_inbox set delivery='SENDING',claim=?,attempts=attempts+1,retry_at=now()+interval '3 minutes'
-            where id=(select id from booking_inbox where not obsolete and retry_at<=now() and attempts<3
-            and (delivery='PENDING' or (delivery='SENDING'
-              and event !~ '^(PAYMENT|REFUND|SETTLEMENT|DISPUTE|RECONCILIATION)_'))
-            order by retry_at,id limit 1 for update skip locked) returning *)
+            where id=(select n.id from booking_inbox n where not n.obsolete and n.retry_at<=now() and n.attempts<3
+            and (?='' or exists(select 1 from users permitted where permitted.id=n.recipient
+                and lower(permitted.email)=any(select lower(btrim(item))
+                    from unnest(string_to_array(?,',')) as item)))
+            and (n.delivery='PENDING' or (n.delivery='SENDING'
+              and n.event !~ '^(PAYMENT|REFUND|SETTLEMENT|DISPUTE|RECONCILIATION)_'))
+            order by n.retry_at,n.id limit 1 for update skip locked) returning *)
             select n.*,u.email,u.email_verified,u.account_status,u.role,
             coalesce(p.reminder_email,true) opted,
             n.shop=v.shop shop_matches,s.owner_user_id=n.recipient owns,
@@ -155,7 +161,9 @@ class VisitNotifications {
             left join gg_visits g on g.id=v.group_id
             left join booking_preferences p on p.recipient=n.recipient
             """,
-            lease
+            lease,
+            testRecipientAllowlist == null ? "" : testRecipientAllowlist.strip(),
+            testRecipientAllowlist == null ? "" : testRecipientAllowlist.strip()
         );
         if (rows.isEmpty()) return false;
         var row = rows.getFirst();
