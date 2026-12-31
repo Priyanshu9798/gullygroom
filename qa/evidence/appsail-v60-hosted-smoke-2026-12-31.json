@@ -1,0 +1,272 @@
+{
+  "atUtc": "2026-12-31T03:53:31.173295+00:00",
+  "checks": [
+    {
+      "base": "direct",
+      "path": "/actuator/health/readiness",
+      "attempt": 1,
+      "http": 503,
+      "contentType": "application/json",
+      "elapsedMs": 1350,
+      "json": true,
+      "keys": [
+        "status"
+      ],
+      "status": "UNAVAILABLE"
+    },
+    {
+      "base": "direct",
+      "path": "/actuator/health/readiness",
+      "attempt": 2,
+      "http": 503,
+      "contentType": "application/json",
+      "elapsedMs": 134,
+      "json": true,
+      "keys": [
+        "status"
+      ],
+      "status": "UNAVAILABLE"
+    },
+    {
+      "base": "direct",
+      "path": "/actuator/health/readiness",
+      "attempt": 3,
+      "http": 200,
+      "contentType": "application/json",
+      "elapsedMs": 1515,
+      "json": true,
+      "keys": [
+        "status"
+      ],
+      "status": "UP"
+    },
+    {
+      "base": "direct",
+      "path": "/api/v1/status",
+      "http": 200,
+      "contentType": "application/json",
+      "elapsedMs": 611,
+      "corsAllowedOriginMatches": true,
+      "json": true,
+      "keys": [
+        "apiVersion",
+        "correlationId",
+        "schemaVersion",
+        "service",
+        "status",
+        "timestamp"
+      ],
+      "status": "UP",
+      "schemaVersion": "module-01",
+      "apiVersion": "v1",
+      "service": "GullyGroom API"
+    },
+    {
+      "base": "direct",
+      "path": "/api/v1/shops",
+      "http": 200,
+      "contentType": "application/json",
+      "elapsedMs": 2265,
+      "corsAllowedOriginMatches": true,
+      "json": true,
+      "keys": [
+        "hasNext",
+        "items",
+        "page",
+        "size",
+        "totalElements",
+        "totalPages"
+      ]
+    },
+    {
+      "base": "direct",
+      "path": "/api/v1/users/me",
+      "http": 401,
+      "contentType": "application/problem+json",
+      "elapsedMs": 136,
+      "corsAllowedOriginMatches": true,
+      "json": true,
+      "keys": [
+        "code",
+        "correlationId",
+        "detail",
+        "instance",
+        "status",
+        "timestamp",
+        "title",
+        "type"
+      ],
+      "status": 401
+    },
+    {
+      "base": "direct",
+      "path": "/api/v1/admin/mfa/status",
+      "http": 401,
+      "contentType": "application/problem+json",
+      "elapsedMs": 193,
+      "corsAllowedOriginMatches": true,
+      "json": true,
+      "keys": [
+        "code",
+        "correlationId",
+        "detail",
+        "instance",
+        "status",
+        "timestamp",
+        "title",
+        "type"
+      ],
+      "status": 401
+    },
+    {
+      "base": "customer",
+      "path": "/api/v1/status",
+      "http": 200,
+      "contentType": "application/json",
+      "elapsedMs": 1335,
+      "json": true,
+      "keys": [
+        "apiVersion",
+        "correlationId",
+        "schemaVersion",
+        "service",
+        "status",
+        "timestamp"
+      ],
+      "status": "UP",
+      "schemaVersion": "module-01",
+      "apiVersion": "v1",
+      "service": "GullyGroom API"
+    },
+    {
+      "base": "customer",
+      "path": "/api/v1/shops",
+      "http": 200,
+      "contentType": "application/json",
+      "elapsedMs": 2603,
+      "json": true,
+      "keys": [
+        "hasNext",
+        "items",
+        "page",
+        "size",
+        "totalElements",
+        "totalPages"
+      ]
+    },
+    {
+      "base": "customer",
+      "path": "/api/v1/users/me",
+      "http": 401,
+      "contentType": "application/problem+json",
+      "elapsedMs": 588,
+      "json": true,
+      "keys": [
+        "code",
+        "correlationId",
+        "detail",
+        "instance",
+        "status",
+        "timestamp",
+        "title",
+        "type"
+      ],
+      "status": 401
+    },
+    {
+      "base": "customer",
+      "path": "/api/v1/admin/mfa/status",
+      "http": 401,
+      "contentType": "application/problem+json",
+      "elapsedMs": 642,
+      "json": true,
+      "keys": [
+        "code",
+        "correlationId",
+        "detail",
+        "instance",
+        "status",
+        "timestamp",
+        "title",
+        "type"
+      ],
+      "status": 401
+    },
+    {
+      "base": "admin",
+      "path": "/api/v1/status",
+      "http": 200,
+      "contentType": "application/json",
+      "elapsedMs": 1223,
+      "json": true,
+      "keys": [
+        "apiVersion",
+        "correlationId",
+        "schemaVersion",
+        "service",
+        "status",
+        "timestamp"
+      ],
+      "status": "UP",
+      "schemaVersion": "module-01",
+      "apiVersion": "v1",
+      "service": "GullyGroom API"
+    },
+    {
+      "base": "admin",
+      "path": "/api/v1/shops",
+      "http": 200,
+      "contentType": "application/json",
+      "elapsedMs": 2638,
+      "json": true,
+      "keys": [
+        "hasNext",
+        "items",
+        "page",
+        "size",
+        "totalElements",
+        "totalPages"
+      ]
+    },
+    {
+      "base": "admin",
+      "path": "/api/v1/users/me",
+      "http": 401,
+      "contentType": "application/problem+json",
+      "elapsedMs": 374,
+      "json": true,
+      "keys": [
+        "code",
+        "correlationId",
+        "detail",
+        "instance",
+        "status",
+        "timestamp",
+        "title",
+        "type"
+      ],
+      "status": 401
+    },
+    {
+      "base": "admin",
+      "path": "/api/v1/admin/mfa/status",
+      "http": 401,
+      "contentType": "application/problem+json",
+      "elapsedMs": 382,
+      "json": true,
+      "keys": [
+        "code",
+        "correlationId",
+        "detail",
+        "instance",
+        "status",
+        "timestamp",
+        "title",
+        "type"
+      ],
+      "status": 401
+    }
+  ],
+  "readinessPassed": true,
+  "apiChecksPassed": true
+}

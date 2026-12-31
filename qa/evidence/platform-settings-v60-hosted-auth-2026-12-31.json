@@ -1,0 +1,20 @@
+[
+  {
+    "mfaVerified": false,
+    "platformSettingsStatus": 403,
+    "role": "admin",
+    "approvalMinutes": null,
+    "paymentMinutes": null,
+    "revision": null,
+    "login": "passed"
+  },
+  {
+    "mfaVerified": false,
+    "platformSettingsStatus": 403,
+    "role": "customer_a",
+    "approvalMinutes": null,
+    "paymentMinutes": null,
+    "revision": null,
+    "login": "passed"
+  }
+]
