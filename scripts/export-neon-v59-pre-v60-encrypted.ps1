@@ -20,6 +20,7 @@ $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 function Protect-OwnerOnly([string]$path) {
   $acl=Get-Acl -LiteralPath $path
   if($acl.Owner -ne $account) { throw 'Protected file owner mismatch.' }
+  if($acl.AreAccessRulesProtected -and @($acl.Access).Count -eq 1 -and $acl.Access[0].IdentityReference.Value -eq $account) { return }
   $acl.SetAccessRuleProtection($true,$false)
   foreach($rule in @($acl.Access)) { [void]$acl.RemoveAccessRuleAll($rule) }
   $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($account,'FullControl','Allow'))
