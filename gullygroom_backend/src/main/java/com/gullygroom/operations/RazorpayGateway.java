@@ -15,6 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 class RazorpayGateway {
 
+    @Value("${RAZORPAY_MODE:test}")
+    String mode = "test";
+
     @Value("${RAZORPAY_KEY_ID:}")
     String key;
 
@@ -23,6 +26,11 @@ class RazorpayGateway {
 
     @Value("${RAZORPAY_WEBHOOK_SECRET:}")
     String hook;
+
+    boolean configuredMode() {
+        return key != null && (("test".equals(mode) && key.startsWith("rzp_test_")) ||
+            ("live".equals(mode) && key.startsWith("rzp_live_")));
+    }
 
     static boolean valid(String secret, byte[] bytes, String signature) {
         if (
@@ -38,9 +46,9 @@ class RazorpayGateway {
     }
 
     RestClient client() {
-        if (!key.startsWith("rzp_test_") || secret.isBlank()) throw new ResponseStatusException(
+        if (!configuredMode() || secret == null || secret.isBlank()) throw new ResponseStatusException(
             HttpStatus.SERVICE_UNAVAILABLE,
-            "Test payments are unavailable"
+            "Payments are unavailable"
         );
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
@@ -53,8 +61,8 @@ class RazorpayGateway {
     }
 
     RestClient clientV2() {
-        if (!key.startsWith("rzp_test_") || secret.isBlank()) throw new ResponseStatusException(
-            HttpStatus.SERVICE_UNAVAILABLE, "Test payments are unavailable");
+        if (!configuredMode() || secret == null || secret.isBlank()) throw new ResponseStatusException(
+            HttpStatus.SERVICE_UNAVAILABLE, "Payments are unavailable");
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
         factory.setReadTimeout(5000);

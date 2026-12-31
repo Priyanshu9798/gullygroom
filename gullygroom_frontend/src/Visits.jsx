@@ -439,7 +439,7 @@ function VisitScreen({ book, owner, staff }) {
           Choose your services, then review available times and the server quote.
         </p>
       ) : (
-        <p className="text-sm">Test checkout · Review your booking fee before reserving.</p>
+        <p className="text-sm">Review your booking fee before reserving.</p>
       )}
       {book && (
         <nav aria-label="Booking progress" className="booking-progress">
@@ -1288,7 +1288,7 @@ function VisitScreen({ book, owner, staff }) {
                   !v.group_id &&
                   !expired &&
                   v.state === "PAY" &&
-                  action("order", "Pay ₹" + v.token / 100 + " · Test", () => pay(v.id))}
+                  action("order", "Pay ₹" + v.token / 100, () => pay(v.id))}
                 {!owner &&
                   !staff &&
                   v.ordered &&

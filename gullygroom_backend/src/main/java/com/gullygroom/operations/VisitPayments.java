@@ -86,8 +86,7 @@ class VisitPayments {
         @RequestHeader(value="X-Razorpay-Event-Id", required=false) String eventId
     ) throws NoSuchAlgorithmException {
         if (
-            gateway.key == null ||
-            !gateway.key.startsWith("rzp_test_") ||
+            !gateway.configuredMode() ||
             raw.length > 262144 ||
             !RazorpayGateway.valid(gateway.hook, raw, signature)
         ) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);

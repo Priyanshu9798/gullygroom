@@ -27,6 +27,9 @@ class RefundQueue {
     @Value("${BOOKING_TEST_REFUNDS:false}")
     boolean enabled;
 
+    @Value("${BOOKING_LIVE_REFUNDS_ENABLED:false}")
+    boolean liveRefundsEnabled;
+
     RefundQueue(SalonAccess a, RazorpayGateway gateway, FinancialLedger ledger,
                 PlatformTransactionManager transactions) {
         this(a, gateway, ledger, transactions, null);
@@ -49,7 +52,7 @@ class RefundQueue {
     }
 
     private void dispatchWork() {
-        if (!enabled) return;
+        if (!dispatchEnabled()) return;
         Claim claim = tx.execute(status -> {
             var rows = a.db.queryForList(
                 """
@@ -126,6 +129,11 @@ class RefundQueue {
             if (updated != 1) throw new IllegalStateException("Refund claim changed during completion");
             if (status.equals("PROCESSED")) ledger.refundProcessed(reference, payment);
         });
+    }
+
+    boolean dispatchEnabled() {
+        return ((gateway.mode == null || "test".equals(gateway.mode)) && enabled) ||
+            ("live".equals(gateway.mode) && liveRefundsEnabled);
     }
 
     static void logProviderRejection(RestClientResponseException rejected, int amount, int attempts) {
