@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { request } from "@/lib/api/client";
+import { request, setAccessToken } from "@/lib/api/client";
 
 export default function SecuritySettings() {
   const [profile, setProfile] = useState(null);
@@ -69,6 +69,7 @@ export default function SecuritySettings() {
         method: "POST",
         body: JSON.stringify({ challengeId: challenge.challengeId, code }),
       });
+      setAccessToken(result.token.accessToken);
       setRecoveryCodes(result.recoveryCodes);
       setChallenge(null);
       setForm({ currentPassword: "", currentCode: "", recoveryCode: "" });
