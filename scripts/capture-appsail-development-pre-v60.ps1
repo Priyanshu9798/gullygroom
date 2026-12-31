@@ -1,3 +1,4 @@
+param([ValidateSet('pre-v60','pre-variable-cleanup')][string]$Label='pre-v60')
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -20,7 +21,7 @@ $json = $raw | ConvertFrom-Json
 if ($json.service.id -ne '75931000000070031' -or $json.service.name -ne 'gullygroom-backend') { throw 'Unexpected AppSail identity' }
 $targetDirectory = Join-Path $env:LOCALAPPDATA 'GullyGroom\backups'
 New-Item -ItemType Directory -Path $targetDirectory -Force | Out-Null
-$path = Join-Path $targetDirectory ('appsail-development-pre-v60-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ') + '.dpapi.txt')
+$path = Join-Path $targetDirectory ('appsail-development-' + $Label + '-' + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ') + '.dpapi.txt')
 if (Test-Path -LiteralPath $path) { throw 'Protected configuration snapshot already exists; refusing overwrite' }
 $cipher = ConvertTo-SecureString -String $raw -AsPlainText -Force | ConvertFrom-SecureString
 [System.IO.File]::WriteAllText($path, $cipher, [System.Text.Encoding]::UTF8)

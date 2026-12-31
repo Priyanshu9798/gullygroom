@@ -1,0 +1,10 @@
+{
+  "adminMfa": "verified",
+  "settingsHttp": 200,
+  "revision": 2,
+  "paymentMinutes": 10,
+  "approvalMinutes": 10,
+  "historyRows": 1,
+  "pricingRows": 1,
+  "passed": true
+}
