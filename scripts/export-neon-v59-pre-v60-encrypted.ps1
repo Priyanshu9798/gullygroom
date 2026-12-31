@@ -65,6 +65,7 @@ try {
   $dockerProcess.WaitForExit(); $ageProcess.WaitForExit()
   if ($dockerProcess.ExitCode -ne 0 -or $ageProcess.ExitCode -ne 0) { throw "Streaming export failed; Docker exit $($dockerProcess.ExitCode), age exit $($ageProcess.ExitCode)." }
   if ((Get-Item -LiteralPath $partial).Length -lt 1024) { throw 'Encrypted archive unexpectedly small.' }
+  Protect-OwnerOnly $partial
   Move-Item -LiteralPath $partial -Destination $archive
   Protect-OwnerOnly $archive
   $sha=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
@@ -73,6 +74,7 @@ try {
 } finally {
   if ($dockerProcess -and -not $dockerProcess.HasExited) { $dockerProcess.Kill() }
   if ($ageProcess -and -not $ageProcess.HasExited) { $ageProcess.Kill() }
+  if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Force }
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($userPtr)
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passPtr)
   Remove-Variable user,password -ErrorAction SilentlyContinue
