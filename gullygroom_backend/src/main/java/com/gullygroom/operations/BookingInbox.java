@@ -108,7 +108,7 @@ class BookingInbox {
 
     @GetMapping("/settlement-digests")
     public Object settlementDigests(@RequestParam(defaultValue="0") long before) {
-        long actor=a.actor();
+        long actor=a.ownerActor();
         var rows=a.db.queryForList("""
             select d.id,d.report_day,d.completed_count,d.completed_paise,
               d.processing_count,d.processing_paise,d.failed_count,d.reversed_count,d.created,d.read_at,

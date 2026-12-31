@@ -46,6 +46,13 @@ class SalonAccess {
         return id;
     }
 
+    long ownerActor() {
+        long id = actor();
+        if (!exists("select 1 from users where id=? and role='OWNER' and account_status='ACTIVE'", id))
+            throw new AccessDeniedException("Salon owner access required.");
+        return id;
+    }
+
     long barber() {
         long id = actor();
         if (!exists("select 1 from users where id=? and role in ('STAFF','OWNER') and account_status='ACTIVE'", id))
