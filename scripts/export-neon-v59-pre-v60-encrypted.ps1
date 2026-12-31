@@ -17,11 +17,17 @@ New-Item -ItemType Directory -Path $backupDir,$keyDir -Force | Out-Null
 $identity = Join-Path $keyDir 'neon-dev-backup-age-identity.txt'
 if (-not (Test-Path $identity)) { & $keygen -o $identity 2>$null | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'Age identity creation failed.' } }
 $account = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-$acl = New-Object Security.AccessControl.FileSecurity
-$acl.SetOwner([Security.Principal.NTAccount]::new($account))
-$acl.SetAccessRuleProtection($true,$false)
-$acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($account,'FullControl','Allow'))
-Set-Acl -LiteralPath $identity -AclObject $acl
+function Protect-OwnerOnly([string]$path) {
+  $acl=Get-Acl -LiteralPath $path
+  if($acl.Owner -ne $account) { throw 'Protected file owner mismatch.' }
+  $acl.SetAccessRuleProtection($true,$false)
+  foreach($rule in @($acl.Access)) { [void]$acl.RemoveAccessRuleAll($rule) }
+  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($account,'FullControl','Allow'))
+  Set-Acl -LiteralPath $path -AclObject $acl
+  $verified=Get-Acl -LiteralPath $path
+  if(-not $verified.AreAccessRulesProtected -or $verified.Owner -ne $account -or @($verified.Access).Count -ne 1 -or $verified.Access[0].IdentityReference.Value -ne $account) { throw 'Owner-only ACL verification failed.' }
+}
+Protect-OwnerOnly $identity
 $recipient = (& $keygen -y $identity).Trim()
 if ($LASTEXITCODE -ne 0 -or $recipient -notmatch '^age1[0-9a-z]+$') { throw 'Age recipient unavailable.' }
 $stamp = [DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')
@@ -60,11 +66,7 @@ try {
   if ($dockerProcess.ExitCode -ne 0 -or $ageProcess.ExitCode -ne 0) { throw "Streaming export failed; Docker exit $($dockerProcess.ExitCode), age exit $($ageProcess.ExitCode)." }
   if ((Get-Item -LiteralPath $partial).Length -lt 1024) { throw 'Encrypted archive unexpectedly small.' }
   Move-Item -LiteralPath $partial -Destination $archive
-  $archiveAcl = New-Object Security.AccessControl.FileSecurity
-  $archiveAcl.SetOwner([Security.Principal.NTAccount]::new($account))
-  $archiveAcl.SetAccessRuleProtection($true,$false)
-  $archiveAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($account,'FullControl','Allow'))
-  Set-Acl -LiteralPath $archive -AclObject $archiveAcl
+  Protect-OwnerOnly $archive
   $sha=(Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
   $seconds=[math]::Round(([DateTime]::UtcNow-$started).TotalSeconds,2)
   [pscustomobject]@{ Archive=$archive; Sha256=$sha; Bytes=(Get-Item -LiteralPath $archive).Length; ExportSeconds=$seconds; Branch=$ConfirmedBranchId; Database='neondb_v59' }
