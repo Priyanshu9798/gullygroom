@@ -99,7 +99,7 @@ export function Directory({ slug, media = [], showGallery = true }) {
                         className="inline-block font-semibold py-3 underline"
                         to={"/booking/" + encodeURIComponent(slug) + "/services?services=" + s.id}
                       >
-                        Choose this service
+                        Choose {s.name}
                       </Link>
                     )}
                   </div>

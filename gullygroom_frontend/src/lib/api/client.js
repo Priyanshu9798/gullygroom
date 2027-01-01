@@ -2,7 +2,7 @@
 
 import { apiBaseUrl, dataMode } from "@/config/brand";
 import { seed } from "@/mocks/seed";
-import { execute, listShops, DomainError } from "@/mocks/engine";
+import { availability, execute, listShops, DomainError } from "@/mocks/engine";
 
 const KEY = "gullygroom-demo-v1";
 const LEGACY_KEY = "barberbooking-demo-v1";
@@ -976,7 +976,6 @@ export const api = {
       const params = new URLSearchParams();
       if (filters.q) params.set("q", filters.q);
       if (filters.serviceQ) params.set("serviceQ", filters.serviceQ);
-      if (filters.serviceCategory) params.set("serviceCategory", filters.serviceCategory);
       if (filters.minPricePaise !== undefined)
         params.set("minPricePaise", String(filters.minPricePaise));
       if (filters.maxPricePaise !== undefined)
@@ -989,7 +988,8 @@ export const api = {
       if (filters.area) params.set("locality", filters.area);
       if (filters.city) params.set("city", filters.city);
       if (filters.type) params.set("shopType", filters.type);
-      if (filters.category) params.set("category", filters.category);
+      if (filters.serviceCategory || filters.category)
+        params.set("category", filters.serviceCategory || filters.category);
       if (filters.amenity) params.set("amenity", filters.amenity);
       params.set("page", String(filters.page ?? 0));
       params.set("size", "20");
@@ -1010,8 +1010,10 @@ export const api = {
     hydrateStore();
     return state?.shops.find((x) => x.id === Number(slug)) ?? null;
   },
-  async slots() {
-    throw notSupported();
+  async slots(shopId, serviceIds, date, staffId = null) {
+    if (dataMode === "http") throw notSupported();
+    hydrateStore();
+    return availability(state, shopId, serviceIds, date, staffId);
   },
   async aiRecommend() {
     throw notSupported();

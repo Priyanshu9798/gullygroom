@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/config/brand", async (original) => ({ ...(await original()), dataMode: "http" }));
@@ -114,6 +114,35 @@ describe("connected discovery controls", () => {
         expect.anything(),
       ),
     );
+  });
+
+  it("shows a readable supported category and ignores unsupported URL category values", async () => {
+    renderDiscovery("/shops?serviceCategory=HAIR");
+    expect(await screen.findByRole("heading", { name: "Studio One" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Service category")).toHaveValue("HAIR");
+    expect(screen.getByRole("button", { name: /^Hair/ })).toBeInTheDocument();
+    expect(api.list).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceCategory: "HAIR" }),
+      expect.anything(),
+    );
+
+    cleanup();
+    api.list.mockClear();
+    renderDiscovery("/shops?serviceCategory=Haircut");
+    expect(await screen.findByRole("heading", { name: "Studio One" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Service category")).toHaveValue("");
+    expect(api.list).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceCategory: undefined }),
+      expect.anything(),
+    );
+  });
+
+  it("does not present a failed salon request as zero available salons", async () => {
+    api.list.mockRejectedValue(new Error("offline"));
+    renderDiscovery();
+    expect(await screen.findByText("Salon results unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("0 salons")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("uses the original illustration for a connected salon with no cover", () => {

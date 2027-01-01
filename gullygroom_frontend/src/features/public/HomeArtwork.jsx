@@ -5,27 +5,62 @@ import OptimizedImage from "@/features/media/OptimizedImage";
 
 function ScissorsArtwork() {
   return (
-    <svg className="home-art-scissors" viewBox="0 0 200 200" fill="none" aria-hidden="true">
-      <circle cx="100" cy="102" r="78" stroke="currentColor" opacity=".25" />
-      <g
-        className="home-scissor-blade home-scissor-upper"
-        stroke="currentColor"
+    <svg className="home-art-scissors" viewBox="0 0 460 430" fill="none" aria-hidden="true">
+      <circle cx="230" cy="208" r="182" stroke="currentColor" opacity=".2" />
+      <path
+        d="M70 370c10-82 60-126 123-136l80 15c63 14 102 53 114 121"
+        fill="#E85D04"
+        stroke="#1C1C1C"
+        strokeWidth="5"
+      />
+      <path
+        d="M125 371c7-62 24-99 59-120m124 0c35 21 52 58 59 120"
+        stroke="#1C1C1C"
+        strokeWidth="5"
+      />
+      <path d="M179 251 230 305l51-54-17-29h-68z" fill="#F7F2E9" stroke="#1C1C1C" strokeWidth="5" />
+      <path
+        d="M179 145c-6-54 21-85 67-85 46 0 72 30 66 85l-11 40c-9 38-31 59-56 59-26 0-48-21-57-59z"
+        fill="#B97852"
+        stroke="#1C1C1C"
+        strokeWidth="5"
+      />
+      <path
+        d="M176 146c-11-62 25-96 72-96 50 0 76 38 67 96-22-4-35-17-43-35-28 26-57 33-96 35Z"
+        fill="#1C1C1C"
+      />
+      <path
+        d="M213 175h13m40 0h13m-46 32c10 7 21 7 31 0"
+        stroke="#1C1C1C"
         strokeWidth="5"
         strokeLinecap="round"
-      >
-        <path d="M97 99 165 43" />
-        <circle cx="65" cy="130" r="20" />
+      />
+      <path
+        d="M149 292 95 225l-27-8m242 75 56-66 28-9"
+        stroke="#1C1C1C"
+        strokeWidth="22"
+        strokeLinecap="round"
+      />
+      <path
+        d="m63 216-15-37m20 38 11-36m312 38 17-37m-16 37-12-38"
+        stroke="#B97852"
+        strokeWidth="11"
+        strokeLinecap="round"
+      />
+      <g className="home-scissor-upper" stroke="#1C1C1C" strokeWidth="5" strokeLinecap="round">
+        <path d="m49 177-24-59" />
+        <circle cx="21" cy="110" r="10" />
       </g>
-      <g
-        className="home-scissor-blade home-scissor-lower"
-        stroke="currentColor"
+      <g className="home-scissor-lower" stroke="#1C1C1C" strokeWidth="5" strokeLinecap="round">
+        <path d="m75 180 26-61" />
+        <circle cx="107" cy="109" r="10" />
+      </g>
+      <path
+        d="M392 174v-63m-13 5h26m-26 13h26"
+        stroke="#1C1C1C"
         strokeWidth="5"
         strokeLinecap="round"
-      >
-        <path d="M97 99 170 151" />
-        <circle cx="65" cy="69" r="20" />
-      </g>
-      <circle cx="97" cy="99" r="7" fill="currentColor" />
+      />
     </svg>
   );
 }

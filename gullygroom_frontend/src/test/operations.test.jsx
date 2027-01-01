@@ -93,9 +93,9 @@ it("loads the public directory and links the chosen service to booking", async (
       <Directory slug="studio" />
     </MemoryRouter>,
   );
-  expect(await screen.findByText(/Haircut/)).toBeVisible();
+  expect(await screen.findByRole("link", { name: "Choose Haircut" })).toBeVisible();
   expect(await screen.findByText(/No operational chairs/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Choose this service" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Choose Haircut" })).toHaveAttribute(
     "href",
     "/booking/studio/services?services=3",
   );
@@ -123,7 +123,7 @@ it("explains unavailable services and keeps eligible services selectable", async
     </MemoryRouter>,
   );
   expect(await screen.findByText(/Unavailable · No eligible barber/)).toBeVisible();
-  expect(screen.getByRole("link", { name: "Choose this service" })).toHaveAttribute(
+  expect(screen.getByRole("link", { name: "Choose Trim" })).toHaveAttribute(
     "href",
     "/booking/studio/services?services=4",
   );

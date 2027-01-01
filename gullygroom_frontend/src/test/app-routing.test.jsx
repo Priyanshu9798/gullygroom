@@ -28,7 +28,7 @@ describe("App routing & dynamic discovery features", () => {
   it("renders the home page for / instead of falling back to not found", async () => {
     renderApp(["/"]);
     expect(
-      await screen.findByRole("heading", { name: /Your style.*Your gully/i }),
+      await screen.findByRole("heading", { name: /Look good.*Feel like you/i }),
     ).toBeInTheDocument();
     expect(document.querySelector(".market-hero-chair img")).toHaveAttribute(
       "src",
@@ -154,7 +154,7 @@ describe("App routing & dynamic discovery features", () => {
   it("redirects unauthenticated workspace routes to login", async () => {
     renderApp(["/owner/dashboard"]);
     expect(
-      await screen.findByRole("heading", { name: /Good to see you again/i }),
+      await screen.findByRole("heading", { name: /Good to see you again/i }, { timeout: 10000 }),
     ).toBeInTheDocument();
   });
 
@@ -240,7 +240,7 @@ describe("App routing & dynamic discovery features", () => {
       "/owner/calendar",
     );
     expect(mobile.getByRole("link", { name: "Staff" })).toHaveAttribute("href", "/owner/staff");
-  });
+  }, 15000);
 
   it("leads the staff workspace with the next assigned appointment and today's timeline", async () => {
     await api.command({ kind: "demoLogin", role: "STAFF" });

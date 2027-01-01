@@ -3,11 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, MapPin, Pause, Play } from "lucide-react";
 import { SearchBar } from "./catalog";
 import { brand, dataMode } from "@/config/brand";
+import { images, variants } from "@/features/media/presets";
+import OptimizedImage from "@/features/media/OptimizedImage";
 
-const HomeChairStage = lazy(() => import("./HomeChairStage"));
 const clamp = (value) => Math.max(0, Math.min(1, value));
 // The locally evaluated GLB is excluded from Git until distribution rights are established.
 const chairModelEnabled = import.meta.env.VITE_ENABLE_CHAIR_GLB === "true";
+const HomeChairStage = chairModelEnabled ? lazy(() => import("./HomeChairStage")) : null;
 
 export function CinematicHero() {
   const nav = useNavigate();
@@ -17,6 +19,8 @@ export function CinematicHero() {
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const [paused, setPaused] = useState(false);
+  const [area, setArea] = useState("");
+  const [service, setService] = useState("");
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 768px)").matches);
   const [visible, setVisible] = useState(true);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
@@ -83,6 +87,17 @@ export function CinematicHero() {
   return (
     <section className="market-hero" ref={host} aria-labelledby="market-hero-title">
       <div className="market-hero-arch" aria-hidden="true" />
+      <div className="market-hero-portrait">
+        <OptimizedImage
+          sources={variants.hero}
+          sizes="(max-width: 767px) 100vw, 58vw"
+          src={images.hero}
+          width={1376}
+          height={900}
+          alt="Editorial view inside a grooming salon"
+          fetchPriority="high"
+        />
+      </div>
       <div className="market-hero-chair" aria-hidden="true">
         {(!showModel || paused) && <img src="/chair-poster.svg" width="640" height="720" alt="" />}
         {showModel && (
@@ -101,15 +116,51 @@ export function CinematicHero() {
             <MapPin size={15} /> Made for {brand.city}
           </span>
           <h1 id="market-hero-title">
-            Your style.
+            Look good.
             <br />
-            <span>Your gully.</span>
+            <span>Feel like you.</span>
           </h1>
-          <p>Discover local salons. Find your style. Book your next visit.</p>
-          <SearchBar
-            hero
-            onSearch={(query) => nav(query ? `/shops?q=${encodeURIComponent(query)}` : "/shops")}
-          />
+          <p>Find the people and places that make your everyday feel exceptional.</p>
+          <div className="market-hero-search" role="search" aria-label="Find a salon">
+            <span className="market-hero-search-label">Find a salon or service</span>
+            <div className="market-hero-search-fields">
+              <label className="market-hero-field" htmlFor="home-area">
+                Location
+                <input
+                  id="home-area"
+                  value={area}
+                  onChange={(event) => setArea(event.target.value)}
+                  placeholder={`Area in ${brand.city}`}
+                  autoComplete="address-level3"
+                />
+              </label>
+              {dataMode === "http" && (
+                <label className="market-hero-field" htmlFor="home-service">
+                  Service
+                  <input
+                    id="home-service"
+                    type="search"
+                    maxLength={80}
+                    value={service}
+                    onChange={(event) => setService(event.target.value)}
+                    placeholder="e.g. beard trim"
+                    autoComplete="off"
+                  />
+                </label>
+              )}
+              <SearchBar
+                hero
+                placeholder={dataMode === "http" ? "Salon name (optional)" : "Salon or service…"}
+                onSearch={(query) => {
+                  const params = new URLSearchParams();
+                  if (query) params.set("q", query);
+                  if (area.trim()) params.set("area", area.trim());
+                  if (dataMode === "http" && service.trim()) params.set("serviceQ", service.trim());
+                  nav(params.size ? `/shops?${params}` : "/shops");
+                }}
+              />
+            </div>
+          </div>
           <div className="market-hero-actions">
             <Link className="market-hero-link" to="/shops">
               Explore salons <ArrowRight size={16} />

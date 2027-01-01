@@ -1,10 +1,16 @@
 import { VisitReview } from "./VisitReview";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Scissors } from "lucide-react";
 import WalkIn from "./WalkIn";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams, Link, useNavigate, useParams, useLocation } from "react-router-dom";
 import { request } from "@/lib/api/client";
+import { CancellationPolicyNotice } from "@/features/booking/CancellationPolicyNotice";
+import { BookingRules } from "@/features/booking/BookingRules";
+import { Readiness } from "@/features/booking/Readiness";
+import { startVisitCheckout } from "@/features/booking/razorpayCheckout";
+
+export { CancellationPolicyNotice };
 
 const post = (path, body = {}, signal) =>
   request("/visits" + path, { method: "POST", body: JSON.stringify(body), signal });
@@ -40,97 +46,6 @@ const customerStatus = {
   NO_SHOW: ["Marked as no-show", "View the appointment details below."],
 };
 
-export function CancellationPolicyNotice({ slug }) {
-  const policy = useQuery({
-    queryKey: ["customer-cancellation-policy", slug],
-    queryFn: ({ signal }) =>
-      request("/visits/cancellation-policy?slug=" + encodeURIComponent(slug), {
-        signal,
-        cache: "no-store",
-      }),
-    staleTime: 0,
-  });
-  const terms = policy.data;
-  const available =
-    Number.isSafeInteger(terms?.freeBeforeMinutes) &&
-    terms.freeBeforeMinutes >= 0 &&
-    Number.isSafeInteger(terms?.lateDeductionPaise) &&
-    terms.lateDeductionPaise >= 0 &&
-    Number.isSafeInteger(terms?.revision);
-  return (
-    <section
-      className="rounded-xl border border-stone-200 bg-stone-50 p-4"
-      aria-label="Cancellation policy"
-    >
-      <h2 className="font-semibold">Cancellation policy</h2>
-      {policy.isPending && <p role="status">Loading the salon's current policy…</p>}
-      {(policy.isError || (policy.isSuccess && !available)) && (
-        <p role="alert">
-          Current cancellation terms are unavailable. Check again before requesting.
-          <button type="button" className="ml-2 underline" onClick={() => policy.refetch()}>
-            Retry
-          </button>
-        </p>
-      )}
-      {available && (
-        <>
-          <p>
-            Free cancellation applies at least {terms.freeBeforeMinutes} minutes before the
-            appointment starts.
-          </p>
-          <p>
-            After that window, the current policy's late-cancellation deduction is ₹
-            {(terms.lateDeductionPaise / 100).toFixed(2)}.
-          </p>
-          <p className="text-sm text-stone-600">
-            These are policy terms, not a refund quote. Any actual refund is calculated by the
-            server when cancellation is processed. Policy revision {terms.revision}.
-          </p>
-        </>
-      )}
-    </section>
-  );
-}
-
-async function checkout() {
-  if (window.Razorpay) return;
-  await new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("Checkout unavailable. Please retry."));
-    document.head.appendChild(script);
-  });
-}
-
-function Readiness({ shop }) {
-  const [issues, setIssues] = useState(null);
-  useEffect(() => {
-    const abort = new AbortController();
-    request("/visits/readiness/" + shop, { signal: abort.signal })
-      .then(setIssues)
-      .catch(() => {
-        if (!abort.signal.aborted) setIssues(["Could not check readiness."]);
-      });
-    return () => abort.abort();
-  }, [shop]);
-  return (
-    <div role="status">
-      {!issues ? (
-        "Checking configuration…"
-      ) : issues.length ? (
-        <>
-          <strong>Online booking needs attention</strong>
-          {issues.map((issue) => (
-            <p key={issue}>{issue}</p>
-          ))}
-        </>
-      ) : (
-        "Booking configured · times depend on daily availability"
-      )}
-    </div>
-  );
-}
 export default function Visits({ book = false, owner = false, staff = false }) {
   const { shopId } = useParams();
   const [search] = useSearchParams();
@@ -392,31 +307,7 @@ function VisitScreen({ book, owner, staff }) {
       throw new Error("Payment not captured yet. Check payment again before retrying.");
   }
   async function pay(id) {
-    await checkout();
-    const order = await post("/" + id + "/order");
-    await new Promise((resolve, reject) => {
-      const modal = new window.Razorpay({
-        ...order,
-        name: "GullyGroom",
-        description: "Test deposit",
-        handler: (data) =>
-          post("/" + id + "/verify", data).then(
-            (result) =>
-              result.received
-                ? resolve()
-                : reject(new Error("Capture pending. Check payment again.")),
-            reject,
-          ),
-        modal: {
-          ondismiss: () => reject(new Error("Checkout closed. Check payment before retrying.")),
-        },
-      });
-      modal.on?.("payment.failed", () => {
-        reject(new Error("Payment failed. Check payment before retrying."));
-        modal.close?.();
-      });
-      modal.open();
-    });
+    await startVisitCheckout(id, post);
   }
   return (
     <main
@@ -599,7 +490,7 @@ function VisitScreen({ book, owner, staff }) {
       )}
       {book && data && services.length > 0 && (
         <div className="booking-connected-grid">
-          <section className={`${card} booking-connected-main`}>
+          <section className={`${card} booking-connected-main`} aria-busy={busy}>
             <h2 className="text-xl font-bold">{services[0].salon}</h2>
             {bookingStep > 0 && (
               <button
@@ -849,7 +740,7 @@ function VisitScreen({ book, owner, staff }) {
                   <p role="alert">The server quote is incomplete. Choose a time again.</p>
                 )}
                 {reviewPricing && (
-                  <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
+                  <dl className="booking-price-breakdown grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
                     {review.salonOfferSavingsPaise > 0 && (
                       <>
                         <dt>Service subtotal</dt>
@@ -1421,99 +1312,5 @@ function VisitScreen({ book, owner, staff }) {
           );
         })}
     </main>
-  );
-}
-
-function BookingRules({ shop, refresh }) {
-  const path = "/owner/shops/" + shop + "/policies";
-  const [policy, set] = useState(null);
-  const [message, notify] = useState("");
-  const [busy, wait] = useState(false);
-  async function load(body) {
-    wait(true);
-    notify("");
-    try {
-      const result = await request(
-        path,
-        body ? { method: "PUT", body: JSON.stringify(body) } : { cache: "no-store" },
-      );
-      set(result);
-      if (body) {
-        notify("Booking rules saved.");
-        refresh();
-      }
-    } catch (e) {
-      notify(e.message);
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <details
-      onToggle={(e) => {
-        if (e.currentTarget.open && !policy) load();
-      }}
-    >
-      <summary>Booking rules</summary>
-      <p role="status">{busy ? "Loading rules…" : message}</p>
-      {message && (
-        <button disabled={busy} onClick={() => load()}>
-          Reload rules
-        </button>
-      )}
-      {policy && (
-        <form
-          className="grid"
-          key={policy.revision}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const form = new FormData(e.currentTarget);
-            const values = Object.fromEntries([...form].map(([k, v]) => [k, Number(v)]));
-            load({
-              ...policy,
-              ...values,
-              walkInsAccepted: form.has("walkInsAccepted"),
-              groupBookingAccepted: form.has("groupBookingAccepted"),
-              reconcile: true,
-            });
-          }}
-        >
-          {policy.legacy && <p>{policy.legacy}</p>}
-          <p>
-            Effective rules below. Online token and salon balance are required. Cancellation is free
-            before start. Cleanup uses the larger of the salon minimum and total service buffers.
-          </p>
-          {Object.entries({
-            slotMinutes: "Slot minutes (5,10,15,20,30,60)",
-            minAdvanceMinutes: "Minimum notice (minutes)",
-            maxAdvanceDays: "Booking window (days)",
-            lateGraceMinutes: "Grace (10–15 minutes)",
-            cleanupBufferMinutes: "Minimum cleanup minutes",
-          }).map(([key, label]) => (
-            <label key={key}>
-              {label} <input required name={key} type="number" defaultValue={policy[key]} />
-            </label>
-          ))}
-          <label>
-            <input type="checkbox" name="walkInsAccepted" defaultChecked={policy.walkInsAccepted} />{" "}
-            Allow walk-ins
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              name="groupBookingAccepted"
-              defaultChecked={policy.groupBookingAccepted}
-            />{" "}
-            Allow groups
-          </label>
-          {policy.revision === 0 && (
-            <label>
-              <input type="checkbox" required /> I reviewed and adopt these effective rules.
-            </label>
-          )}
-          <button disabled={busy}>Save rules</button>
-        </form>
-      )}
-    </details>
   );
 }

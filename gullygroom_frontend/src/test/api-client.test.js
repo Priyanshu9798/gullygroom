@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { normalizeShop, request } from "@/lib/api/client";
+vi.mock("@/config/brand", async (original) => ({ ...(await original()), dataMode: "http" }));
+import { api, normalizeShop, request } from "@/lib/api/client";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -54,5 +55,26 @@ describe("HTTP API client", () => {
 
     await expect(request("/status")).resolves.toEqual({ status: "UP" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("maps the discovery serviceCategory filter to the backend category parameter", async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ items: [], page: 0, totalElements: 0 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await api.list({ serviceCategory: "Haircut", area: "Napier Town" });
+
+    const shopsRequest = fetchMock.mock.calls.find(([url]) => String(url).includes("/shops?"));
+    expect(shopsRequest).toBeDefined();
+    const requestedUrl = new URL(shopsRequest[0], "http://localhost");
+    expect(requestedUrl.pathname).toBe("/api/v1/shops");
+    expect(requestedUrl.searchParams.get("category")).toBe("Haircut");
+    expect(requestedUrl.searchParams.get("locality")).toBe("Napier Town");
+    expect(requestedUrl.searchParams.has("serviceCategory")).toBe(false);
   });
 });

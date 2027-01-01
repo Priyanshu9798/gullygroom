@@ -23,16 +23,30 @@ import { api } from "@/lib/api/client";
 import { isOpen, rating } from "@/mocks/engine";
 import { useLiveNow } from "@/lib/utils";
 import { brand, dataMode } from "@/config/brand";
+import { images, variants } from "@/features/media/presets";
+import OptimizedImage from "@/features/media/OptimizedImage";
 
 // The category shortcuts shown under the big photo.
 const categories = [
-  { name: "Haircut", icon: Scissors },
-  { name: "Beard", icon: Paintbrush },
-  { name: "Hair color", icon: Sparkles },
-  { name: "Facial", icon: Flower2 },
-  { name: "Spa", icon: Leaf },
-  { name: "Bridal/Makeup", label: "Bridal & makeup", icon: Crown },
-  { name: "Women's grooming", label: "Women’s grooming", icon: Heart },
+  { name: "Haircut", icon: Scissors, image: "gents", category: "HAIR" },
+  { name: "Beard", icon: Paintbrush, image: "gents", category: "BEARD" },
+  { name: "Hair color", icon: Sparkles, image: "unisex", category: "HAIR" },
+  { name: "Facial", icon: Flower2, image: "ladies", category: "FACE" },
+  { name: "Spa", icon: Leaf, image: "ladies", category: "OTHER" },
+  {
+    name: "Bridal/Makeup",
+    label: "Bridal & makeup",
+    icon: Crown,
+    image: "ladies",
+    category: "OTHER",
+  },
+  {
+    name: "Women's grooming",
+    label: "Women’s grooming",
+    icon: Heart,
+    image: "unisex",
+    category: "OTHER",
+  },
 ];
 
 const featuredTabs = [
@@ -86,9 +100,9 @@ export function Home() {
       <CinematicHero />
       <div className="home-benefits" aria-label="How GullyGroom helps">
         <div className="container-page">
-          <span>Discover local salons</span>
-          <span>Compare services and prices</span>
-          <span>Choose an available visit</span>
+          <span>01 / Discover local salons</span>
+          <span>02 / Compare services and prices</span>
+          <span>03 / Choose an available visit</span>
         </div>
       </div>
       <section className="section container-page home-service-section" id="home-services">
@@ -104,11 +118,21 @@ export function Home() {
         <div className="categories">
           {categories.map((c) => (
             <Button key={c.name} variant="outline" className="category-button" asChild>
-              <Link to={`/shops?category=${encodeURIComponent(c.name)}`}>
-                <span className="category-icon">
-                  <c.icon />
+              <Link to={`/shops?serviceCategory=${encodeURIComponent(c.category)}`}>
+                <OptimizedImage
+                  sources={variants[c.image]}
+                  sizes="(max-width: 640px) 45vw, 25vw"
+                  src={images[c.image]}
+                  width={640}
+                  height={420}
+                  alt=""
+                  loading="lazy"
+                />
+                <span className="category-label">
+                  <c.icon size={20} />
+                  {c.label || c.name}
+                  <ArrowRight size={18} />
                 </span>
-                {c.label || c.name}
               </Link>
             </Button>
           ))}
@@ -173,6 +197,17 @@ export function Home() {
         </div>
       </section>
       <PhotoEditorial />
+      <section
+        className="home-wordmark-art"
+        aria-label="GullyGroom, grooming in your neighbourhood"
+      >
+        <span className="home-wordmark-overline">The art of showing up as yourself</span>
+        <div className="home-wordmark-letters" aria-hidden="true">
+          GULLYGROOM
+        </div>
+        <Scissors className="home-wordmark-tool home-wordmark-tool-one" aria-hidden="true" />
+        <Paintbrush className="home-wordmark-tool home-wordmark-tool-two" aria-hidden="true" />
+      </section>
       <section className="section container-page" id="home-how">
         <div className="section-title">
           <div>
@@ -204,6 +239,38 @@ export function Home() {
         </div>
       </section>
       <IllustratedEditorial />
+      <section className="home-reviews section container-page" aria-labelledby="home-reviews-title">
+        <div className="eyebrow">From the chair</div>
+        <h2 id="home-reviews-title">The experience, in their words.</h2>
+        {dataMode === "mock" && state?.reviews?.some((review) => !review.hidden) ? (
+          <div className="home-review-grid">
+            {state.reviews
+              .filter((review) => !review.hidden)
+              .slice(0, 3)
+              .map((review) => {
+                const salon = allItems.find((item) => item.id === review.shopId);
+                return (
+                  <blockquote key={review.id}>
+                    <p>“{review.text}”</p>
+                    <footer>
+                      {salon ? (
+                        <Link to={`/shops/${salon.id}`}>{salon.name}</Link>
+                      ) : (
+                        "Customer review"
+                      )}{" "}
+                      · {review.rating}/5
+                    </footer>
+                  </blockquote>
+                );
+              })}
+          </div>
+        ) : (
+          <p>Read available customer reviews on each salon’s profile as you explore.</p>
+        )}
+        <Link className="home-reviews-link" to="/shops">
+          Explore salon reviews <ArrowRight size={16} />
+        </Link>
+      </section>
       <section className="owner-band">
         <div className="container-page">
           <div>

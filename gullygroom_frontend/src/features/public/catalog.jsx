@@ -54,6 +54,13 @@ import {
 } from "@/config/brand";
 
 const NEIGHBORHOODS = ["Napier Town", "Wright Town", "Civil Lines", "Gorakhpur", "Vijay Nagar"];
+const SERVICE_CATEGORY_LABELS = Object.freeze({
+  HAIR: "Hair",
+  BEARD: "Beard",
+  FACE: "Face",
+  KIDS: "Kids",
+  OTHER: "Other",
+});
 const AI_EXAMPLES = [
   "Marriage today evening",
   "Haircut & beard tomorrow morning",
@@ -553,7 +560,9 @@ export function PublicDiscovery() {
   const filters = {
     q: searchParams.get("q") || undefined,
     serviceQ: searchParams.get("serviceQ") || undefined,
-    serviceCategory: searchParams.get("serviceCategory") || undefined,
+    serviceCategory: Object.hasOwn(SERVICE_CATEGORY_LABELS, searchParams.get("serviceCategory"))
+      ? searchParams.get("serviceCategory")
+      : undefined,
     minPricePaise: urlPaise("minPricePaise"),
     maxPricePaise: urlPaise("maxPricePaise"),
     openNow: searchParams.get("openNow") === "true",
@@ -658,7 +667,7 @@ export function PublicDiscovery() {
           onSearch={(value) => change("q", value.trim() || undefined)}
         />
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div className="discovery-service-controls mt-3 grid gap-3 sm:grid-cols-2">
         <ServiceSearchField
           value={filters.serviceQ || ""}
           onSearch={(value) => change("serviceQ", value)}
@@ -666,7 +675,7 @@ export function PublicDiscovery() {
         <label className="text-sm">
           Service category
           <select
-            className="mt-1 w-full rounded-lg border border-stone-200 bg-white p-3"
+            className="discovery-select mt-1 w-full border border-stone-200 bg-white p-3"
             value={filters.serviceCategory || ""}
             onChange={(event) => change("serviceCategory", event.target.value || undefined)}
           >
@@ -824,7 +833,7 @@ export function PublicDiscovery() {
             ["rating", filters.rating && `${filters.rating}+ stars`],
             ["amenity", selectedAmenity?.name || filters.amenity],
             ["serviceQ", filters.serviceQ && `Service: ${filters.serviceQ}`],
-            ["serviceCategory", filters.serviceCategory],
+            ["serviceCategory", SERVICE_CATEGORY_LABELS[filters.serviceCategory]],
             [
               "minPricePaise",
               filters.minPricePaise !== undefined && `Min ${moneyExact(filters.minPricePaise)}`,
@@ -857,9 +866,11 @@ export function PublicDiscovery() {
         <p role="status">
           {list.isPending
             ? "Loading salons…"
-            : saved
-              ? `${results.length} loaded saved salons`
-              : `${list.data?.pages[0]?.totalElements ?? 0} salons`}
+            : list.isError
+              ? "Salon results unavailable"
+              : saved
+                ? `${results.length} loaded saved salons`
+                : `${list.data?.pages[0]?.totalElements ?? 0} salons`}
         </p>
       </div>
       {list.isPending ? (

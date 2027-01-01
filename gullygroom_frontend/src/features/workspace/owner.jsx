@@ -1,10 +1,8 @@
-import VerificationDocuments from "@/features/media/VerificationDocuments";
-import Reputation from "@/Reputation";
-import { ReviewList } from "@/ReviewDiscussion";
+import { OwnerDevelopmentDashboard } from "./owner/DevelopmentDashboard";
+import { OwnerReferralsPanel } from "./owner/ReferralsPanel";
+import { OwnerReviewsPanel } from "./owner/ReviewsPanel";
 // The salon owner's area: overview, calendar, walk-ins, services, staff, holidays, reviews, settings and onboarding.
 
-import MediaEditor, { MediaPanel } from "@/features/media/MediaEditor";
-import { Checklist } from "@/features/operations/readiness";
 import { useQuery } from "@tanstack/react-query";
 import { Operations } from "@/features/operations/panels";
 import { useRef, useState } from "react";
@@ -24,7 +22,7 @@ import {
   Star,
 } from "lucide-react";
 import { Field, Empty, StatusBadge, Confirm, Modal, Photo } from "@/components/shared/ui";
-import { loadOwnerBusinessHours, snapshot, request } from "@/lib/api/client";
+import { loadOwnerBusinessHours, snapshot } from "@/lib/api/client";
 import { useStore, useCommand } from "@/lib/api/hooks";
 import {
   currentUser,
@@ -136,12 +134,6 @@ export function Owner({ view, staffId: propStaffId }) {
     queryFn: ({ signal }) => loadOwnerBusinessHours(selected.numericId, signal),
     enabled: needsHours,
     staleTime: 30_000,
-  });
-  const salonReferral = useQuery({
-    queryKey: ["salon-referral", selected?.numericId],
-    enabled: dataMode === "http" && !!selected?.numericId && view === "referrals",
-    queryFn: ({ signal }) =>
-      request("/owner/shops/" + selected.numericId + "/referrals", { signal }),
   });
   if (!s || !u) return null;
   if (view === "offers" && dataMode === "http")
@@ -731,56 +723,8 @@ export function Owner({ view, staffId: propStaffId }) {
   ) {
     return <Operations key={view} view={view} shops={shops} staffId={staffId} />;
   }
-  if (dataMode === "http" && view === "reviews")
-    return (
-      <Workspace>
-        <h1>Salon reviews</h1>
-        {!shops.length && <p>No salons yet.</p>}
-        {shops.map((item) => (
-          <section key={item.id}>
-            <h2>{item.name}</h2>
-            <ReviewList shop={item.id} />
-          </section>
-        ))}
-      </Workspace>
-    );
-  if (view === "referrals" && dataMode === "http")
-    return (
-      <Workspace>
-        <section className="notice-box" aria-labelledby="salon-referral-title">
-          <h1 id="salon-referral-title" className="font-semibold">
-            Salon referrals · {selected?.name ?? "Your salon"}
-          </h1>
-          {salonReferral.isLoading ? (
-            <p role="status">Loading referral eligibility…</p>
-          ) : salonReferral.isError ? (
-            <p role="alert">
-              Referral details unavailable.{" "}
-              <button type="button" onClick={() => salonReferral.refetch()}>
-                Retry
-              </button>
-            </p>
-          ) : salonReferral.data ? (
-            <div className="mt-2">
-              <p>
-                Completed eligible bookings: {salonReferral.data.eligibleReferrals}. Referred salons
-                qualify after 10 genuine completed bookings.
-              </p>
-              <p>
-                Reward terms{" "}
-                {salonReferral.data.rewardConfigured
-                  ? "are configured by the platform"
-                  : "await approved configuration"}
-                .
-              </p>
-              <output className="font-mono font-semibold">{salonReferral.data.code}</output>
-            </div>
-          ) : (
-            <p>Select a salon to view its referral code.</p>
-          )}
-        </section>
-      </Workspace>
-    );
+  if (dataMode === "http" && view === "reviews") return <OwnerReviewsPanel shops={shops} />;
+  if (view === "referrals" && dataMode === "http") return <OwnerReferralsPanel shop={selected} />;
   if (dataMode === "http" && ["calendar", "walk-ins"].includes(view)) {
     return (
       <Workspace>
@@ -795,90 +739,8 @@ export function Owner({ view, staffId: propStaffId }) {
     );
   }
 
-  if (dataMode === "http" && view === "dashboard") {
-    return (
-      <Workspace>
-        <div className="workspace-header">
-          <div>
-            <div className="eyebrow">Salon owner workspace</div>
-            <h1>{titles[view]}</h1>
-            <p>{shop ? shop.name : "Start by adding your first salon."}</p>
-          </div>
-        </div>
-        {shops.length > 0 && (
-          <ul className="mb-5">
-            {shops.map((item) => (
-              <li key={item.id} className="summary-line">
-                <Link to={"/owner/settings?shop=" + item.id}>
-                  {item.name} #{item.id}
-                </Link>
-                <Link to={"/owner/approval?shop=" + item.id}>
-                  {item.status || "Status unavailable"}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {shop ? (
-          <section className="dashboard-hero-card">
-            <div className="dashboard-hero-main">
-              <div className="dashboard-hero-thumb">
-                <Photo shop={shop} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                  <StatusBadge value={shop.status} />
-                </div>
-                <h2 className="text-lg font-bold leading-tight">{shop.name}</h2>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {shop.area}, Jabalpur · {shop.type?.toLowerCase()} salon
-                </p>
-              </div>
-            </div>
-            <Button asChild>
-              <Link to="/owner/settings">Manage salon details</Link>
-            </Button>
-          </section>
-        ) : (
-          <Empty
-            title="Your first salon starts here"
-            description="Create a draft and submit it for the administrator to review."
-            action={
-              <Button asChild>
-                <Link to="/owner/onboarding">Add a salon</Link>
-              </Button>
-            }
-          />
-        )}
-        {shops.map((item) => (
-          <div key={item.id}>
-            <Checklist shop={item} />
-            <Reputation shop={item} />
-            <Link to="/owner/reviews">Respond to salon reviews</Link>
-          </div>
-        ))}
-        {shops.map((shop) => (
-          <MediaPanel label={"Manage photos · " + shop.name} key={"media" + shop.id}>
-            <MediaEditor title="Choose salon cover" kind="COVER" shop={shop.id} target={shop.id} />
-            <MediaEditor title="Salon gallery" kind="GALLERY" shop={shop.id} target={shop.id} />
-          </MediaPanel>
-        ))}
-        {dataMode === "http" &&
-          shops.map((shop) => (
-            <details key={"docs" + shop.id}>
-              <summary>Verification · {shop.name}</summary>
-              <VerificationDocuments shop={shop.id} />
-            </details>
-          ))}
-        <p className="notice-box mt-5">
-          <Link className="font-semibold text-primary" to="/owner/readiness">
-            Check operational readiness
-          </Link>{" "}
-          · Manage staff, services and chairs before enabling appointments.
-        </p>
-      </Workspace>
-    );
-  }
+  if (dataMode === "http" && view === "dashboard")
+    return <OwnerDevelopmentDashboard shop={shop} shops={shops} />;
 
   return (
     <Workspace>
