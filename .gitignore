@@ -13,6 +13,8 @@ node_modules
 dist
 dist-ssr
 .release-be8/
+gullygroom_backend/gullygroom-backend-be8-*.tar
+gullygroom_admin/.catalyst/
 *.local
 
 # Environment files
