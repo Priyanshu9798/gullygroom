@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ShopCard } from "./catalog";
 import { CinematicHero } from "./CinematicHero";
-import { PhotoEditorial, IllustratedEditorial } from "./HomeArtwork";
+import { PhotoEditorial, IllustratedEditorial, MiniBarber } from "./HomeArtwork";
 import { ErrorState, Empty } from "@/components/shared/ui";
 import { useStore } from "@/lib/api/hooks";
 import { api } from "@/lib/api/client";
@@ -28,12 +28,13 @@ import OptimizedImage from "@/features/media/OptimizedImage";
 
 // The category shortcuts shown under the big photo.
 const categories = [
-  { name: "Haircut", icon: Scissors, image: "gents", category: "HAIR" },
-  { name: "Beard", icon: Paintbrush, image: "gents", category: "BEARD" },
-  { name: "Hair color", icon: Sparkles, image: "unisex", category: "HAIR" },
-  { name: "Facial", icon: Flower2, image: "ladies", category: "FACE" },
-  { name: "Spa", icon: Leaf, image: "ladies", category: "OTHER" },
+  { key: "haircut", name: "Haircut", icon: Scissors, image: "gents", category: "HAIR" },
+  { key: "beard", name: "Beard", icon: Paintbrush, image: "gents", category: "BEARD" },
+  { key: "hair-color", name: "Hair color", icon: Sparkles, image: "unisex", category: "HAIR" },
+  { key: "facial", name: "Facial", icon: Flower2, image: "ladies", category: "FACE" },
+  { key: "spa", name: "Spa", icon: Leaf, image: "ladies", category: "OTHER" },
   {
+    key: "bridal",
     name: "Bridal/Makeup",
     label: "Bridal & makeup",
     icon: Crown,
@@ -41,6 +42,7 @@ const categories = [
     category: "OTHER",
   },
   {
+    key: "womens",
     name: "Women's grooming",
     label: "Women’s grooming",
     icon: Heart,
@@ -123,11 +125,15 @@ export function Home() {
                   sources={variants[c.image]}
                   sizes="(max-width: 640px) 45vw, 25vw"
                   src={images[c.image]}
+                  className={`category-photo category-photo--${c.key}`}
                   width={640}
                   height={420}
                   alt=""
                   loading="lazy"
                 />
+                <span className="home-image-placeholder-tag" aria-label="Placeholder image">
+                  Placeholder image
+                </span>
                 <span className="category-label">
                   <c.icon size={20} />
                   {c.label || c.name}
@@ -152,23 +158,25 @@ export function Home() {
               </Link>
             </Button>
           </div>
-          <div className="tabs-row" role="tablist" aria-label="Filter featured salons">
-            {featuredTabs
-              .filter((tab) => dataMode === "mock" || !["TOP", "OPEN"].includes(tab.key))
-              .map((tab) => (
-                <Button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={featuredFilter === tab.key}
-                  size="sm"
-                  variant={featuredFilter === tab.key ? "default" : "outline"}
-                  onClick={() => setFeaturedFilter(tab.key)}
-                >
-                  {tab.label} ({countFor(tab.key)})
-                </Button>
-              ))}
-          </div>
+          {shops.isSuccess && !shops.error && (
+            <div className="tabs-row" role="tablist" aria-label="Filter featured salons">
+              {featuredTabs
+                .filter((tab) => dataMode === "mock" || !["TOP", "OPEN"].includes(tab.key))
+                .map((tab) => (
+                  <Button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={featuredFilter === tab.key}
+                    size="sm"
+                    variant={featuredFilter === tab.key ? "default" : "outline"}
+                    onClick={() => setFeaturedFilter(tab.key)}
+                  >
+                    {tab.label} ({countFor(tab.key)})
+                  </Button>
+                ))}
+            </div>
+          )}
           {shops.isPending ? (
             <div className="shop-grid">
               {[1, 2, 3].map((n) => (
@@ -180,7 +188,7 @@ export function Home() {
           ) : filteredItems.length ? (
             <div className="shop-grid">
               {filteredItems.slice(0, 3).map((shop) => (
-                <ShopCard shop={shop} key={shop.id} />
+                <ShopCard shop={shop} key={shop.id} imagePlaceholder />
               ))}
             </div>
           ) : (
@@ -202,11 +210,12 @@ export function Home() {
         aria-label="GullyGroom, grooming in your neighbourhood"
       >
         <span className="home-wordmark-overline">The art of showing up as yourself</span>
+        <MiniBarber className="home-wordmark-barber-one" />
+        <MiniBarber className="home-wordmark-barber-two" />
+        <MiniBarber className="home-wordmark-barber-three" />
         <div className="home-wordmark-letters" aria-hidden="true">
           GULLYGROOM
         </div>
-        <Scissors className="home-wordmark-tool home-wordmark-tool-one" aria-hidden="true" />
-        <Paintbrush className="home-wordmark-tool home-wordmark-tool-two" aria-hidden="true" />
       </section>
       <section className="section container-page" id="home-how">
         <div className="section-title">

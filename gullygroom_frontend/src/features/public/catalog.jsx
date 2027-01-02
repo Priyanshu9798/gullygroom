@@ -231,7 +231,7 @@ export function SearchBar({
 }
 
 // One salon shown as a card: photo, favorite toggle, name, live status, rating and starting price.
-export function ShopCard({ shop, eager = false, compact = false }) {
+export function ShopCard({ shop, eager = false, compact = false, imagePlaceholder = false }) {
   const state = useStore();
   const now = useLiveNow();
   const { isFavorite, toggleFavorite, saving, needsLogin } = useFavorites([[shop.id]]);
@@ -336,6 +336,7 @@ export function ShopCard({ shop, eager = false, compact = false }) {
             sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 960px) 46vw, 390px"
           />
         </Link>
+        {imagePlaceholder && <span className="home-image-placeholder-tag">Placeholder image</span>}
         <span className="type-tag">
           {shop.type === "BARBER_SHOP"
             ? "Barber shop"
@@ -1866,11 +1867,15 @@ function MockShopDetail({ id: propId }) {
   const secondPhotoIndex = (activePhotoIndex + 1) % galleryPhotos.length;
 
   const services = shop.services.filter((x) => x.active);
+  const team = state?.staff.filter((x) => String(x.shopId) === String(id) && x.active) ?? [];
   const serviceCategories = [...new Set(services.map((x) => x.category))];
   const visibleServices =
     categoryFilter === "All" ? services : services.filter((x) => x.category === categoryFilter);
   const chosen = services.filter((x) => selected.includes(x.id));
-  const r = state ? rating(state, id) : { count: 0, average: null };
+  const numericId = Number(id);
+  const r = state
+    ? rating(state, Number.isFinite(numericId) ? numericId : id)
+    : { count: 0, average: null };
   const openInfo =
     dataMode === "http" && !shop.hours
       ? { badge: "Hours unavailable", detail: "" }
@@ -1879,7 +1884,10 @@ function MockShopDetail({ id: propId }) {
 
   const eligible = state
     ? state.staff.filter(
-        (x) => x.shopId === id && x.active && selected.every((v) => x.serviceIds.includes(v)),
+        (x) =>
+          String(x.shopId) === String(id) &&
+          x.active &&
+          selected.every((v) => x.serviceIds.includes(v)),
       )
     : [];
 
@@ -2083,10 +2091,9 @@ function MockShopDetail({ id: propId }) {
           </section>
           <section className="detail-section" id="team">
             <h2>Meet the team</h2>
-            <div className="team-grid">
-              {(state?.staff ?? [])
-                .filter((x) => x.shopId === id && x.active)
-                .map((st) => (
+            {team.length ? (
+              <div className="team-grid">
+                {team.map((st) => (
                   <div key={st.id} className="team-person">
                     <div className="initials">
                       {st.name
@@ -2110,7 +2117,13 @@ function MockShopDetail({ id: propId }) {
                     </div>
                   </div>
                 ))}
-            </div>
+              </div>
+            ) : (
+              <p className="team-empty-state" role="status">
+                No team profiles are listed by this salon yet. Check available services and times
+                when booking.
+              </p>
+            )}
           </section>
           <ShopReviews shopId={Number(id)} shopName={shop.name} />
           <section className="detail-section" id="about">

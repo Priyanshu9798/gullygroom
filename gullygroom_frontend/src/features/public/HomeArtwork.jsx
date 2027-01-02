@@ -65,6 +65,43 @@ function ScissorsArtwork() {
   );
 }
 
+export function MiniBarber({ className }) {
+  return (
+    <svg className={`home-wordmark-barber ${className}`} viewBox="0 0 72 96" aria-hidden="true">
+      <path d="M17 88c1-20 8-31 19-31s18 11 19 31" fill="#1C1C1C" />
+      <path d="M25 58 36 70 47 58l-5-8H30z" fill="#F7F2E9" stroke="#1C1C1C" strokeWidth="2" />
+      <path
+        d="M25 34c-2-14 4-23 12-23s14 9 12 23l-3 12c-2 8-5 11-9 11s-7-3-9-11z"
+        fill="#B97852"
+        stroke="#1C1C1C"
+        strokeWidth="2"
+      />
+      <path
+        d="M24 35c-2-15 5-25 14-25 10 0 15 10 12 23-5-1-8-4-10-8-4 6-9 9-16 10Z"
+        fill="#1C1C1C"
+      />
+      <path
+        d="M30 36h3m7 0h3m-10 7c2 2 5 2 7 0"
+        stroke="#1C1C1C"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <g
+        className="mini-barber-arm"
+        stroke="#1C1C1C"
+        strokeWidth="4"
+        strokeLinecap="round"
+        fill="none"
+      >
+        <path d="m44 61 14-23" />
+        <path d="m55 35 7-10m-7 10-8-9" strokeWidth="2" />
+        <circle cx="55" cy="35" r="2" fill="#E85D04" />
+      </g>
+      <path d="m18 62-8-10" stroke="#1C1C1C" strokeWidth="4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function PhotoEditorial() {
   return (
     <section className="home-photo-editorial" aria-labelledby="home-photo-title">
@@ -79,6 +116,7 @@ export function PhotoEditorial() {
             alt="Grooming salon interior used as editorial imagery"
             loading="lazy"
           />
+          <p className="home-image-placeholder-note">Editorial image placeholder</p>
         </div>
         <div className="home-photo-copy">
           <span className="eyebrow">For every occasion</span>

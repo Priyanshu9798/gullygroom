@@ -20,6 +20,7 @@ import {
   ClipboardList,
   Heart,
   LogOut,
+  ChevronDown,
 } from "lucide-react";
 import { useCommand, useStore } from "@/lib/api/hooks";
 import { useFavorites } from "@/lib/favourites";
@@ -183,10 +184,21 @@ export function Workspace({ children }) {
           {navigationLinks}
         </nav>
         <details className="workspace-mobile-menu">
-          <summary>
-            {u.role === "ADMIN" ? "Admin navigation" : `More ${u.role.toLowerCase()} options`}
+          <summary aria-controls="workspace-mobile-links">
+            <span className="workspace-mobile-menu-title">
+              {u.role === "ADMIN" ? "Admin navigation" : `More ${u.role.toLowerCase()} options`}
+            </span>
+            <span className="workspace-mobile-menu-action">
+              <span className="workspace-mobile-menu-open">Open menu</span>
+              <span className="workspace-mobile-menu-close">Close menu</span>
+              <ChevronDown aria-hidden="true" size={17} />
+            </span>
           </summary>
-          <nav className="workspace-links" aria-label="More workspace options">
+          <nav
+            id="workspace-mobile-links"
+            className="workspace-links"
+            aria-label="More workspace options"
+          >
             {navigationLinks}
           </nav>
         </details>

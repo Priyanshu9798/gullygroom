@@ -152,7 +152,7 @@ export function Wizard({ step }) {
   }
 
   return (
-    <div className="booking-layout">
+    <div className="booking-layout" data-step={step}>
       <div className="breadcrumbs">
         <Link to={`/shops/${shopId}`}>
           <ArrowLeft size={13} /> Back to salon

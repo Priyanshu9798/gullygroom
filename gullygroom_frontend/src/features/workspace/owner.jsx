@@ -914,6 +914,7 @@ export function Owner({ view, staffId: propStaffId }) {
                       ))
                     ) : (
                       <Empty
+                        compact
                         title="No pending requests"
                         description="Customer requests will appear here. Pending requests reserve capacity for 15 minutes."
                       />
@@ -923,6 +924,7 @@ export function Owner({ view, staffId: propStaffId }) {
                       today.map((b) => <BookingRow key={b.id} booking={b} state={s} />)
                     ) : (
                       <Empty
+                        compact
                         title="A little room in your day"
                         description="No appointments scheduled for today."
                       />

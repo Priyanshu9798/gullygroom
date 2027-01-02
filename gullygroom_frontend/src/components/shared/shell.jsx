@@ -289,7 +289,7 @@ export function Shell({ children }) {
       <nav
         className={`mobile-nav ${workspace && user?.role === "OWNER" ? "mobile-nav--three" : ""} ${workspace && user?.role === "STAFF" ? "mobile-nav--two" : ""}`}
         aria-label="Mobile navigation"
-        hidden={/^\/shops\/[^/]+\/?$/.test(path) || /^\/booking\//.test(path)}
+        hidden={workspace || /^\/shops\/[^/]+\/?$/.test(path) || /^\/booking\//.test(path)}
       >
         {workspace && user?.role === "CUSTOMER" ? (
           <>

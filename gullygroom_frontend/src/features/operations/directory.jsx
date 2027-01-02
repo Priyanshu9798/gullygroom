@@ -168,7 +168,10 @@ export function Directory({ slug, media = [], showGallery = true }) {
                 </div>
               ))
             ) : (
-              <p>No barbers have bookable services and shifts yet.</p>
+              <p className="team-empty-state" role="status">
+                No team members with bookable services and shifts are listed by this salon yet.
+                Check the available services and times when booking.
+              </p>
             )
           }
         </Load>

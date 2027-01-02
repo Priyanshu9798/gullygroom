@@ -14,6 +14,7 @@ vi.mock("@/lib/favourites", () => ({
 }));
 import { api } from "@/lib/api/client";
 import { PublicDiscovery } from "@/features/public/catalog";
+import { Home } from "@/features/public/home";
 import { Photo } from "@/components/shared/ui";
 
 function Location() {
@@ -27,6 +28,16 @@ function renderDiscovery(url = "/shops") {
       <MemoryRouter initialEntries={[url]}>
         <PublicDiscovery />
         <Location />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+function renderHome() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/"]}>
+        <Home />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -143,6 +154,21 @@ describe("connected discovery controls", () => {
     expect(await screen.findByText("Salon results unavailable")).toBeInTheDocument();
     expect(screen.queryByText("0 salons")).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("hides homepage result counts when the salon request fails", async () => {
+    api.list.mockRejectedValue(new Error("offline"));
+    renderHome();
+    expect(await screen.findByRole("alert")).toHaveTextContent("offline");
+    expect(screen.queryByRole("tab", { name: /\(0\)/ })).not.toBeInTheDocument();
+  });
+
+  it("labels homepage salon photos as placeholders until usage rights are confirmed", async () => {
+    renderHome();
+    expect(await screen.findByRole("heading", { name: "Studio One" })).toBeInTheDocument();
+    expect(document.querySelector(".shop-photo .home-image-placeholder-tag")).toHaveTextContent(
+      "Placeholder image",
+    );
   });
 
   it("uses the original illustration for a connected salon with no cover", () => {

@@ -100,6 +100,32 @@ it("loads the public directory and links the chosen service to booking", async (
     "/booking/studio/services?services=3",
   );
   expect(request.mock.calls.every(([, opts]) => opts.skipAuth)).toBe(true);
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "No team members with bookable services and shifts are listed by this salon yet.",
+  );
+});
+
+it("shows a listed salon team member when the public staff resource returns one", async () => {
+  request.mockImplementation(async (path) =>
+    path.endsWith("/staff")
+      ? [
+          {
+            id: 5,
+            display_name: "Asha Mehta",
+            votes: 0,
+            services: [{ serviceId: 3, name: "Haircut", terms: { price: 150, duration: 30 } }],
+          },
+        ]
+      : [],
+  );
+  show(
+    <MemoryRouter>
+      <Directory slug="studio" />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText("Asha Mehta")).toBeVisible();
+  expect(screen.getByText(/Haircut.*₹150\.00.*30 min/)).toBeVisible();
+  expect(screen.queryByText(/No team members with bookable services/)).not.toBeInTheDocument();
 });
 
 it("explains unavailable services and keeps eligible services selectable", async () => {

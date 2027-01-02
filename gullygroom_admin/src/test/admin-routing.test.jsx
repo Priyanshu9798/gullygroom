@@ -37,6 +37,16 @@ describe("dedicated admin routes", () => {
     expect(screen.getByRole("heading", { name: "Action centre" })).toBeVisible();
     expect(screen.getByText("Monitoring is unavailable in demo mode.")).toBeVisible();
     expect(screen.getByText("Admin navigation")).toBeInTheDocument();
+    const menu = screen.getByText("Admin navigation").closest("summary");
+    expect(menu).toHaveAttribute("aria-controls", "workspace-mobile-links");
+    expect(menu.tabIndex).toBe(0);
+    expect(menu.closest("details")).not.toHaveAttribute("open");
+    expect(menu).toHaveTextContent("Open menu");
+    expect(
+      screen
+        .getByRole("navigation", { name: "More workspace options" })
+        .querySelector('a[href="/admin/dashboard"]'),
+    ).not.toBeNull();
   });
 
   it("keeps live finance and campaign controls inside the dedicated admin application", async () => {

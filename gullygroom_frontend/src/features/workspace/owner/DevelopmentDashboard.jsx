@@ -53,6 +53,7 @@ export function OwnerDevelopmentDashboard({ shop, shops }) {
         </section>
       ) : (
         <Empty
+          compact
           title="Your first salon starts here"
           description="Create a draft and submit it for the administrator to review."
           action={

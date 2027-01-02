@@ -1042,6 +1042,20 @@ select,
   border: 1px dashed var(--border);
   border-radius: 6px;
 }
+.empty-state--compact {
+  padding: 20px 16px;
+}
+.empty-state--compact svg {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 8px;
+}
+.empty-state--compact h2 {
+  margin-bottom: 5px;
+}
+.empty-state--compact p {
+  margin-bottom: 0;
+}
 .empty-state svg {
   margin: 0 auto 14px;
   color: var(--muted-foreground);
@@ -1853,6 +1867,38 @@ select,
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .booking-layout[data-step="slot"] .slot-group {
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    background: var(--card);
+  }
+  .booking-layout[data-step="slot"] .slot-group h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--foreground);
+    font-size: 0.72rem;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+  }
+  .booking-layout[data-step="slot"] .slot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .booking-layout[data-step="slot"] .slot-grid button {
+    min-height: 48px;
+    font-variant-numeric: tabular-nums;
+  }
+  .booking-layout[data-step="services"] .booking-summary > button,
+  .booking-layout[data-step="slot"] .booking-summary > button {
+    display: none;
   }
 }
 .week-editor {
@@ -3573,6 +3619,15 @@ select,
   color: var(--muted-foreground);
   font-size: 0.875rem;
 }
+.team-empty-state {
+  max-width: 58ch;
+  margin: 12px 0 0;
+  padding: 16px 18px;
+  border-left: 3px solid var(--primary);
+  background: var(--accent);
+  color: var(--foreground);
+  line-height: 1.6;
+}
 @media (max-width: 767px) {
   .workspace-desktop-links {
     display: none !important;
@@ -3622,6 +3677,7 @@ select,
   }
   .workspace-main {
     padding-inline: 16px;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
     overflow-wrap: anywhere;
   }
   .workspace-main .stats {

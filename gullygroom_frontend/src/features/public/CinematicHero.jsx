@@ -97,6 +97,7 @@ export function CinematicHero() {
           alt="Editorial view inside a grooming salon"
           fetchPriority="high"
         />
+        <span className="home-image-placeholder-note">Editorial image placeholder</span>
       </div>
       <div className="market-hero-chair" aria-hidden="true">
         {(!showModel || paused) && <img src="/chair-poster.svg" width="640" height="720" alt="" />}

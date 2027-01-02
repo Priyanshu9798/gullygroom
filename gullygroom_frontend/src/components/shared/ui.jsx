@@ -95,9 +95,10 @@ export function Empty({
   title = "Nothing here yet",
   description = "Your next appointment starts with a little exploring.",
   action,
+  compact = false,
 }) {
   return (
-    <div className="empty-state">
+    <div className={`empty-state ${compact ? "empty-state--compact" : ""}`}>
       <CalendarDays size={30} />
       <h2>{title}</h2>
       <p>{description}</p>

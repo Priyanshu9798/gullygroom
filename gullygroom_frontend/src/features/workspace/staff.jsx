@@ -81,6 +81,7 @@ export function StaffPage({ view }) {
                   <BookingRow booking={nextAssigned} state={s} />
                 ) : (
                   <Empty
+                    compact
                     title="No active appointment today"
                     description="Your assigned schedule appears below."
                   />
@@ -95,6 +96,7 @@ export function StaffPage({ view }) {
                 ))}
                 {!todayList.length && (
                   <Empty
+                    compact
                     title="No appointments today"
                     description="Assigned bookings will appear here after a customer books or an owner creates a walk-in."
                   />

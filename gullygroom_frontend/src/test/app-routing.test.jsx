@@ -69,6 +69,30 @@ describe("App routing & dynamic discovery features", () => {
     ).toBeInTheDocument();
   }, 15000);
 
+  it("shows public salon team profiles when demo data is hydrated", async () => {
+    await api.command({ kind: "demoLogin", role: "CUSTOMER" });
+    renderApp(["/shops/1"]);
+    expect(await screen.findByRole("heading", { name: "Meet the team" })).toBeInTheDocument();
+    expect(await screen.findByText("Arjun Patel")).toBeInTheDocument();
+    expect(screen.getByText("Kabir Khan")).toBeInTheDocument();
+    expect(screen.queryByText(/No team profiles are listed/)).not.toBeInTheDocument();
+  });
+
+  it("shows an honest salon team empty state when no staff data is available", async () => {
+    snapshot().staff = [];
+    renderApp(["/shops/1"]);
+    expect(await screen.findByRole("heading", { name: "Meet the team" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("No team profiles are listed");
+    expect(screen.queryByRole("button", { name: /Select stylist/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps the salon header review count aligned with the verified review section", async () => {
+    renderApp(["/shops/1"]);
+    await screen.findByRole("heading", { name: /The Gentleman’s Studio/i });
+    expect(document.querySelector(".detail-meta")).toHaveTextContent("2 reviews");
+    expect(screen.getByRole("heading", { name: /Reviews & ratings \(2\)/i })).toBeInTheDocument();
+  });
+
   it("keeps the mock catalogue's supported category controls and compact salon cards", async () => {
     renderApp(["/shops"]);
     expect(await screen.findByRole("heading", { name: /Salons in Jabalpur/i })).toBeInTheDocument();
@@ -324,15 +348,8 @@ describe("App routing & dynamic discovery features", () => {
     );
     expect(await screen.findByRole("heading", { name: /Saved Favorites/i })).toBeInTheDocument();
     expect(screen.getByText(/1 bookmarked barber shop/i)).toBeInTheDocument();
-    const bottomNav = within(screen.getByRole("navigation", { name: "Mobile navigation" }));
-    expect(bottomNav.getByRole("link", { name: "Saved" })).toHaveAttribute(
-      "href",
-      "/account/favorites",
-    );
-    expect(bottomNav.getByRole("link", { name: "Profile" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(document.querySelector('nav[aria-label="Mobile navigation"]')).toHaveAttribute("hidden");
+    expect(screen.getByText("More customer options")).toBeInTheDocument();
 
     const openFavLink = screen.getByRole("link", { name: /Open Saved Favorites/i });
     fireEvent.click(openFavLink);
@@ -350,5 +367,15 @@ describe("App routing & dynamic discovery features", () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/Quick salon actions/i)).toBeInTheDocument();
     expect(screen.getByText(/Estimated today/i)).toBeInTheDocument();
+    expect(
+      document.querySelectorAll(".workspace-main .empty-state--compact").length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("keeps Staff dashboard empty states compact", async () => {
+    await api.command({ kind: "demoLogin", role: "STAFF" });
+    renderApp(["/staff/dashboard"]);
+    expect(await screen.findByRole("heading", { name: /Your day, Arjun/i })).toBeInTheDocument();
+    expect(document.querySelectorAll(".workspace-main .empty-state--compact")).toHaveLength(2);
   });
 });
