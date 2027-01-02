@@ -49,6 +49,21 @@ public class UserController {
         this.authProperties = authProperties;
     }
 
+    @DeleteMapping("/me")
+    @Operation(summary = "Schedule deletion of the current customer account")
+    public UserDtos.DeleteAccountResponse deleteMe(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody UserDtos.DeleteAccountRequest body,
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
+        Long userId = Long.parseLong(jwt.getSubject());
+        UserService.AccountDeletionReceipt receipt = userService.deleteCustomerAccount(
+                userId, body.currentPassword(), body.reason(), request);
+        response.addHeader(HttpHeaders.SET_COOKIE, clearRefreshCookie().toString());
+        return new UserDtos.DeleteAccountResponse(receipt.restoreUntil(), receipt.restoreToken());
+    }
+
     @GetMapping("/me")
     @Operation(summary = "Get current authenticated user profile")
     public UserDtos.UserMeResponse me(@AuthenticationPrincipal Jwt jwt) {
@@ -132,5 +147,15 @@ public class UserController {
     ) {
         Long adminId = Long.parseLong(jwt.getSubject());
         userService.updateAccountStatus(adminId, userId, body.status(), body.reason(), request);
+    }
+
+    private ResponseCookie clearRefreshCookie() {
+        return ResponseCookie.from(authProperties.cookie().name(), "")
+                .httpOnly(true)
+                .secure(authProperties.cookie().secure())
+                .sameSite(authProperties.cookie().sameSite())
+                .path(authProperties.cookie().path())
+                .maxAge(0)
+                .build();
     }
 }

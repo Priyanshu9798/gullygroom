@@ -552,6 +552,39 @@ class Visits {
         Decision(String reason, Instant time) { this(reason, time, null); }
     }
 
+    record ReassignRequest(@jakarta.validation.constraints.Positive long staffId) {}
+
+    @PostMapping("/{id}/reassign")
+    @Transactional
+    Map<String,Object> reassign(@PathVariable UUID id,@RequestBody @jakarta.validation.Valid ReassignRequest input) {
+        var v=a.one("select * from gg_visits where id=? for update",id);
+        long shop=((Number)v.get("shop")).longValue();
+        a.owner(shop);
+        Instant now=Instant.now();
+        Instant start=((Timestamp)v.get("starts")).toInstant();
+        if(!Set.of("CONFIRMED","REQUESTED").contains(v.get("state")) || !start.isAfter(now) ||
+            ("REQUESTED".equals(v.get("state")) && !((Timestamp)v.get("deadline")).toInstant().isAfter(now)))
+            throw new com.gullygroom.common.exception.ConflictException("Only upcoming active bookings can be reassigned.");
+        if(!a.exists("select 1 from shop_staff where shop_id=? and id=? and status='ACTIVE' and bookable",shop,input.staffId()))
+            throw new com.gullygroom.common.exception.ResourceNotFoundException("Staff member unavailable.");
+        var services=a.db.queryForList("select service from visit_items where visit=? order by position",Long.class,id);
+        var quote=availability.quote(new Pick(shop,input.staffId(),0,services,Mode.SPECIFIC,start),a.actor(),id,false);
+        if(quote.price().compareTo((BigDecimal)v.get("price"))!=0 || !Duration.between(start,((Timestamp)v.get("released")).toInstant()).equals(Duration.between(start,quote.release())))
+            throw new com.gullygroom.common.exception.ConflictException("The existing booking terms cannot be preserved with this staff member.");
+        a.db.update("update gg_visits set staff=?,chair=?,actor=?,reason='Owner reassigned staff' where id=?",input.staffId(),quote.pick().chair(),a.actor(),id);
+        return Map.of("id",id,"staffId",input.staffId(),"state",v.get("state"));
+    }
+
+    @GetMapping("/{id}/receipt")
+    Map<String,Object> receipt(@PathVariable UUID id) {
+        long actor=a.actor();
+        var visit=a.one("select v.id,v.customer,v.shop,v.staff,v.state,v.starts,v.finishes,v.price,v.payment_mode,v.payment,v.customer_fee_paise,v.commission_paise,v.salon_amount_paise,s.name shop_name,p.full_name customer_name from gg_visits v join shops s on s.id=v.shop left join user_profiles p on p.user_id=v.customer where v.id=?",id);
+        long shop=((Number)visit.get("shop")).longValue();
+        boolean allowed=Objects.equals(visit.get("customer"),actor) || a.exists("select 1 from shops where id=? and owner_user_id=?",shop,actor) || a.exists("select 1 from shop_staff where shop_id=? and id=? and user_id=? and status='ACTIVE'",shop,visit.get("staff"),actor);
+        if(!allowed) throw new org.springframework.security.access.AccessDeniedException("Receipt unavailable.");
+        return Map.of("visit",visit,"items",a.db.queryForList("select name,price,duration,buffer from visit_items where visit=? order by position",id));
+    }
+
     @PostMapping("/{id}/{action}")
     public Object action(
         @PathVariable UUID id,

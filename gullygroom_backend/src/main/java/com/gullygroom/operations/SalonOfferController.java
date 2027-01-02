@@ -37,6 +37,22 @@ class SalonOfferController {
         return offers.create(shop,owner,offer);
     }
 
+    @PutMapping("/owner/shops/{shop}/offers/{id}")
+    Map<String,Object> update(@PathVariable long shop,@PathVariable long id,@RequestBody SalonOffers.NewOffer offer) {
+        access.owner(shop);
+        return offers.update(shop,id,offer);
+    }
+
+    @PutMapping("/owner/shops/{shop}/offers/{id}/status")
+    @Transactional
+    Map<String,Object> ownerStatus(@PathVariable long shop,@PathVariable long id,@RequestBody StatusUpdate update) {
+        access.owner(shop);
+        if(update==null || !Set.of("PAUSED","CLOSED").contains(update.status())) throw new IllegalArgumentException("Owners may pause or close an offer. Reactivation requires admin approval.");
+        int changed=db.update("update salon_offers set status=?,updated_at=now() where id=? and shop=? and status<>'CLOSED'",update.status(),id,shop);
+        if(changed==0) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,"Offer unavailable.");
+        return db.queryForMap("select id,shop,code,name,kind,status,updated_at from salon_offers where id=?",id);
+    }
+
     @GetMapping("/admin/salon-offers")
     @PreAuthorize("hasRole('ADMIN')")
     List<Map<String,Object>> adminList() {

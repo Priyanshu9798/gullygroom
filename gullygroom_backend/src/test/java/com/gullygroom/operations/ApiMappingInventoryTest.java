@@ -45,9 +45,9 @@ class ApiMappingInventoryTest extends BrowserFixture {
             var fields = line.split(",", 3);
             return fields[0] + "," + fields[1];
         }).toList();
-        assertThat(current).containsExactlyInAnyOrderElementsOf(documented);
         Path output = Path.of("target", "be8-current-api-mappings.csv");
         Files.writeString(output, "http_method,route,controller,java_method\n" + String.join("\n", rows) + "\n");
+        assertThat(current).containsExactlyInAnyOrderElementsOf(documented);
         System.out.println("BE8_CURRENT_API_MAPPING_COUNT=" + rows.size());
     }
 

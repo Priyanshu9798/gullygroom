@@ -8,8 +8,14 @@ import com.gullygroom.common.exception.ResourceNotFoundException;
 import com.gullygroom.notification.EmailMessage;
 import com.gullygroom.notification.EmailSender;
 import com.gullygroom.security.PasswordPolicyService;
+import com.gullygroom.security.TokenCryptoService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,6 +41,8 @@ public class UserService {
     private final AuthAuditService auditService;
     private final EmailSender emailSender;
     private final Clock clock;
+    private final JdbcTemplate jdbc;
+    private final TokenCryptoService tokenCryptoService;
 
     public UserService(
             UserAccountRepository userAccountRepository,
@@ -43,7 +51,9 @@ public class UserService {
             RefreshSessionService refreshSessionService,
             AuthAuditService auditService,
             EmailSender emailSender,
-            Clock clock
+            Clock clock,
+            JdbcTemplate jdbc,
+            TokenCryptoService tokenCryptoService
     ) {
         this.userAccountRepository = userAccountRepository;
         this.userProfileRepository = userProfileRepository;
@@ -52,15 +62,85 @@ public class UserService {
         this.auditService = auditService;
         this.emailSender = emailSender;
         this.clock = clock;
+        this.jdbc = jdbc;
+        this.tokenCryptoService = tokenCryptoService;
     }
 
     @Transactional(readOnly = true)
     public UserProfileView getCurrentUser(Long userId) {
         UserAccount account = userAccountRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User account not found."));
+        if (!account.isEligibleForAuthentication()) {
+            throw new ResourceNotFoundException("User account not found.");
+        }
         UserProfile profile = userProfileRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User profile not found."));
         return new UserProfileView(account, profile);
+    }
+
+    public record AccountDeletionReceipt(String restoreToken, Instant restoreUntil) {
+        @Override public String toString() { return "AccountDeletionReceipt[restoreToken=redacted, restoreUntil=" + restoreUntil + "]"; }
+    }
+
+    @Transactional
+    public AccountDeletionReceipt deleteCustomerAccount(Long userId, String currentPassword, String reason,
+            HttpServletRequest request) {
+        Map<String, Object> locked = jdbc.queryForMap(
+                "select account_status,password_hash from users where id=? for update", userId);
+        UserAccount account = userAccountRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User account not found."));
+        if (account.getRole() != UserRole.CUSTOMER || account.getAccountStatus() != AccountStatus.ACTIVE) {
+            throw new BusinessRuleException("Only an active customer account can be deleted here.");
+        }
+        if (!passwordPolicyService.matches(currentPassword, (String) locked.get("password_hash"))) {
+            throw new BusinessRuleException("The current password did not match.");
+        }
+        Instant now = clock.instant();
+        Instant restoreUntil = now.plus(Duration.ofDays(30));
+        String rawToken = tokenCryptoService.generateOpaqueToken();
+        jdbc.update("insert into account_deletion_requests(id,user_id,token_hash,reason,status,requested_at,restore_until) values(?,?,?,?,?,?,?)",
+                UUID.randomUUID(), userId, tokenCryptoService.sha256Hex(rawToken), reason.strip(), "PENDING", now, restoreUntil);
+        account.setAccountStatus(AccountStatus.DELETED);
+        userAccountRepository.save(account);
+        refreshSessionService.revokeAllForUser(userId, "CUSTOMER_ACCOUNT_DELETION");
+        auditService.record(userId, "CUSTOMER_ACCOUNT_DELETION_REQUESTED", AuditOutcome.SUCCESS,
+                account.getEmail(), request, "Restore window ends=" + restoreUntil);
+        return new AccountDeletionReceipt(rawToken, restoreUntil);
+    }
+
+    @Transactional
+    public void restoreCustomerAccount(String rawToken, HttpServletRequest request) {
+        String token = rawToken == null ? "" : rawToken.strip();
+        if (token.length() < 32 || token.length() > 128) {
+            throw new ResourceNotFoundException("Account restore request not found.");
+        }
+        String tokenHash = tokenCryptoService.sha256Hex(token);
+        Map<String, Object> row;
+        try {
+            row = jdbc.queryForMap("select id,user_id,restore_until from account_deletion_requests where token_hash=? and status='PENDING' for update", tokenHash);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("Account restore request not found.");
+        }
+        UUID requestId = (UUID) row.get("id");
+        long userId = ((Number) row.get("user_id")).longValue();
+        Instant now = clock.instant();
+        Instant restoreUntil = ((java.sql.Timestamp) row.get("restore_until")).toInstant();
+        if (!now.isBefore(restoreUntil)) {
+            jdbc.update("update account_deletion_requests set status='EXPIRED' where id=? and status='PENDING'", requestId);
+            throw new BusinessRuleException("The account restore window has expired.");
+        }
+        UserAccount account = userAccountRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Account restore request not found."));
+        if (account.getRole() != UserRole.CUSTOMER || account.getAccountStatus() != AccountStatus.DELETED) {
+            throw new ResourceNotFoundException("Account restore request not found.");
+        }
+        account.setAccountStatus(AccountStatus.ACTIVE);
+        userAccountRepository.save(account);
+        int changed = jdbc.update("update account_deletion_requests set status='RESTORED',restored_at=? where id=? and status='PENDING' and restore_until>?", now, requestId, now);
+        if (changed != 1) throw new BusinessRuleException("The account restore request is no longer active.");
+        refreshSessionService.revokeAllForUser(userId, "ACCOUNT_RESTORED_SIGN_IN_REQUIRED");
+        auditService.record(userId, "CUSTOMER_ACCOUNT_RESTORED", AuditOutcome.SUCCESS,
+                account.getEmail(), request, "Account restored; fresh sign-in required");
     }
 
     @Transactional

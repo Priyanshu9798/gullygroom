@@ -2,6 +2,7 @@ package com.gullygroom.auth;
 
 import com.gullygroom.config.AuthProperties;
 import com.gullygroom.user.UserAccount;
+import com.gullygroom.user.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.Cookie;
@@ -34,12 +35,14 @@ public class AuthController {
     private final AuthProperties authProperties;
     private final com.gullygroom.operations.CustomerReferrals referrals;
     private final com.gullygroom.operations.SalonReferrals salonReferrals;
+    private final UserService userService;
 
-    public AuthController(AuthService authService, AuthProperties authProperties, com.gullygroom.operations.CustomerReferrals referrals, com.gullygroom.operations.SalonReferrals salonReferrals) {
+    public AuthController(AuthService authService, AuthProperties authProperties, com.gullygroom.operations.CustomerReferrals referrals, com.gullygroom.operations.SalonReferrals salonReferrals, UserService userService) {
         this.authService = authService;
         this.authProperties = authProperties;
         this.referrals = referrals;
         this.salonReferrals=salonReferrals;
+        this.userService = userService;
     }
 
     @GetMapping("/csrf")
@@ -160,6 +163,16 @@ public class AuthController {
         authService.resetPassword(body.token(), body.newPassword(), request);
         return new AuthDtos.MessageResponse(
                 "Password has been reset. Please sign in with your new password.");
+    }
+
+    @PostMapping("/account/restore")
+    @Operation(summary = "Restore a customer account during its 30-day deletion grace period")
+    public AuthDtos.MessageResponse restoreAccount(
+            @Valid @RequestBody com.gullygroom.user.UserDtos.RestoreAccountRequest body,
+            HttpServletRequest request
+    ) {
+        userService.restoreCustomerAccount(body.token(), request);
+        return new AuthDtos.MessageResponse("Account restored. Sign in again to continue.");
     }
 
     @PostMapping("/mobile/send-otp")

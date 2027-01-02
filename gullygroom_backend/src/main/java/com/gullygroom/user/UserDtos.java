@@ -66,6 +66,23 @@ public final class UserDtos {
         @Override public String toString() { return "ChangePasswordRequest[redacted]"; }
     }
 
+    public record DeleteAccountRequest(
+            @NotBlank @Size(max = 72) String currentPassword,
+            @NotBlank @Size(min = 5, max = 500) String reason
+    ) {
+        @Override public String toString() { return "DeleteAccountRequest[redacted]"; }
+    }
+
+    public record DeleteAccountResponse(Instant restoreUntil, String restoreToken) {
+        @Override public String toString() { return "DeleteAccountResponse[restoreUntil=" + restoreUntil + ", restoreToken=redacted]"; }
+    }
+
+    public record RestoreAccountRequest(
+            @NotBlank @Size(min = 32, max = 128) String token
+    ) {
+        @Override public String toString() { return "RestoreAccountRequest[redacted]"; }
+    }
+
     public record SessionResponse(
             UUID id,
             boolean current, String deviceLabel,

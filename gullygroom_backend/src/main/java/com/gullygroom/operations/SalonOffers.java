@@ -48,6 +48,28 @@ class SalonOffers {
             Timestamp.from(offer.startsAt()),Timestamp.from(offer.endsAt()),owner);
     }
 
+    @Transactional
+    Map<String,Object> update(long shop,long id,NewOffer offer) {
+        var current=db.queryForMap("select status,reserved_paise,spent_paise,starts_at from salon_offers where id=? and shop=? for update",id,shop);
+        if(!"PAUSED".equals(current.get("status")) || ((Number)current.get("reserved_paise")).longValue()!=0 || ((Number)current.get("spent_paise")).longValue()!=0)
+            throw new ConflictException("Only a paused offer without redemptions can be edited.");
+        if(!((Timestamp)current.get("starts_at")).toInstant().isAfter(Instant.now())) throw new ConflictException("Started offers cannot be edited.");
+        if(offer==null || offer.code()==null || !offer.code().matches("[A-Za-z0-9_-]{3,24}") || offer.name()==null || offer.name().isBlank() || offer.name().length()>120 ||
+            offer.kind()==null || !Set.of("PERCENT","FIXED","COMBO","FIRST_VISIT","DAY_SPECIFIC","OFF_PEAK").contains(offer.kind()) ||
+            ((offer.discountBps()>0)==(offer.discountPaise()>0)) || offer.discountBps()<0 || offer.discountBps()>10000 || offer.discountPaise()<0 ||
+            offer.minimumServicePaise()<0 || offer.budgetPaise()<=0 || offer.maxRedemptions()<=0 || offer.startsAt()==null || offer.endsAt()==null || !offer.endsAt().isAfter(offer.startsAt()))
+            throw new IllegalArgumentException("Invalid salon offer configuration.");
+        var services=offer.requiredServices()==null?List.<Long>of():offer.requiredServices();
+        if(services.size()>20 || services.stream().anyMatch(x->x==null||x<=0) || services.size()!=new HashSet<>(services).size() ||
+            (offer.kind().equals("COMBO")&&services.size()<2) || (offer.kind().equals("DAY_SPECIFIC")&&(offer.weekday()==null||offer.weekday()<1||offer.weekday()>7)) ||
+            (offer.kind().equals("OFF_PEAK")&&(offer.localStartMinute()==null||offer.localEndMinute()==null||offer.localStartMinute()<0||offer.localEndMinute()>1440||offer.localStartMinute()>=offer.localEndMinute())))
+            throw new IllegalArgumentException("Invalid salon offer eligibility.");
+        if(!services.isEmpty() && db.queryForObject("select count(*) from shop_services where shop_id=? and id=any(?::bigint[]) and status='ACTIVE'",Long.class,shop,"{"+String.join(",",services.stream().map(String::valueOf).toList())+"}")!=services.size()) throw new IllegalArgumentException("Offer services must belong to this shop and be active.");
+        db.update("update salon_offers set code=?,name=?,kind=?,discount_bps=?,discount_paise=?,required_services=?::bigint[],weekday=?,local_start_minute=?,local_end_minute=?,minimum_service_paise=?,budget_paise=?,max_redemptions=?,starts_at=?,ends_at=?,updated_at=now() where id=? and shop=?",
+            offer.code().toUpperCase(Locale.ROOT),offer.name().strip(),offer.kind(),offer.discountBps(),offer.discountPaise(),"{"+String.join(",",services.stream().map(String::valueOf).toList())+"}",offer.weekday(),offer.localStartMinute(),offer.localEndMinute(),offer.minimumServicePaise(),offer.budgetPaise(),offer.maxRedemptions(),Timestamp.from(offer.startsAt()),Timestamp.from(offer.endsAt()),id,shop);
+        return db.queryForMap("select id,shop,code,name,kind,status,budget_paise,starts_at,ends_at,updated_at from salon_offers where id=?",id);
+    }
+
     @Transactional(readOnly=true)
     Applied quote(String raw,long shop,long customer,List<Long> services,Instant start,PricingEngine.Breakdown current) {
         if (raw==null || raw.isBlank()) return new Applied(0,0,current);
